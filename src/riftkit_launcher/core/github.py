@@ -1,0 +1,269 @@
+"""GitHub Releases client: public REST API, no token, ETag cache, rate-limit aware."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from riftkit_launcher.core import versions
+from riftkit_launcher.core.http import NetworkError, Transport
+
+log = logging.getLogger(__name__)
+
+API = "https://api.github.com"
+API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+
+class GitHubError(Exception):
+    """Base class; ``user_message`` is shown in the interface (French)."""
+
+    user_message = "Erreur GitHub."
+
+
+class ReleaseNotFound(GitHubError):
+    user_message = "Aucune version publiée pour le moment."
+
+
+class RateLimited(GitHubError):
+    user_message = "Limite de requêtes GitHub atteinte. Nouvel essai plus tard."
+
+    def __init__(self, reset_at: float) -> None:
+        super().__init__(f"rate limited until {reset_at:.0f}")
+        self.reset_at = reset_at
+
+
+class ServerError(GitHubError):
+    user_message = "GitHub est momentanément indisponible."
+
+
+class Offline(GitHubError):
+    user_message = "Pas de connexion à GitHub."
+
+
+class InvalidResponse(GitHubError):
+    user_message = "Réponse de GitHub inattendue."
+
+
+@dataclass(frozen=True)
+class AssetInfo:
+    name: str
+    size: int
+    download_url: str
+    sha256: str | None
+    content_type: str = ""
+
+
+@dataclass(frozen=True)
+class ReleaseInfo:
+    tag: str
+    version: str
+    name: str
+    body: str
+    published_at: str
+    html_url: str
+    prerelease: bool
+    assets: tuple[AssetInfo, ...]
+
+    def asset(self, name: str | None) -> AssetInfo | None:
+        return next((asset for asset in self.assets if asset.name == name), None) if name else None
+
+    @property
+    def asset_names(self) -> set[str]:
+        return {asset.name for asset in self.assets}
+
+
+def parse_release(data: Any, repository: str) -> ReleaseInfo:
+    """Turn a GitHub release object into :class:`ReleaseInfo`; reject drafts and foreign download URLs."""
+    if not isinstance(data, dict):
+        raise InvalidResponse("release: object expected")
+    try:
+        tag = str(data["tag_name"])
+        raw_assets = data.get("assets") or []
+    except KeyError as error:
+        raise InvalidResponse(f"release: missing {error}") from error
+    if data.get("draft"):
+        raise InvalidResponse("release: drafts are never used")
+    version = versions.version_from_tag(tag)
+    if version is None:
+        raise InvalidResponse(f"release: tag {tag!r} is not vMAJOR.MINOR.PATCH")
+    prefix = f"https://github.com/{repository}/releases/download/".lower()
+    assets = []
+    for raw in raw_assets:
+        if not isinstance(raw, dict) or "name" not in raw or "browser_download_url" not in raw:
+            raise InvalidResponse("release: malformed asset")
+        url = str(raw["browser_download_url"])
+        if not url.lower().startswith(prefix):
+            log.warning("github.asset_foreign_url repo=%s asset=%s", repository, raw["name"])
+            continue
+        digest = raw.get("digest")
+        sha256 = None
+        if isinstance(digest, str) and digest.startswith("sha256:") and len(digest) == 71:
+            sha256 = digest[7:].lower()
+        assets.append(
+            AssetInfo(
+                name=str(raw["name"]),
+                size=int(raw.get("size") or 0),
+                download_url=url,
+                sha256=sha256,
+                content_type=str(raw.get("content_type") or ""),
+            )
+        )
+    return ReleaseInfo(
+        tag=tag,
+        version=version,
+        name=str(data.get("name") or tag),
+        body=str(data.get("body") or ""),
+        published_at=str(data.get("published_at") or ""),
+        html_url=str(data.get("html_url") or f"https://github.com/{repository}/releases/tag/{tag}"),
+        prerelease=bool(data.get("prerelease")),
+        assets=tuple(assets),
+    )
+
+
+def release_to_dict(release: ReleaseInfo) -> dict[str, Any]:
+    data = asdict(release)
+    data["assets"] = [asdict(asset) for asset in release.assets]
+    return data
+
+
+def release_from_dict(data: dict[str, Any]) -> ReleaseInfo:
+    return ReleaseInfo(**{**data, "assets": tuple(AssetInfo(**asset) for asset in data["assets"])})
+
+
+@dataclass
+class FetchResult:
+    release: ReleaseInfo | None
+    from_cache: bool
+    fetched_at: float
+    error: GitHubError | None = None
+
+
+class GitHubClient:
+    """Fetches the release of each repository, caching the payload and its ETag on disk.
+
+    A ``304 Not Modified`` answer does not count against GitHub's unauthenticated rate limit
+    (60 requests per hour), which keeps periodic checks cheap.
+    """
+
+    def __init__(self, transport: Transport, cache_dir: Path, clock: Any = time.time) -> None:
+        self.transport = transport
+        self.cache_dir = cache_dir / "releases"
+        self.clock = clock
+        self._blocked_until = 0.0
+
+    def _cache_file(self, repository: str, channel: str) -> Path:
+        return self.cache_dir / f"{repository.replace('/', '__')}__{channel}.json"
+
+    def cached(self, repository: str, channel: str = "latest") -> FetchResult | None:
+        path = self._cache_file(repository, channel)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            release = release_from_dict(data["release"]) if data.get("release") else None
+            return FetchResult(release, True, float(data["fetched_at"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _store(self, repository: str, channel: str, etag: str | None, release: ReleaseInfo | None) -> None:
+        path = self._cache_file(repository, channel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "etag": etag,
+            "fetched_at": self.clock(),
+            "release": release_to_dict(release) if release else None,
+        }
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(path)
+
+    def _etag(self, repository: str, channel: str) -> str | None:
+        try:
+            return json.loads(self._cache_file(repository, channel).read_text(encoding="utf-8")).get("etag")
+        except (OSError, ValueError):
+            return None
+
+    def _request(self, url: str, etag: str | None):
+        if self.clock() < self._blocked_until:
+            raise RateLimited(self._blocked_until)
+        headers = dict(API_HEADERS)
+        if etag:
+            headers["If-None-Match"] = etag
+        try:
+            response = self.transport.get(url, headers)
+        except NetworkError as error:
+            raise Offline(str(error)) from error
+        status = response.status
+        if status in (403, 429):
+            remaining = response.header("X-RateLimit-Remaining")
+            retry_after = response.header("Retry-After")
+            reset = response.header("X-RateLimit-Reset")
+            if retry_after and retry_after.isdigit():
+                self._blocked_until = self.clock() + int(retry_after)
+            elif reset and reset.isdigit():
+                self._blocked_until = float(reset)
+            elif status == 429 or remaining == "0":
+                self._blocked_until = self.clock() + 60
+            if status == 429 or remaining == "0" or retry_after:
+                raise RateLimited(self._blocked_until)
+            raise GitHubError(f"HTTP 403 for {url}")
+        if status >= 500:
+            raise ServerError(f"HTTP {status}")
+        return response
+
+    def fetch_latest(self, repository: str, channel: str = "latest") -> FetchResult:
+        """The newest stable release (``latest``) or, for a future beta channel, the newest including prereleases."""
+        etag = self._etag(repository, channel)
+        if channel == "latest":
+            url = f"{API}/repos/{repository}/releases/latest"
+        else:
+            url = f"{API}/repos/{repository}/releases?per_page=20"
+        try:
+            response = self._request(url, etag)
+            if response.status == 304:
+                cached = self.cached(repository, channel)
+                if cached is not None:
+                    self._store(repository, channel, etag, cached.release)
+                    return FetchResult(cached.release, True, self.clock())
+                response = self._request(url, None)
+            if response.status == 404:
+                self._store(repository, channel, response.header("ETag"), None)
+                raise ReleaseNotFound(repository)
+            if response.status != 200:
+                raise InvalidResponse(f"HTTP {response.status}")
+            try:
+                data = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise InvalidResponse("invalid JSON") from error
+            release = parse_release(data, repository) if channel == "latest" else pick_release(data, repository)
+            if channel == "latest" and release.prerelease:
+                raise InvalidResponse("latest release is a prerelease")
+            self._store(repository, channel, response.header("ETag"), release)
+            log.info("github.release repo=%s tag=%s", repository, release.tag)
+            return FetchResult(release, False, self.clock())
+        except GitHubError as error:
+            cached = self.cached(repository, channel)
+            log.warning("github.fetch_failed repo=%s error=%s cached=%s", repository, error, cached is not None)
+            if isinstance(error, ReleaseNotFound):
+                return FetchResult(None, False, self.clock(), error)
+            if cached is not None:
+                return FetchResult(cached.release, True, cached.fetched_at, error)
+            return FetchResult(None, False, self.clock(), error)
+
+
+def pick_release(data: Any, repository: str) -> ReleaseInfo:
+    """Newest non-draft release of a ``/releases`` list, prereleases included (future beta channel)."""
+    if not isinstance(data, list):
+        raise InvalidResponse("releases: list expected")
+    candidates = []
+    for item in data:
+        try:
+            release = parse_release(item, repository)
+        except InvalidResponse:
+            continue
+        candidates.append(release)
+    if not candidates:
+        raise ReleaseNotFound(repository)
+    return max(candidates, key=lambda release: versions.parse(release.version))

@@ -1,0 +1,488 @@
+"""Application state for the interface: one :class:`AppView` per catalogue entry, updated on the GUI thread.
+
+Blocking work (GitHub, downloads, installs, cache cleaning) runs through :class:`TaskRunner`; results come
+back here through queued signals, so ``views`` is only ever touched from the GUI thread.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from riftkit_launcher import APP_NAME
+from riftkit_launcher.core import versions, windows
+from riftkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
+from riftkit_launcher.core.detection import Probes, detect, validate_manual_choice
+from riftkit_launcher.core.downloader import DownloadCancelled, Downloader
+from riftkit_launcher.core.github import FetchResult, GitHubClient, Offline
+from riftkit_launcher.core.http import Transport, UrllibTransport
+from riftkit_launcher.core.installer import AppRunning, InstallManager, Progress
+from riftkit_launcher.core.launching import LaunchError, launch
+from riftkit_launcher.core.library import AppView, Status, TaskState
+from riftkit_launcher.core.resolver import resolve
+from riftkit_launcher.core.storage import InstallRecord, Settings, StateStore
+from riftkit_launcher.paths import AppPaths, bundled_catalog, is_frozen
+from riftkit_launcher.ui.tasks import Task, TaskRunner
+
+log = logging.getLogger(__name__)
+
+PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
+STARTUP_CHECK_DELAY_MS = 1500
+RUN_VALUE_NAME = APP_NAME
+
+
+def user_message(error: BaseException) -> str:
+    return getattr(error, "user_message", None) or str(error) or type(error).__name__
+
+
+def startup_command() -> str:
+    if is_frozen():
+        return f'"{sys.executable}" --minimized'
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    interpreter = pythonw if pythonw.is_file() else Path(sys.executable)
+    return f'"{interpreter}" -m riftkit_launcher --minimized'
+
+
+class Controller(QObject):
+    views_changed = Signal()
+    view_changed = Signal(str)
+    checking_changed = Signal(bool)
+    notify = Signal(str, str)  # tray balloon: title, text
+    message = Signal(str, str)  # in-app banner: level (info | error), text
+    running_conflict = Signal(str)  # app id whose update needs the app closed
+
+    def __init__(
+        self,
+        paths: AppPaths,
+        settings: Settings,
+        transport: Transport | None = None,
+        probes: Probes | None = None,
+        parent: QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.paths = paths
+        self.settings = settings
+        self.transport = transport or UrllibTransport()
+        self.probes = probes or Probes()
+        self.state = StateStore(paths.state_file)
+        self.github = GitHubClient(self.transport, paths.cache)
+        self.installer = InstallManager(
+            paths.apps, paths.downloads, paths.logs, self.transport, self.state, self.probes
+        )
+        self.runner = TaskRunner(self)
+        self.catalog_store = self._make_catalog_store()
+        self.catalog: Catalog = self.catalog_store.load_offline()
+        self.views: dict[str, AppView] = {}
+        self._tasks: dict[str, Task] = {}
+        self._checking = False
+        self.offline = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(PERIODIC_CHECK_MS)
+        self._timer.timeout.connect(lambda: self.check_updates(manual=False))
+        self.rebuild_views()
+
+    # --- catalogue and views -----------------------------------------------------------------------
+
+    def _make_catalog_store(self) -> CatalogStore:
+        return CatalogStore(bundled_catalog(), self.paths.cache, self.settings.remote_catalog_url or None)
+
+    def apps(self) -> list[AppEntry]:
+        return list(self.catalog.visible)
+
+    def view(self, app_id: str) -> AppView | None:
+        return self.views.get(app_id)
+
+    def rebuild_views(self) -> None:
+        """Detection plus the last cached release of every visible application (works offline)."""
+        previous = self.views
+        views = {}
+        for app in self.catalog.visible:
+            old = previous.get(app.id)
+            cached = self.github.cached(app.repository, app.channel)
+            release = cached.release if cached else None
+            view = AppView(
+                app=app,
+                release=release,
+                resolved=resolve(app, release) if release else None,
+                release_from_cache=True,
+                task=old.task if old else None,
+                error=old.error if old else None,
+                release_error=old.release_error if old else None,
+            )
+            views[app.id] = self._with_detection(view)
+        self.views = views
+        self.views_changed.emit()
+
+    def _with_detection(self, view: AppView) -> AppView:
+        app = view.app
+        try:
+            installation = detect(app, self.state.record(app.id), self.probes)
+        except OSError as error:
+            log.warning("detect.failed app=%s error=%s", app.id, error)
+            installation = None
+        seen = self.state.state.seen_notes.get(app.id)
+        unseen = bool(installation and installation.version and seen and seen != installation.version)
+        return view.with_(
+            installation=installation,
+            notes_unseen=unseen,
+            postponed_version=self.state.state.postponed.get(app.id),
+        )
+
+    def _set(self, view: AppView) -> None:
+        self.views[view.app.id] = view
+        self.view_changed.emit(view.app.id)
+
+    def refresh_detection(self) -> None:
+        for app_id, view in list(self.views.items()):
+            self.views[app_id] = self._with_detection(view)
+        self.views_changed.emit()
+
+    def update_count(self) -> int:
+        return sum(1 for view in self.views.values() if view.update_available)
+
+    # --- update checks ------------------------------------------------------------------------------
+
+    @property
+    def checking(self) -> bool:
+        return self._checking
+
+    def start(self) -> None:
+        """Called once the window exists: schedule the startup check and the periodic one."""
+        if self.settings.check_updates_automatically:
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, lambda: self.check_updates(manual=False))
+        self.apply_periodic_setting()
+
+    def apply_periodic_setting(self) -> None:
+        if self.settings.check_updates_automatically:
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def check_updates(self, manual: bool = True) -> None:
+        if self._checking:
+            return
+        self._checking = True
+        self.checking_changed.emit(True)
+        store = self.catalog_store
+        github = self.github
+
+        def work(report, cancelled):
+            catalog = store.refresh(_fetch_json(self.transport))
+            results: dict[str, FetchResult] = {}
+            for app in catalog.visible:
+                if cancelled():
+                    break
+                results[app.id] = github.fetch_latest(app.repository, app.channel)
+            return catalog, results
+
+        self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
+
+    def _on_check_failed(self, error: BaseException) -> None:
+        self._checking = False
+        self.checking_changed.emit(False)
+        self.message.emit("error", f"Vérification impossible : {user_message(error)}")
+
+    def _on_checked(self, result: tuple[Catalog, dict[str, FetchResult]], manual: bool) -> None:
+        catalog, results = result
+        self._checking = False
+        if catalog.applications != self.catalog.applications:
+            self.catalog = catalog
+            self.rebuild_views()
+        for app_id, fetched in results.items():
+            view = self.views.get(app_id)
+            if view is None:
+                continue
+            release = fetched.release
+            self.views[app_id] = self._with_detection(
+                view.with_(
+                    release=release,
+                    resolved=resolve(view.app, release) if release else None,
+                    release_from_cache=fetched.from_cache,
+                    release_error=user_message(fetched.error) if fetched.error else None,
+                )
+            )
+        self.offline = bool(results) and all(isinstance(item.error, Offline) for item in results.values())
+        self.settings.last_check = datetime.now().isoformat(timespec="seconds")
+        self.settings.save(self.paths.settings_file)
+        self.views_changed.emit()
+        self.checking_changed.emit(False)
+        if manual:
+            count = self.update_count()
+            if self.offline:
+                self.message.emit("error", "Hors ligne : les informations affichées proviennent du cache.")
+            elif count:
+                self.message.emit("info", f"{count} mise(s) à jour disponible(s).")
+            else:
+                self.message.emit("info", "Toutes les applications sont à jour.")
+        self._announce_updates()
+        if self.settings.install_updates_automatically:
+            self._auto_install()
+
+    def _announce_updates(self) -> None:
+        """One tray notification per new version, never repeated."""
+        for view in self.views.values():
+            if not view.update_available or view.resolved is None:
+                continue
+            version = view.resolved.version
+            if self.state.state.notified.get(view.app.id) == version:
+                continue
+            self.state.mark("notified", view.app.id, version)
+            self.notify.emit(
+                "Mise à jour disponible",
+                f"{view.app.display_name} {version} est disponible (installée : {view.installation.version}).",
+            )
+
+    def _auto_install(self) -> None:
+        """Only verified updates of installs RiftKit manages, never while the application runs."""
+        for view in list(self.views.values()):
+            if not view.update_available or view.installation is None or not view.installation.managed:
+                continue
+            if view.task is not None or self.installer.is_busy(view.app.id):
+                continue
+            if view.postponed_version == (view.resolved.version if view.resolved else None):
+                continue
+            if self.installer.running(view.installation.directory):
+                self.notify.emit(
+                    "Mise à jour reportée",
+                    f"{view.app.display_name} est ouverte : la mise à jour sera proposée plus tard.",
+                )
+                continue
+            log.info("auto_update.start app=%s", view.app.id)
+            self.install(view.app.id, automatic=True)
+
+    # --- install / update / cancel ------------------------------------------------------------------
+
+    def install(self, app_id: str, automatic: bool = False) -> None:
+        view = self.views.get(app_id)
+        if view is None or view.resolved is None or app_id in self._tasks:
+            return
+        current = view.installation
+        if current is not None and current.managed and self.installer.running(current.directory):
+            if automatic:
+                return
+            self.running_conflict.emit(app_id)
+            return
+        resolved, app, installer = view.resolved, view.app, self.installer
+        self._set(view.with_(task=TaskState("verify"), error=None))
+
+        def work(report, cancelled):
+            return installer.install(app, resolved, current, report, cancelled)
+
+        task = self.runner.start(
+            work,
+            lambda record: self._on_installed(app_id, record, automatic),
+            lambda error: self._on_install_failed(app_id, error),
+            lambda progress: self._on_progress(app_id, progress),
+        )
+        self._tasks[app_id] = task
+
+    def _on_progress(self, app_id: str, progress: Progress) -> None:
+        view = self.views.get(app_id)
+        if view is None or progress.stage == "done":
+            return
+        self._set(view.with_(task=TaskState(progress.stage, progress.done, progress.total)))
+
+    def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool) -> None:
+        self._tasks.pop(app_id, None)
+        view = self.views.get(app_id)
+        if view is None:
+            return
+        previous = view.installation.version if view.installation else None
+        self.state.mark("postponed", app_id, None)
+        if previous is None:
+            self.state.mark("seen_notes", app_id, record.version)  # fresh install: nothing "new" to flag
+        updated = self._with_detection(view.with_(task=None, error=None))
+        self._set(updated)
+        self.views_changed.emit()
+        verb = "mise à jour" if previous else "installée"
+        text = f"{view.app.display_name} {record.version} {verb}."
+        self.message.emit("info", text)
+        if automatic:
+            self.notify.emit("Mise à jour installée", text)
+
+    def _on_install_failed(self, app_id: str, error: BaseException) -> None:
+        self._tasks.pop(app_id, None)
+        view = self.views.get(app_id)
+        if view is None:
+            return
+        if isinstance(error, DownloadCancelled) or "annulée" in user_message(error):
+            self._set(view.with_(task=None, error=None))
+            self.message.emit("info", f"{view.app.display_name} : opération annulée.")
+            return
+        if isinstance(error, AppRunning):
+            self._set(view.with_(task=None))
+            self.running_conflict.emit(app_id)
+            return
+        self._set(view.with_(task=None, error=user_message(error)))
+        self.message.emit("error", f"{view.app.display_name} : {user_message(error)}")
+
+    def cancel(self, app_id: str) -> None:
+        task = self._tasks.get(app_id)
+        if task:
+            task.cancel()
+
+    def retry(self, app_id: str) -> None:
+        view = self.views.get(app_id)
+        if view is None:
+            return
+        self._set(view.with_(error=None))
+        if view.resolved is None:
+            self.check_updates(manual=True)
+        elif view.installation is None or view.update_available:
+            self.install(app_id)
+
+    def postpone(self, app_id: str) -> None:
+        view = self.views.get(app_id)
+        if view and view.resolved:
+            self.state.mark("postponed", app_id, view.resolved.version)
+            self._set(view.with_(postponed_version=view.resolved.version))
+            self.message.emit("info", f"Mise à jour de {view.app.display_name} reportée.")
+
+    def busy(self) -> bool:
+        return bool(self._tasks) or self._checking
+
+    # --- other actions ------------------------------------------------------------------------------
+
+    def launch(self, app_id: str) -> None:
+        view = self.views.get(app_id)
+        if view is None or view.installation is None:
+            return
+        try:
+            launch(view.installation.executable)
+        except LaunchError as error:
+            self.message.emit("error", error.user_message)
+            self._set(self._with_detection(view))
+
+    def rollback(self, app_id: str) -> None:
+        view = self.views.get(app_id)
+        if view is None:
+            return
+        try:
+            record = self.installer.rollback(view.app, view.installation)
+        except Exception as error:
+            self.message.emit("error", user_message(error))
+            return
+        self._set(self._with_detection(view.with_(error=None)))
+        self.views_changed.emit()
+        self.message.emit("info", f"{view.app.display_name} restaurée en version {record.version}.")
+
+    def previous_version(self, app_id: str) -> str | None:
+        record = self.state.record(app_id)
+        if record and record.kind == "portable" and record.previous and Path(record.previous.directory).is_dir():
+            return record.previous.version or "précédente"
+        return None
+
+    def set_manual_executable(self, app_id: str, path: Path) -> str | None:
+        view = self.views.get(app_id)
+        if view is None:
+            return "Application inconnue."
+        problem = validate_manual_choice(view.app, path)
+        if problem:
+            return problem
+        version = versions.normalize(self.probes.file_version(path))
+        record = InstallRecord("manual", str(path), version, str(path.parent), datetime.now().isoformat("seconds"))
+        self.state.set_record(app_id, record)
+        self.state.mark("seen_notes", app_id, version)
+        self._set(self._with_detection(view.with_(error=None)))
+        self.views_changed.emit()
+        return None
+
+    def forget_manual(self, app_id: str) -> None:
+        record = self.state.record(app_id)
+        if record and record.kind == "manual":
+            self.state.set_record(app_id, None)
+            view = self.views[app_id]
+            self._set(self._with_detection(view))
+            self.views_changed.emit()
+
+    def mark_notes_seen(self, app_id: str) -> None:
+        view = self.views.get(app_id)
+        if view and view.installation and view.installation.version:
+            if self.state.state.seen_notes.get(app_id) != view.installation.version:
+                self.state.mark("seen_notes", app_id, view.installation.version)
+            if view.notes_unseen:
+                self._set(view.with_(notes_unseen=False))
+                self.views_changed.emit()
+
+    # --- settings -------------------------------------------------------------------------------------
+
+    def save_settings(self) -> None:
+        self.settings.save(self.paths.settings_file)
+
+    def set_remote_catalog(self, url: str) -> None:
+        self.settings.remote_catalog_url = url.strip()
+        self.save_settings()
+        self.catalog_store = self._make_catalog_store()
+
+    @staticmethod
+    def startup_enabled() -> bool:
+        entry = windows.get_run_entry(RUN_VALUE_NAME)
+        return bool(entry) and not windows.startup_disabled_by_user(RUN_VALUE_NAME)
+
+    @staticmethod
+    def set_startup(enabled: bool) -> None:
+        windows.set_run_entry(RUN_VALUE_NAME, startup_command() if enabled else None)
+        log.info("settings.startup enabled=%s", enabled)
+
+    def reset_settings(self) -> None:
+        geometry = self.settings.window_geometry
+        defaults = Settings.defaults()
+        for name, value in vars(defaults).items():
+            setattr(self.settings, name, value)
+        self.settings.window_geometry = geometry
+        self.save_settings()
+        self.set_startup(False)
+        self.catalog_store = self._make_catalog_store()
+        self.apply_periodic_setting()
+
+    def clean_cache(self) -> None:
+        if self._tasks:
+            self.message.emit("error", "Nettoyage impossible pendant un téléchargement ou une installation.")
+            return
+        paths = self.paths
+
+        def work(report, cancelled):
+            freed = Downloader(self.transport, paths.downloads).clean()
+            releases = paths.cache / "releases"
+            if releases.is_dir():
+                freed += sum(f.stat().st_size for f in releases.rglob("*") if f.is_file())
+                shutil.rmtree(releases, ignore_errors=True)
+            return freed
+
+        def done(freed: int) -> None:
+            from riftkit_launcher.core.library import human_size
+
+            self.message.emit("info", f"Cache nettoyé ({human_size(freed) if freed else '0 o'} libérés).")
+
+        self.runner.start(work, done, lambda error: self.message.emit("error", user_message(error)))
+
+    def shutdown(self) -> None:
+        self._timer.stop()
+        self.runner.cancel_all()
+        self.runner.wait(8000)
+
+
+def _fetch_json(transport: Transport):
+    import json
+
+    def fetch(url: str) -> object:
+        response = transport.get(url, {"Accept": "application/json"})
+        try:
+            if response.status != 200:
+                raise ValueError(f"HTTP {response.status}")
+            body = response.read()
+            if len(body) > 2 * 1024 * 1024:
+                raise ValueError("catalogue trop volumineux")
+            return json.loads(body.decode("utf-8"))
+        finally:
+            response.close()
+
+    return fetch
+
+
+__all__ = ["Controller", "Status"]

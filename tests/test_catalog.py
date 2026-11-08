@@ -1,0 +1,138 @@
+import json
+
+import pytest
+from tests.conftest import ROOT
+
+from riftkit_launcher.core.catalog import (
+    CatalogError,
+    CatalogStore,
+    parse_catalog,
+    remote_url_allowed,
+    safe_relative_exe,
+)
+
+
+def app(data, app_id):
+    return next(item for item in data["applications"] if item["id"] == app_id)
+
+
+def test_shipped_catalogue_is_valid(catalog):
+    assert {entry.id for entry in catalog.applications} == {"shrimpit", "manta-layers", "narwhave"}
+    shrimpit = catalog.get("shrimpit")
+    assert shrimpit.repository == "AoHaneX/Shrimp-it"
+    assert shrimpit.assets.format("1.2.0").portable == "ShrimpIt-v1.2.0-win64.zip"
+    assert shrimpit.installer.silent_arguments == ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER")
+
+
+def test_private_applications_are_hidden(catalog):
+    assert "narwhave" not in {entry.id for entry in catalog.visible}
+
+
+def test_icons_exist_in_launcher_assets(catalog):
+    for entry in catalog.applications:
+        assert entry.icon is not None
+        assert (ROOT / "src" / "riftkit_launcher" / "assets" / "apps" / entry.icon).is_file()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda a: a["distribution"].update(repository="Evil/Shrimp-it"), "non autorisé"),
+        (lambda a: a["distribution"].update(repository="not a repo"), "propriétaire/dépôt"),
+        (lambda a: a["executable"].update(relativePath="../evil.exe"), "relativePath"),
+        (lambda a: a["executable"].update(relativePath="C:/Windows/evil.exe"), "relativePath"),
+        (lambda a: a["assets"].update(portable="../ShrimpIt-v{version}-win64.zip"), "portable"),
+        (lambda a: a["install"]["installer"].update(technology="nsis"), "inno-setup"),
+        (lambda a: a.update(availableVersion="latest"), "availableVersion"),
+        (lambda a: a.update(icon="../../x.png"), "icon"),
+        (lambda a: a["install"].update(preferred="msi"), "preferred"),
+        (lambda a: a.update(id="Shrimp It"), "id"),
+        (lambda a: a.pop("executable"), "champs manquants"),
+    ],
+)
+def test_invalid_entries_are_rejected(catalog_data, change, message):
+    change(app(catalog_data, "shrimpit"))
+    with pytest.raises(CatalogError, match=message):
+        parse_catalog(catalog_data)
+
+
+def test_duplicate_ids_are_rejected(catalog_data):
+    catalog_data["applications"].append(json.loads(json.dumps(catalog_data["applications"][0])))
+    with pytest.raises(CatalogError, match="deux applications"):
+        parse_catalog(catalog_data)
+
+
+def test_unsupported_catalog_version(catalog_data):
+    catalog_data["catalogVersion"] = 2
+    with pytest.raises(CatalogError, match="catalogVersion"):
+        parse_catalog(catalog_data)
+
+
+@pytest.mark.parametrize(
+    ("path", "ok"),
+    [
+        ("App.exe", True),
+        ("Dir/App.exe", True),
+        ("../App.exe", False),
+        ("Dir\\App.exe", False),
+        ("/App.exe", False),
+        ("C:App.exe", False),
+        ("App.txt", False),
+        ("Dir//App.exe", False),
+    ],
+)
+def test_safe_relative_exe(path, ok):
+    assert safe_relative_exe(path) is ok
+
+
+def test_remote_url_allow_list():
+    assert remote_url_allowed("https://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json")
+    assert not remote_url_allowed("https://raw.githubusercontent.com/Someone/riftkit/main/catalog.json")
+    assert not remote_url_allowed("http://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json")
+    assert not remote_url_allowed("https://example.com/AoHaneX/catalog.json")
+
+
+def _store(tmp_path, catalog_data, url="https://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json"):
+    bundled = tmp_path / "bundled.json"
+    bundled.write_text(json.dumps(catalog_data), encoding="utf-8")
+    return CatalogStore(bundled, tmp_path / "cache", url)
+
+
+def test_remote_catalogue_is_validated_then_cached(tmp_path, catalog_data):
+    store = _store(tmp_path, catalog_data)
+    remote = json.loads(json.dumps(catalog_data))
+    remote["updated"] = "2099-01-01"
+    remote["applications"][0]["description"] = "Nouvelle description"
+    adopted = store.refresh(lambda url: remote)
+    assert adopted.source == "remote" and adopted.get("shrimpit").description == "Nouvelle description"
+    # Offline afterwards: the cached copy wins over the older bundled one.
+    assert store.load_offline().source == "cache"
+    assert store.refresh(lambda url: (_ for _ in ()).throw(OSError("offline"))).updated == "2099-01-01"
+
+
+def test_invalid_remote_catalogue_keeps_last_valid(tmp_path, catalog_data):
+    store = _store(tmp_path, catalog_data)
+    tampered = json.loads(json.dumps(catalog_data))
+    tampered["updated"] = "2099-01-01"
+    tampered["applications"][0]["distribution"]["repository"] = "Attacker/payload"
+    result = store.refresh(lambda url: tampered)
+    assert result.source == "bundled"
+    assert result.get("shrimpit").repository == "AoHaneX/Shrimp-it"
+    assert not store.cache_path.exists()
+
+
+def test_remote_disabled_or_foreign_url_uses_bundled(tmp_path, catalog_data):
+    calls = []
+    assert _store(tmp_path, catalog_data, url=None).refresh(calls.append).source == "bundled"
+    assert (
+        _store(tmp_path, catalog_data, url="https://evil.example/catalog.json").refresh(calls.append).source
+        == "bundled"
+    )
+    assert calls == []
+
+
+def test_corrupted_cache_falls_back_to_bundled(tmp_path, catalog_data):
+    store = _store(tmp_path, catalog_data)
+    store.cache_path.parent.mkdir(parents=True)
+    store.cache_path.write_text("{broken", encoding="utf-8")
+    assert store.load_offline().source == "bundled"

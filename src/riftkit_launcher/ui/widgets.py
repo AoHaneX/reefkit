@@ -1,0 +1,253 @@
+"""Small reusable widgets: flow layout, status chips, app icons, message banner, ocean background."""
+
+from __future__ import annotations
+
+from functools import cache
+
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QSizePolicy,
+    QWidget,
+    QWidgetItem,
+)
+
+from riftkit_launcher.core.catalog import AppEntry
+from riftkit_launcher.core.library import AppView, Status
+from riftkit_launcher.paths import asset
+from riftkit_launcher.ui import theme
+
+
+class FlowLayout(QLayout):
+    """Left-to-right layout that wraps to the next row (Qt's classic flow layout example)."""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 16) -> None:
+        super().__init__(parent)
+        self._items: list[QWidgetItem] = []
+        self._spacing = spacing
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self) -> Qt.Orientation:
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._layout(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._layout(rect, apply=True)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+
+    def _layout(self, rect: QRect, apply: bool) -> int:
+        margins = self.contentsMargins()
+        area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+        visible = [item for item in self._items if not item.widget() or not item.widget().isHidden()]
+        if not visible:
+            return margins.top() + margins.bottom()
+        item_width = max(item.sizeHint().width() for item in visible)
+        columns = max(1, (area.width() + self._spacing) // (item_width + self._spacing))
+        # Spread the free space evenly so rows stay aligned to the grid when the window is resized.
+        extra = (area.width() - columns * item_width - (columns - 1) * self._spacing) // max(columns, 1)
+        cell_width = item_width + max(0, min(extra, 40))
+        x, y, row_height, column = area.x(), area.y(), 0, 0
+        for item in visible:
+            hint = item.sizeHint()
+            if column == columns:
+                x, y, column = area.x(), y + row_height + self._spacing, 0
+                row_height = 0
+            if apply:
+                item.setGeometry(QRect(QPoint(x, y), QSize(cell_width, hint.height())))
+            x += cell_width + self._spacing
+            row_height = max(row_height, hint.height())
+            column += 1
+        return y + row_height - rect.y() + margins.bottom()
+
+
+def monogram(app: AppEntry, size: int) -> QPixmap:
+    """Placeholder for an application without an icon in the launcher assets: its initial, charter colours.
+
+    This is deliberately not a mascot: the official mascot of a new application must be added to
+    ``assets/apps/<id>.png`` and referenced by the catalogue's ``icon`` field.
+    """
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(2, 2, size - 4, size - 4, size * 0.18, size * 0.18)
+    painter.fillPath(path, theme.color("button.default.background"))
+    painter.setPen(theme.color("navigation.selected.border"))
+    painter.drawPath(path)
+    painter.setFont(theme.title_font(int(size * 0.5)))
+    painter.setPen(theme.color("text.accent"))
+    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, app.display_name[:1].upper())
+    painter.end()
+    return pixmap
+
+
+@cache
+def _icon_image(icon: str | None) -> QImage | None:
+    if not icon:
+        return None
+    path = asset("apps", icon)
+    image = QImage(str(path)) if path.is_file() else QImage()
+    return None if image.isNull() else image
+
+
+def app_pixmap(app: AppEntry, size: int, installed: bool = True) -> QPixmap:
+    image = _icon_image(app.icon)
+    if image is None:
+        pixmap = monogram(app, size)
+    else:
+        pixmap = QPixmap.fromImage(
+            image.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        )
+    if installed:
+        return pixmap
+    return QIcon(pixmap).pixmap(QSize(size, size), QIcon.Mode.Disabled)
+
+
+def app_icon(app: AppEntry) -> QIcon:
+    return QIcon(app_pixmap(app, 64))
+
+
+def badge_dot(pixmap: QPixmap, tone: str = "update") -> QPixmap:
+    """Draw the small "update available" dot in the top-right corner of an icon."""
+    result = QPixmap(pixmap)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    radius = max(5, result.width() // 7)
+    fill = theme.color("button.action.background") if tone == "update" else QColor(theme.COLORS["decor.metal.brass"])
+    painter.setBrush(fill)
+    painter.setPen(theme.color("surface.window"))
+    painter.drawEllipse(QPoint(result.width() - radius - 1, radius + 1), radius, radius)
+    painter.end()
+    return result
+
+
+def asset_icon(name: str) -> QIcon:
+    return QIcon(str(asset("icons", name)))
+
+
+STATUS_TONES = {
+    Status.NOT_INSTALLED: "",
+    Status.UP_TO_DATE: "ok",
+    Status.UPDATE_AVAILABLE: "update",
+    Status.DOWNLOADING: "busy",
+    Status.INSTALLING: "busy",
+    Status.ERROR: "error",
+}
+
+
+class Chip(QLabel):
+    def __init__(self, text: str = "", tone: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("chip")
+        self.set_tone(tone)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+
+    def set_tone(self, tone: str) -> None:
+        self.setProperty("tone", tone)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+def status_text(view: AppView) -> str:
+    status = view.status
+    if status is Status.DOWNLOADING and view.task and view.task.fraction is not None:
+        return f"Téléchargement {view.task.fraction:.0%}".replace("%", " %")
+    return status.value
+
+
+class Banner(QFrame):
+    """Transient message strip at the top of the main area."""
+
+    closed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("panel")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 8, 8, 8)
+        self.label = QLabel()
+        self.label.setWordWrap(True)
+        close = QPushButton("×")
+        close.setObjectName("link")
+        close.setCursor(Qt.CursorShape.PointingHandCursor)
+        close.setToolTip("Fermer")
+        close.clicked.connect(self.hide)
+        layout.addWidget(self.label, 1)
+        layout.addWidget(close)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+        self.hide()
+
+    def show_message(self, level: str, text: str) -> None:
+        self.label.setText(text)
+        self.label.setObjectName("warning" if level == "error" else "accent")
+        self.label.style().unpolish(self.label)
+        self.label.style().polish(self.label)
+        self.show()
+        self._timer.start(9000 if level == "error" else 5000)
+
+
+class OceanBackground(QWidget):
+    """The charter's pixel-art ocean, darkened so text stays readable (Shrimp'It / Narwhave background)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("root")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._image = QPixmap(str(asset("backgrounds", "ocean.png")))
+        self._scaled: QPixmap | None = None
+
+    def resizeEvent(self, event) -> None:
+        self._scaled = None
+        super().resizeEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), theme.color("surface.window"))
+        if not self._image.isNull():
+            if self._scaled is None or self._scaled.size() != self.size():
+                self._scaled = self._image.scaled(
+                    self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.FastTransformation
+                )
+            painter.setOpacity(0.35)
+            x = (self.width() - self._scaled.width()) // 2
+            y = (self.height() - self._scaled.height()) // 2
+            painter.drawPixmap(x, y, self._scaled)
+            painter.setOpacity(1)
+        overlay = QColor(theme.color("surface.window"))
+        overlay.setAlpha(150)
+        painter.fillRect(self.rect(), overlay)
+        painter.end()

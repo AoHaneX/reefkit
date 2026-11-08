@@ -1,0 +1,91 @@
+"""Filesystem locations, valid both from sources and from a PyInstaller build."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+
+
+def resource_dir() -> Path:
+    """Folder holding the bundled ``assets`` folder and ``catalog.json``."""
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root:
+        return Path(frozen_root) / "riftkit_launcher"
+    return PACKAGE_DIR
+
+
+def asset(*parts: str) -> Path:
+    return resource_dir().joinpath("assets", *parts)
+
+
+def bundled_catalog() -> Path:
+    """The catalogue shipped with the launcher.
+
+    In a build it is copied next to the assets; from sources it is the authoring copy at the
+    repository root (``riftkit/catalog.json``), so there is a single source of truth.
+    """
+    bundled = resource_dir() / "catalog.json"
+    if bundled.is_file():
+        return bundled
+    return PACKAGE_DIR.parents[1] / "catalog.json"
+
+
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def default_home() -> Path:
+    override = os.environ.get("RIFTKIT_HOME")
+    if override:
+        return Path(override)
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(local) / "RiftKit"
+
+
+@dataclass(frozen=True)
+class AppPaths:
+    """Every folder the launcher writes to. All live under one root, outside the managed apps' data."""
+
+    home: Path
+
+    @classmethod
+    def default(cls) -> AppPaths:
+        return cls(default_home())
+
+    @property
+    def apps(self) -> Path:
+        return self.home / "Apps"
+
+    @property
+    def cache(self) -> Path:
+        return self.home / "Cache"
+
+    @property
+    def downloads(self) -> Path:
+        return self.home / "Downloads"
+
+    @property
+    def logs(self) -> Path:
+        return self.home / "Logs"
+
+    @property
+    def settings_file(self) -> Path:
+        return self.home / "settings.json"
+
+    @property
+    def state_file(self) -> Path:
+        return self.home / "state.json"
+
+    def app_dir(self, app_id: str) -> Path:
+        return self.apps / app_id
+
+    def versions_dir(self, app_id: str) -> Path:
+        return self.app_dir(app_id) / "versions"
+
+    def ensure(self) -> None:
+        for folder in (self.home, self.apps, self.cache, self.downloads, self.logs):
+            folder.mkdir(parents=True, exist_ok=True)

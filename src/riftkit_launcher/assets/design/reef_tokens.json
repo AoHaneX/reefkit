@@ -1,0 +1,878 @@
+{
+  "metadata": {
+    "name": "Reef",
+    "version": "0.2.0-draft",
+    "status": "pending-user-validation",
+    "date": "2026-10-13",
+    "source": "Shrimpit 0.5.0 local files",
+    "schema": "Reef simple flat tokens v1; not a DTCG claim",
+    "units": "Qt logical px for dimensions; ms for durations",
+    "sourceRootHint": "!BlueShrimp (resolve locally, never hardcode in distributed apps)"
+  },
+  "colors": {
+    "surface.window": {
+      "value": "#00192D",
+      "rgb": [
+        0,
+        25,
+        45
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#00192d",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/widgets.py:60"
+    },
+    "surface.panel": {
+      "value": "#021426",
+      "rgb": [
+        2,
+        20,
+        38
+      ],
+      "alpha": 0.8549019607843137,
+      "alpha8": 218,
+      "qss": "rgba(2, 20, 38, 218)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:123"
+    },
+    "surface.preview": {
+      "value": "#112C49",
+      "rgb": [
+        17,
+        44,
+        73
+      ],
+      "alpha": 0.8823529411764706,
+      "alpha8": 225,
+      "qss": "rgba(17, 44, 73, 225)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:124"
+    },
+    "surface.status": {
+      "value": "#021222",
+      "rgb": [
+        2,
+        18,
+        34
+      ],
+      "alpha": 0.9215686274509803,
+      "alpha8": 235,
+      "qss": "rgba(2, 18, 34, 235)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:119"
+    },
+    "surface.input": {
+      "value": "#102B48",
+      "rgb": [
+        16,
+        43,
+        72
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#102b48",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:138"
+    },
+    "surface.dialog": {
+      "value": "#061D30",
+      "rgb": [
+        6,
+        29,
+        48
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#061d30",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:146"
+    },
+    "surface.canvas": {
+      "value": "#09223A",
+      "rgb": [
+        9,
+        34,
+        58
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#09223a",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/comparison.py:61"
+    },
+    "text.primary": {
+      "value": "#E8EDFF",
+      "rgb": [
+        232,
+        237,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#e8edff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:111"
+    },
+    "text.secondary": {
+      "value": "#ACBCE4",
+      "rgb": [
+        172,
+        188,
+        228
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#acbce4",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:121"
+    },
+    "text.status": {
+      "value": "#BFCDEC",
+      "rgb": [
+        191,
+        205,
+        236
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#bfcdec",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:119"
+    },
+    "text.accent": {
+      "value": "#21DAFA",
+      "rgb": [
+        33,
+        218,
+        250
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#21dafa",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:122"
+    },
+    "text.disabled": {
+      "value": "#7B92AD",
+      "rgb": [
+        123,
+        146,
+        173
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#7b92ad",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:133"
+    },
+    "text.inputDisabled": {
+      "value": "#7088A6",
+      "rgb": [
+        112,
+        136,
+        166
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#7088a6",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:139"
+    },
+    "border.panel": {
+      "value": "#164969",
+      "rgb": [
+        22,
+        73,
+        105
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#164969",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:123"
+    },
+    "border.input": {
+      "value": "#214967",
+      "rgb": [
+        33,
+        73,
+        103
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#214967",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:138"
+    },
+    "border.focus": {
+      "value": "#27E0FF",
+      "rgb": [
+        39,
+        224,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#27e0ff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:129"
+    },
+    "button.default.background": {
+      "value": "#0A2A47",
+      "rgb": [
+        10,
+        42,
+        71
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#0a2a47",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:127"
+    },
+    "button.default.border": {
+      "value": "#215777",
+      "rgb": [
+        33,
+        87,
+        119
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#215777",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:127"
+    },
+    "button.hover.background": {
+      "value": "#12476A",
+      "rgb": [
+        18,
+        71,
+        106
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#12476a",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:128"
+    },
+    "button.hover.border": {
+      "value": "#23CAEC",
+      "rgb": [
+        35,
+        202,
+        236
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#23caec",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:128"
+    },
+    "button.primary.start": {
+      "value": "#08BFED",
+      "rgb": [
+        8,
+        191,
+        237
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#08bfed",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:130"
+    },
+    "button.primary.end": {
+      "value": "#0876FF",
+      "rgb": [
+        8,
+        118,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#0876ff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:130"
+    },
+    "button.primary.border": {
+      "value": "#19DCFF",
+      "rgb": [
+        25,
+        220,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#19dcff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:130"
+    },
+    "button.primary.hover": {
+      "value": "#098CE9",
+      "rgb": [
+        9,
+        140,
+        233
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#098ce9",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:131"
+    },
+    "button.action.background": {
+      "value": "#1BC5EB",
+      "rgb": [
+        27,
+        197,
+        235
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#1bc5eb",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:132"
+    },
+    "button.action.text": {
+      "value": "#001A2A",
+      "rgb": [
+        0,
+        26,
+        42
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#001a2a",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:132"
+    },
+    "button.action.border": {
+      "value": "#24E2FF",
+      "rgb": [
+        36,
+        226,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#24e2ff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:132"
+    },
+    "button.disabled.background": {
+      "value": "#14354D",
+      "rgb": [
+        20,
+        53,
+        77
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#14354d",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:133"
+    },
+    "button.disabled.border": {
+      "value": "#204762",
+      "rgb": [
+        32,
+        71,
+        98
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#204762",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:133"
+    },
+    "navigation.selected.background": {
+      "value": "#063F66",
+      "rgb": [
+        6,
+        63,
+        102
+      ],
+      "alpha": 0.8627450980392157,
+      "alpha8": 220,
+      "qss": "rgba(6, 63, 102, 220)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:135"
+    },
+    "navigation.selected.border": {
+      "value": "#13CAED",
+      "rgb": [
+        19,
+        202,
+        237
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#13caed",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:135"
+    },
+    "navigation.selected.text": {
+      "value": "#27DCFF",
+      "rgb": [
+        39,
+        220,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#27dcff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:135"
+    },
+    "navigation.hover.background": {
+      "value": "#0C3655",
+      "rgb": [
+        12,
+        54,
+        85
+      ],
+      "alpha": 0.8235294117647058,
+      "alpha8": 210,
+      "qss": "rgba(12, 54, 85, 210)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:136"
+    },
+    "drop.background": {
+      "value": "#031C35",
+      "rgb": [
+        3,
+        28,
+        53
+      ],
+      "alpha": 0.7843137254901961,
+      "alpha8": 200,
+      "qss": "rgba(3, 28, 53, 200)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:125"
+    },
+    "drop.border": {
+      "value": "#1BDAFA",
+      "rgb": [
+        27,
+        218,
+        250
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#1bdafa",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:125"
+    },
+    "drop.hover.background": {
+      "value": "#054360",
+      "rgb": [
+        5,
+        67,
+        96
+      ],
+      "alpha": 0.9019607843137255,
+      "alpha8": 230,
+      "qss": "rgba(5, 67, 96, 230)",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:126"
+    },
+    "drop.hover.border": {
+      "value": "#25DDFF",
+      "rgb": [
+        37,
+        221,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#25ddff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:126"
+    },
+    "progress.track": {
+      "value": "#112F4E",
+      "rgb": [
+        17,
+        47,
+        78
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#112f4e",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:144"
+    },
+    "progress.fill": {
+      "value": "#16C7EA",
+      "rgb": [
+        22,
+        199,
+        234
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#16c7ea",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:145"
+    },
+    "selection.list.background": {
+      "value": "#114F70",
+      "rgb": [
+        17,
+        79,
+        112
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#114f70",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:143"
+    },
+    "selection.list.text": {
+      "value": "#4CE3FF",
+      "rgb": [
+        76,
+        227,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#4ce3ff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:143"
+    },
+    "selection.input": {
+      "value": "#087CAC",
+      "rgb": [
+        8,
+        124,
+        172
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#087cac",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:138"
+    },
+    "selection.menu": {
+      "value": "#126184",
+      "rgb": [
+        18,
+        97,
+        132
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#126184",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:140"
+    },
+    "scrollbar.handle": {
+      "value": "#235B78",
+      "rgb": [
+        35,
+        91,
+        120
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#235b78",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:147"
+    },
+    "tooltip.background": {
+      "value": "#08253D",
+      "rgb": [
+        8,
+        37,
+        61
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#08253d",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:149"
+    },
+    "tooltip.text": {
+      "value": "#D8EEFF",
+      "rgb": [
+        216,
+        238,
+        255
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#d8eeff",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:149"
+    },
+    "tooltip.border": {
+      "value": "#2D718B",
+      "rgb": [
+        45,
+        113,
+        139
+      ],
+      "alpha": 1.0,
+      "alpha8": 255,
+      "qss": "#2d718b",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:149"
+    }
+  },
+  "dimensions": {
+    "radius.button": {
+      "value": 9,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:127"
+    },
+    "radius.panel": {
+      "value": 15,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:123"
+    },
+    "radius.input": {
+      "value": 7,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:138"
+    },
+    "radius.preview": {
+      "value": 11,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:124"
+    },
+    "radius.drop": {
+      "value": 14,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:125"
+    },
+    "border.default": {
+      "value": 1,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:127"
+    },
+    "border.dropHover": {
+      "value": 2,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:126"
+    },
+    "progress.height": {
+      "value": 13,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py:144"
+    },
+    "sidebar.expanded": {
+      "value": 320,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/resources.py:16"
+    },
+    "sidebar.collapsed": {
+      "value": 68,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/resources.py:17"
+    },
+    "navigation.height": {
+      "value": 52,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/navigation.py:80"
+    },
+    "panel.spacing": {
+      "value": 12,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/widgets.py:26"
+    },
+    "panel.padding": {
+      "value": [
+        18,
+        16,
+        18,
+        16
+      ],
+      "order": "left,top,right,bottom",
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/widgets.py:25"
+    }
+  },
+  "typography": {
+    "body": {
+      "family": "Segoe UI",
+      "size": 14,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": null
+    },
+    "title": {
+      "family": "Chakra Petch",
+      "size": 34,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": "Consolas"
+    },
+    "hero": {
+      "family": "Chakra Petch",
+      "size": 50,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": "Consolas"
+    },
+    "brand": {
+      "family": "Chakra Petch",
+      "size": 28,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": "Consolas"
+    },
+    "cardTitle": {
+      "family": "Chakra Petch",
+      "size": 29,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": "Consolas"
+    },
+    "section": {
+      "family": "Segoe UI",
+      "size": 19,
+      "unit": "px",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/theme.py",
+      "fallback": null
+    },
+    "overrides": {
+      "homeHero": 66,
+      "sidebarBrand": 32,
+      "unit": "px",
+      "status": "observed",
+      "sources": [
+        "Shrimpit/src/shrimpit/gui/pages/home.py:28",
+        "Shrimpit/src/shrimpit/gui/navigation.py:64"
+      ]
+    }
+  },
+  "motion": {
+    "sidebar": {
+      "duration": 190,
+      "unit": "ms",
+      "easing": "InOutCubic",
+      "status": "observed",
+      "source": "Shrimpit/src/shrimpit/gui/navigation.py:88"
+    }
+  },
+  "illustrationCandidates": {
+    "metal.shadow": {
+      "value": "#2E0B00",
+      "rgb": [
+        46,
+        11,
+        0
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Shrimpit/src/shrimpit/assets/icons/history.png",
+      "pixel": [
+        609,
+        102
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    },
+    "metal.copper": {
+      "value": "#A33F0E",
+      "rgb": [
+        163,
+        63,
+        14
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Shrimpit/src/shrimpit/assets/icons/history.png",
+      "pixel": [
+        378,
+        222
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    },
+    "metal.highlight": {
+      "value": "#F3813F",
+      "rgb": [
+        243,
+        129,
+        63
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Shrimpit/src/shrimpit/assets/icons/history.png",
+      "pixel": [
+        600,
+        196
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    },
+    "metal.brass": {
+      "value": "#CD8115",
+      "rgb": [
+        205,
+        129,
+        21
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Shrimpit/src/shrimpit/assets/icons/expand.png",
+      "pixel": [
+        728,
+        192
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    },
+    "water.secondary": {
+      "value": "#BBE5E0",
+      "rgb": [
+        187,
+        229,
+        224
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Fond marin pixel art paisible.png",
+      "pixel": [
+        374,
+        929
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    },
+    "water.highlight": {
+      "value": "#7EF7FC",
+      "rgb": [
+        126,
+        247,
+        252
+      ],
+      "status": "sampled-proposed-not-ui",
+      "source": "Fond marin pixel art paisible.png",
+      "pixel": [
+        1473,
+        81
+      ],
+      "selection": "most frequent exact RGB in a declared channel band; see color-palette.md"
+    }
+  },
+  "unresolved": [
+    "semantic success/warning/error colors",
+    "canonical mascot grid",
+    "metal palette approval",
+    "Windows DPI visual validation"
+  ]
+}

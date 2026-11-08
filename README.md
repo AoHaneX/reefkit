@@ -1,0 +1,58 @@
+# RiftKit Launcher
+
+Bibliothèque Windows des applications **ReefKit** (Shrimp'It, Manta Layers, Narwhave…) : découverte, installation,
+lancement et mises à jour depuis les **GitHub Releases** publiques, sans serveur, sans compte et sans jeton GitHub.
+
+- Grille d'applications façon bibliothèque de jeux, avec filtres **Toutes / Installées / Non installées** et
+  recherche.
+- Fiche par application : version installée et dernière version, taille, statut, notes de version (Markdown sûr),
+  lien vers le dépôt, bouton principal selon l'état (Installer, Lancer, Mettre à jour, Annuler, Réessayer).
+- Barre latérale : accueil, une icône par application avec pastille de mise à jour, paramètres, **Retour / Suivant**
+  avec un véritable historique (aussi Alt+←/→ et les boutons latéraux de la souris).
+- Installation **portable** (ZIP vérifié, extrait dans `%LOCALAPPDATA%\RiftKit\Apps\<id>\versions\<X.Y.Z>`) ou par
+  l'**installeur Inno Setup** de la release. Version précédente conservée et restaurable.
+- Détection des installations existantes (clé de désinstallation Windows, dossier connu) et choix manuel d'un exécutable.
+- Mises à jour : vérification au démarrage, toutes les 6 h et à la demande ; installation automatique facultative
+  (désactivée par défaut), jamais pendant l'utilisation de l'application.
+- Démarrage avec Windows (clé `Run` de l'utilisateur), zone de notification, instance unique, fonctionnement hors ligne.
+
+Charte graphique : **Reef Design System v0.2** (copie exacte de `design-tokens.json`, la même que Narwhave), police
+Chakra Petch, mascottes officielles des applications.
+
+## Démarrage rapide (sources)
+
+```powershell
+cd Reefkit\riftkit
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e .[dev]
+.venv\Scripts\python -m riftkit_launcher
+```
+
+Tests et lint : `.venv\Scripts\python -m pytest` puis `.venv\Scripts\python -m ruff check src tests packaging`.
+Build Windows (exécutable autonome, ZIP portable, installeur) : `.\scripts\build_windows.ps1`.
+
+## Arborescence
+
+| Chemin | Rôle |
+| --- | --- |
+| `catalog.json`, `catalog.schema.json`, `validate_catalog.py` | Catalogue des applications, son schéma, son validateur ([docs/CATALOGUE.md](docs/CATALOGUE.md)) |
+| `src/riftkit_launcher/core/` | Logique métier sans Qt : catalogue, GitHub, versions, téléchargement, installation, détection |
+| `src/riftkit_launcher/ui/` | Interface PySide6 : fenêtre, pages, barre latérale, zone de notification, thème |
+| `src/riftkit_launcher/assets/` | Jetons de la charte, police, mascottes, fond, icônes |
+| `tests/` | Tests pytest (réseau simulé, aucune vraie installation) |
+| `packaging/`, `scripts/` | PyInstaller, Inno Setup, icône, script de build |
+| `docs/` | Architecture, catalogue, développement, tests manuels |
+
+## Documentation
+
+- [Architecture et fonctionnement](docs/ARCHITECTURE.md) : modules, dépendances, installations et mises à jour,
+  sécurité, limitations connues.
+- [Catalogue](docs/CATALOGUE.md) : format, ajout d'une application, releases attendues, versionnement.
+- [Développement et compilation](docs/DEVELOPPEMENT.md).
+- [Tests manuels sous Windows](docs/TESTS-MANUELS.md).
+
+## Données sur le PC
+
+Tout ce que le launcher écrit est sous `%LOCALAPPDATA%\RiftKit\` (`Apps`, `Cache`, `Downloads`, `Logs`,
+`settings.json`, `state.json`). Les données des applications (préférences, projets, historiques) vivent ailleurs,
+selon la convention de release ReefKit, et ne sont jamais supprimées par RiftKit.

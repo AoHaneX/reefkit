@@ -1,0 +1,170 @@
+"""Persistent launcher settings and installation state (JSON files written atomically)."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import os
+import threading
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+
+def write_json_atomic(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as error:
+        log.warning("storage.unreadable path=%s error=%s", path, error)
+        backup = path.with_suffix(path.suffix + ".corrupt")
+        with contextlib.suppress(OSError):
+            path.replace(backup)
+        return None
+
+
+@dataclass
+class Settings:
+    """User preferences. "Start with Windows" is not stored here: the registry is the source of truth."""
+
+    check_updates_automatically: bool = True
+    install_updates_automatically: bool = False
+    start_minimized: bool = False
+    close_to_tray: bool = False
+    remote_catalog_url: str = ""
+    last_check: str = ""  # ISO 8601, local time
+    window_geometry: str = ""  # base64 QByteArray
+    tray_hint_shown: bool = False
+
+    @classmethod
+    def load(cls, path: Path) -> Settings:
+        data = read_json(path)
+        if not isinstance(data, dict):
+            return cls()
+        known = {item.name: item for item in fields(cls)}
+        values = {}
+        for name, value in data.items():
+            default = getattr(cls(), name, None) if name in known else None
+            if name in known and type(value) is type(default):
+                values[name] = value
+        return cls(**values)
+
+    def save(self, path: Path) -> None:
+        write_json_atomic(path, asdict(self))
+
+    @classmethod
+    def defaults(cls) -> Settings:
+        return cls()
+
+
+@dataclass
+class PreviousVersion:
+    version: str | None
+    directory: str
+
+
+@dataclass
+class InstallRecord:
+    """What the launcher knows about one application on this PC.
+
+    ``kind``: ``portable`` (extracted by RiftKit under Apps/), ``installer`` (Inno Setup, detected through
+    the uninstall key) or ``manual`` (an executable chosen by the user). A record alone never proves an
+    installation: :mod:`detection` always checks that ``executable`` exists.
+    """
+
+    kind: str
+    executable: str
+    version: str | None = None
+    directory: str = ""
+    installed_at: str = ""
+    previous: PreviousVersion | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InstallRecord | None:
+        try:
+            previous = data.get("previous")
+            return cls(
+                kind=str(data["kind"]),
+                executable=str(data["executable"]),
+                version=data.get("version"),
+                directory=str(data.get("directory", "")),
+                installed_at=str(data.get("installed_at", "")),
+                previous=PreviousVersion(**previous) if isinstance(previous, dict) else None,
+            )
+        except (KeyError, TypeError):
+            return None
+
+
+@dataclass
+class LauncherState:
+    installs: dict[str, InstallRecord] = field(default_factory=dict)
+    seen_notes: dict[str, str] = field(default_factory=dict)  # app id -> version whose notes were viewed
+    notified: dict[str, str] = field(default_factory=dict)  # app id -> version already announced
+    postponed: dict[str, str] = field(default_factory=dict)  # app id -> version whose update is deferred
+
+
+class StateStore:
+    """Thread-safe access to ``state.json``; every change is saved immediately."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._lock = threading.RLock()
+        self.state = self._load()
+
+    def _load(self) -> LauncherState:
+        data = read_json(self.path)
+        if not isinstance(data, dict):
+            return LauncherState()
+        installs = {}
+        for app_id, raw in (data.get("installs") or {}).items():
+            record = InstallRecord.from_dict(raw) if isinstance(raw, dict) else None
+            if record:
+                installs[app_id] = record
+
+        def strings(name: str) -> dict[str, str]:
+            raw = data.get(name) or {}
+            return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+        return LauncherState(installs, strings("seen_notes"), strings("notified"), strings("postponed"))
+
+    def save(self) -> None:
+        with self._lock:
+            data = {
+                "installs": {app_id: asdict(record) for app_id, record in self.state.installs.items()},
+                "seen_notes": self.state.seen_notes,
+                "notified": self.state.notified,
+                "postponed": self.state.postponed,
+            }
+            write_json_atomic(self.path, data)
+
+    def record(self, app_id: str) -> InstallRecord | None:
+        with self._lock:
+            return self.state.installs.get(app_id)
+
+    def set_record(self, app_id: str, record: InstallRecord | None) -> None:
+        with self._lock:
+            if record is None:
+                self.state.installs.pop(app_id, None)
+            else:
+                self.state.installs[app_id] = record
+            self.save()
+
+    def mark(self, mapping: str, app_id: str, version: str | None) -> None:
+        with self._lock:
+            target: dict[str, str] = getattr(self.state, mapping)
+            if version is None:
+                target.pop(app_id, None)
+            else:
+                target[app_id] = version
+            self.save()

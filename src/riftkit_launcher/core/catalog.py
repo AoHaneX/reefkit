@@ -1,0 +1,418 @@
+"""Catalogue model, validation and loading (bundled, cached and remote copies).
+
+The authoring rules live in ``validate_catalog.py`` at the repository root; this module re-checks what
+the launcher depends on for safety (repositories, file names, executable paths) before trusting a
+catalogue, because a remote copy could be tampered with.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from riftkit_launcher.core import versions
+
+log = logging.getLogger(__name__)
+
+SUPPORTED_CATALOG_VERSION = 1
+SUPPORTED_CONVENTION = 1
+# Downloads are only ever taken from repositories owned by these GitHub accounts.
+ALLOWED_OWNERS = frozenset({"AoHaneX"})
+
+_ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+_REPOSITORY = re.compile(r"^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
+_FILE_PATTERN = re.compile(r"^[A-Za-z0-9._ -]*\{version\}[A-Za-z0-9._ -]*$")
+_ICON = re.compile(r"^[a-z0-9-]+\.png$")
+_GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
+INSTALL_TYPES = ("portable", "installer")
+INTEGRITY_MODES = ("checksums-file", "release-notes", "none")
+
+
+class CatalogError(ValueError):
+    """The catalogue is unusable; the message lists every problem."""
+
+
+def safe_relative_exe(path: object) -> bool:
+    """A forward-slash relative path to a ``.exe`` that cannot leave its folder."""
+    if not isinstance(path, str) or not path.lower().endswith(".exe"):
+        return False
+    if path.startswith("/") or "\\" in path or ":" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+@dataclass(frozen=True)
+class InstallerInfo:
+    technology: str
+    app_id: str
+    silent_arguments: tuple[str, ...]
+    uninstall_key: str
+    default_directory: str | None
+
+
+@dataclass(frozen=True)
+class AssetNames:
+    portable: str
+    installer: str | None
+    checksums: str | None
+
+    def format(self, version: str) -> AssetNames:
+        def fill(value: str | None) -> str | None:
+            return value.replace("{version}", version) if value else value
+
+        return AssetNames(fill(self.portable) or "", fill(self.installer), fill(self.checksums))
+
+
+@dataclass(frozen=True)
+class LegacyRule:
+    min_version: str
+    max_version: str
+    assets: AssetNames
+    executable_relative_path: str
+    integrity: str
+    note: str = ""
+
+    def covers(self, version: str) -> bool:
+        low, high, value = versions.parse(self.min_version), versions.parse(self.max_version), versions.parse(version)
+        return None not in (low, high, value) and low <= value <= high  # type: ignore[operator]
+
+
+@dataclass(frozen=True)
+class UserDataLocation:
+    path: str
+    content: str
+
+
+@dataclass(frozen=True)
+class AppEntry:
+    id: str
+    display_name: str
+    description: str
+    repository: str
+    public: bool
+    channel: str
+    available_version: str | None
+    icon: str | None
+    tag_pattern: str
+    assets: AssetNames
+    executable_name: str
+    executable_relative_path: str
+    install_types: tuple[str, ...]
+    preferred_install: str
+    installer: InstallerInfo | None
+    user_data: tuple[UserDataLocation, ...]
+    legacy: tuple[LegacyRule, ...]
+    first_convention_version: str
+    private_reason: str = ""
+
+    @property
+    def repository_url(self) -> str:
+        return f"https://github.com/{self.repository}"
+
+    @property
+    def releases_url(self) -> str:
+        return f"{self.repository_url}/releases"
+
+
+@dataclass(frozen=True)
+class Catalog:
+    catalog_version: int
+    updated: str
+    publisher: str
+    applications: tuple[AppEntry, ...]
+    source: str = "bundled"
+    raw: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+
+    @property
+    def visible(self) -> tuple[AppEntry, ...]:
+        """Applications shown in the library: the public ones."""
+        return tuple(app for app in self.applications if app.public)
+
+    def get(self, app_id: str) -> AppEntry | None:
+        return next((app for app in self.applications if app.id == app_id), None)
+
+    def is_newer_than(self, other: Catalog) -> bool:
+        return self.updated > other.updated
+
+
+def _require(data: dict, keys: Iterable[str], where: str, problems: list[str]) -> bool:
+    missing = [key for key in keys if key not in data]
+    if missing:
+        problems.append(f"{where}: champs manquants : {', '.join(missing)}")
+    return not missing
+
+
+def _parse_assets(data: Any, where: str, problems: list[str], *, convention: bool) -> AssetNames | None:
+    if not isinstance(data, dict) or not _require(data, ("portable", "installer", "checksums"), where, problems):
+        return None
+    portable, installer, checksums = data["portable"], data["installer"], data["checksums"]
+    for key, value in (("portable", portable), ("installer", installer)):
+        if value is None and key == "installer":
+            continue
+        if not isinstance(value, str) or not _FILE_PATTERN.match(value):
+            problems.append(f"{where}.{key} : nom de fichier contenant {{version}}, sans dossier")
+    if convention:
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-v\{version\}-win64\.zip", str(portable)):
+            problems.append(f"{where}.portable : <AppName>-v{{version}}-win64.zip attendu")
+        if checksums != "SHA256SUMS.txt":
+            problems.append(f"{where}.checksums : SHA256SUMS.txt attendu")
+    elif checksums is not None and (not isinstance(checksums, str) or "/" in checksums or "\\" in checksums):
+        problems.append(f"{where}.checksums : nom de fichier attendu")
+    return AssetNames(str(portable), installer, checksums)
+
+
+def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
+    if not isinstance(data, dict):
+        problems.append("applications : objets attendus")
+        return None
+    where = f"applications[{data.get('id', '?')}]"
+    required = ("id", "displayName", "distribution", "availableVersion", "tag", "assets", "executable", "install")
+    required += ("userData", "compatibility")
+    if not _require(data, required, where, problems):
+        return None
+    count = len(problems)
+
+    app_id = data["id"]
+    if not isinstance(app_id, str) or not _ID.match(app_id):
+        problems.append(f"{where}.id : minuscules, chiffres et tirets")
+    distribution = data["distribution"] if isinstance(data["distribution"], dict) else {}
+    if distribution.get("provider") != "github-releases":
+        problems.append(f"{where}.distribution.provider : github-releases attendu")
+    repository = str(distribution.get("repository", ""))
+    match = _REPOSITORY.match(repository)
+    if not match:
+        problems.append(f"{where}.distribution.repository : propriétaire/dépôt attendu")
+    elif match.group(1) not in ALLOWED_OWNERS:
+        problems.append(f"{where}.distribution.repository : propriétaire {match.group(1)!r} non autorisé")
+    if not isinstance(distribution.get("public"), bool):
+        problems.append(f"{where}.distribution.public : booléen attendu")
+    channel = distribution.get("channel", "latest")
+    if channel not in ("latest", "beta"):
+        problems.append(f"{where}.distribution.channel : latest attendu")
+
+    available = data["availableVersion"]
+    if available is not None and not (isinstance(available, str) and versions.is_strict(available)):
+        problems.append(f"{where}.availableVersion : MAJOR.MINOR.PATCH ou null")
+    if data["tag"] != "v{version}":
+        problems.append(f"{where}.tag : v{{version}} attendu")
+    icon = data.get("icon")
+    if icon is not None and not (isinstance(icon, str) and _ICON.match(icon)):
+        problems.append(f"{where}.icon : nom de fichier .png en minuscules")
+
+    assets = _parse_assets(data["assets"], f"{where}.assets", problems, convention=True)
+    executable = data["executable"] if isinstance(data["executable"], dict) else {}
+    exe_name = executable.get("name", "")
+    exe_path = executable.get("relativePath", "")
+    if not (isinstance(exe_name, str) and re.fullmatch(r"[^\\/:]+\.exe", exe_name, re.IGNORECASE)):
+        problems.append(f"{where}.executable.name : nom d'un .exe")
+    if not safe_relative_exe(exe_path):
+        problems.append(f"{where}.executable.relativePath : chemin relatif sûr vers un .exe")
+
+    install = data["install"] if isinstance(data["install"], dict) else {}
+    types = tuple(install.get("types", ()))
+    if not types or any(kind not in INSTALL_TYPES for kind in types) or len(set(types)) != len(types):
+        problems.append(f"{where}.install.types : portable et/ou installer")
+    preferred = install.get("preferred")
+    if preferred not in types:
+        problems.append(f"{where}.install.preferred doit faire partie de install.types")
+    installer = None
+    if "installer" in types:
+        raw = install.get("installer")
+        if not isinstance(raw, dict):
+            problems.append(f"{where}.install.installer manquant")
+        else:
+            if raw.get("technology") != "inno-setup":
+                problems.append(f"{where}.install.installer.technology : seul inno-setup est pris en charge")
+            if not _GUID.match(str(raw.get("appId", ""))):
+                problems.append(f"{where}.install.installer.appId : {{GUID}} en majuscules")
+            arguments = raw.get("silentArguments")
+            if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
+                problems.append(f"{where}.install.installer.silentArguments : liste de chaînes")
+                arguments = []
+            key = str(raw.get("uninstallKey", ""))
+            if not key.upper().startswith(("HKCU\\", "HKLM\\")) or not key.endswith(f"{raw.get('appId')}_is1"):
+                problems.append(f"{where}.install.installer.uninstallKey : HKCU\\...\\{{appId}}_is1 attendu")
+            installer = InstallerInfo(
+                technology=str(raw.get("technology")),
+                app_id=str(raw.get("appId")),
+                silent_arguments=tuple(arguments),
+                uninstall_key=key,
+                default_directory=raw.get("defaultDirectory"),
+            )
+        if assets is not None and assets.installer is None:
+            problems.append(f"{where}.assets.installer requis quand install.types contient installer")
+
+    user_data = []
+    for entry in data["userData"] if isinstance(data["userData"], list) else []:
+        if isinstance(entry, dict) and entry.get("path") and entry.get("content"):
+            user_data.append(UserDataLocation(str(entry["path"]), str(entry["content"])))
+        else:
+            problems.append(f"{where}.userData : objets {{path, content}}")
+
+    compatibility = data["compatibility"] if isinstance(data["compatibility"], dict) else {}
+    first = compatibility.get("firstConventionVersion")
+    if not (isinstance(first, str) and versions.is_strict(first)):
+        problems.append(f"{where}.compatibility.firstConventionVersion : MAJOR.MINOR.PATCH")
+        first = "0.0.0"
+    legacy = []
+    for index, rule in enumerate(compatibility.get("legacy", []) or []):
+        rule_where = f"{where}.compatibility.legacy[{index}]"
+        if not isinstance(rule, dict) or not _require(
+            rule, ("versions", "assets", "executableRelativePath", "integrity"), rule_where, problems
+        ):
+            continue
+        bounds = rule["versions"] if isinstance(rule["versions"], dict) else {}
+        low, high = bounds.get("min"), bounds.get("max")
+        if not (
+            isinstance(low, str) and isinstance(high, str) and versions.is_strict(low) and versions.is_strict(high)
+        ):
+            problems.append(f"{rule_where}.versions : min et max MAJOR.MINOR.PATCH")
+            continue
+        rule_assets = _parse_assets(rule["assets"], f"{rule_where}.assets", problems, convention=False)
+        if not safe_relative_exe(rule["executableRelativePath"]):
+            problems.append(f"{rule_where}.executableRelativePath : chemin relatif sûr vers un .exe")
+        if rule["integrity"] not in INTEGRITY_MODES:
+            problems.append(f"{rule_where}.integrity : {', '.join(INTEGRITY_MODES)}")
+        if rule_assets is not None:
+            legacy.append(
+                LegacyRule(
+                    low,
+                    high,
+                    rule_assets,
+                    str(rule["executableRelativePath"]),
+                    str(rule["integrity"]),
+                    str(rule.get("note", "")),
+                )
+            )
+
+    if len(problems) != count or assets is None:
+        return None
+    return AppEntry(
+        id=app_id,
+        display_name=str(data["displayName"]),
+        description=str(data.get("description", "")),
+        repository=repository,
+        public=bool(distribution.get("public")),
+        channel=str(channel),
+        available_version=available,
+        icon=icon,
+        tag_pattern=data["tag"],
+        assets=assets,
+        executable_name=exe_name,
+        executable_relative_path=exe_path,
+        install_types=types,
+        preferred_install=str(preferred),
+        installer=installer,
+        user_data=tuple(user_data),
+        legacy=tuple(legacy),
+        first_convention_version=first,
+        private_reason=str(distribution.get("privateReason", "")),
+    )
+
+
+def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
+    """Validate a decoded catalogue. Raises :class:`CatalogError` listing every problem."""
+    problems: list[str] = []
+    if not isinstance(data, dict):
+        raise CatalogError("catalogue : objet JSON attendu")
+    if data.get("catalogVersion") != SUPPORTED_CATALOG_VERSION:
+        problems.append(f"catalogVersion {data.get('catalogVersion')!r} non pris en charge")
+    if data.get("releaseConvention") != SUPPORTED_CONVENTION:
+        problems.append(f"releaseConvention {data.get('releaseConvention')!r} non prise en charge")
+    updated = str(data.get("updated", ""))
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", updated):
+        problems.append("updated : date AAAA-MM-JJ")
+    raw_apps = data.get("applications")
+    if not isinstance(raw_apps, list) or not raw_apps:
+        problems.append("applications : liste non vide")
+        raw_apps = []
+    apps = [app for app in (_parse_app(item, problems) for item in raw_apps) if app is not None]
+    seen: dict[str, set[str]] = {"id": set(), "exe": set(), "appId": set()}
+    for app in apps:
+        keys = {
+            "id": app.id,
+            "exe": app.executable_name.lower(),
+            "appId": app.installer.app_id if app.installer else "",
+        }
+        for kind, value in keys.items():
+            if value and value in seen[kind]:
+                problems.append(f"{kind} {value!r} utilisé par deux applications")
+            seen[kind].add(value)
+    if problems:
+        raise CatalogError("\n".join(problems))
+    return Catalog(
+        catalog_version=data["catalogVersion"],
+        updated=updated,
+        publisher=str(data.get("publisher", "")),
+        applications=tuple(apps),
+        source=source,
+        raw=data,
+    )
+
+
+def load_file(path: Path, source: str) -> Catalog:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise CatalogError(f"{path.name} illisible : {error}") from error
+    return parse_catalog(data, source)
+
+
+def remote_url_allowed(url: str) -> bool:
+    """Only a raw file of a repository owned by an allowed account, over HTTPS."""
+    match = re.fullmatch(r"https://raw\.githubusercontent\.com/([A-Za-z0-9-]+)/[A-Za-z0-9._-]+/[^?#\s]+\.json", url)
+    return bool(match) and match.group(1) in ALLOWED_OWNERS and ".." not in url
+
+
+class CatalogStore:
+    """Chooses the catalogue to use: a validated remote copy, its cache, or the bundled copy.
+
+    The remote catalogue is opt-in (``remote_url``) because the official RiftKit repository does not
+    exist yet. A remote copy is only adopted once it validates, and it is cached so that a later network
+    failure falls back to the last valid copy rather than to an older bundled one.
+    """
+
+    def __init__(self, bundled: Path, cache_dir: Path, remote_url: str | None = None) -> None:
+        self.bundled_path = bundled
+        self.cache_path = cache_dir / "catalog.json"
+        self.remote_url = remote_url
+
+    def load_offline(self) -> Catalog:
+        bundled = load_file(self.bundled_path, "bundled")
+        if self.cache_path.is_file():
+            try:
+                cached = load_file(self.cache_path, "cache")
+            except CatalogError as error:
+                log.warning("catalog.cache_invalid error=%s", error)
+            else:
+                if not bundled.is_newer_than(cached):
+                    return cached
+        return bundled
+
+    def refresh(self, fetch_json: Any) -> Catalog:
+        """Fetch the remote copy with ``fetch_json(url) -> object``; on any failure keep the offline one."""
+        offline = self.load_offline()
+        if not self.remote_url:
+            return offline
+        if not remote_url_allowed(self.remote_url):
+            log.warning("catalog.remote_refused url=%s", self.remote_url)
+            return offline
+        try:
+            remote = parse_catalog(fetch_json(self.remote_url), "remote")
+        except Exception as error:  # network, JSON or validation: never fatal
+            log.warning("catalog.remote_rejected url=%s error=%s", self.remote_url, error)
+            return offline
+        if offline.is_newer_than(remote):
+            log.info("catalog.remote_older remote=%s offline=%s", remote.updated, offline.updated)
+            return offline
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.cache_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(remote.raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self.cache_path)
+        log.info("catalog.remote_adopted updated=%s apps=%d", remote.updated, len(remote.applications))
+        return remote

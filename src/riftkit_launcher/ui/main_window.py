@@ -1,0 +1,189 @@
+"""Main window: sidebar + stacked pages, navigation history, tray integration, close behaviour."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+
+from riftkit_launcher import APP_NAME
+from riftkit_launcher.ui.app_page import AppPage
+from riftkit_launcher.ui.controller import Controller
+from riftkit_launcher.ui.library_page import LibraryPage
+from riftkit_launcher.ui.navigation import History, Route
+from riftkit_launcher.ui.settings_page import SettingsPage
+from riftkit_launcher.ui.sidebar import Sidebar
+from riftkit_launcher.ui.tray import Tray
+from riftkit_launcher.ui.widgets import Banner, OceanBackground
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, controller: Controller, icon: QIcon) -> None:
+        super().__init__()
+        self.controller = controller
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(icon)
+        self.setMinimumSize(760, 560)
+        self.resize(1240, 820)
+        self._quitting = False
+
+        root = OceanBackground()
+        self.setCentralWidget(root)
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.sidebar = Sidebar()
+        layout.addWidget(self.sidebar)
+        main = QWidget()
+        main_layout = QVBoxLayout(main)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        self.banner = Banner()
+        banner_wrap = QHBoxLayout()
+        banner_wrap.setContentsMargins(32, 14, 32, 0)
+        banner_wrap.addWidget(self.banner)
+        main_layout.addLayout(banner_wrap)
+        self.stack = QStackedWidget()
+        main_layout.addWidget(self.stack, 1)
+        layout.addWidget(main, 1)
+
+        self.library = LibraryPage(controller)
+        self.app_page = AppPage(controller)
+        self.settings_page = SettingsPage(controller)
+        for page in (self.library, self.app_page, self.settings_page):
+            self.stack.addWidget(page)
+
+        self.history = History(Route.library())
+        self.library.open_app.connect(lambda app_id: self.go(Route.app(app_id)))
+        self.app_page.back_to_library.connect(lambda: self.go(Route.library()))
+        self.sidebar.navigate.connect(self.go)
+        self.sidebar.back.connect(self.back)
+        self.sidebar.forward.connect(self.forward)
+        self.settings_page.settings_changed.connect(self._settings_changed)
+
+        controller.views_changed.connect(self._views_changed)
+        controller.view_changed.connect(self._view_changed)
+        controller.message.connect(self.banner.show_message)
+
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Back), self, activated=self.back)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Forward), self, activated=self.forward)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self, activated=self._find)
+        QShortcut(
+            QKeySequence(QKeySequence.StandardKey.Refresh), self, activated=lambda: controller.check_updates(True)
+        )
+
+        self.tray = Tray(icon, self)
+        self.tray.open_requested.connect(self.bring_to_front)
+        self.tray.check_requested.connect(lambda: controller.check_updates(manual=True))
+        self.tray.quit_requested.connect(self.quit)
+        controller.notify.connect(self.tray.notify)
+
+        if controller.settings.window_geometry:
+            self.restoreGeometry(QByteArray.fromBase64(controller.settings.window_geometry.encode("ascii")))
+        self._views_changed()
+        self._show(self.history.current)
+
+    # --- navigation ---------------------------------------------------------------------------------
+
+    def go(self, route: Route) -> None:
+        if route.page == "app" and self.controller.view(route.app_id or "") is None:
+            route = Route.library()
+        self.history.visit(route)
+        self._show(route)
+
+    def back(self) -> None:
+        route = self.history.back()
+        if route:
+            self._show(route)
+
+    def forward(self) -> None:
+        route = self.history.forward()
+        if route:
+            self._show(route)
+
+    def _show(self, route: Route) -> None:
+        if route.page == "app" and route.app_id:
+            self.app_page.show_app(route.app_id)
+            self.stack.setCurrentWidget(self.app_page)
+        elif route.page == "settings":
+            self.settings_page.refresh()
+            self.stack.setCurrentWidget(self.settings_page)
+        else:
+            self.stack.setCurrentWidget(self.library)
+        self.sidebar.select(route)
+        self.sidebar.set_history(self.history.can_go_back(), self.history.can_go_forward())
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.BackButton:
+            self.back()
+        elif event.button() == Qt.MouseButton.ForwardButton:
+            self.forward()
+        else:
+            super().mousePressEvent(event)
+
+    def _find(self) -> None:
+        self.go(Route.library())
+        self.library.focus_search()
+
+    def _views_changed(self) -> None:
+        views = sorted(self.controller.views.values(), key=lambda view: view.app.display_name.casefold())
+        self.sidebar.set_apps(views)
+        known = set(self.controller.views)
+        for route_app in {r.app_id for r in [self.history.current] if r.app_id}:
+            if route_app not in known:
+                self.history.forget_app(route_app)
+                self._show(self.history.current)
+        self.sidebar.select(self.history.current)
+        self.tray.set_update_count(self.controller.update_count())
+
+    def _view_changed(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view:
+            self.sidebar.update_app(view)
+
+    def _settings_changed(self) -> None:
+        self.tray.setVisible(True)
+
+    # --- window lifecycle ---------------------------------------------------------------------------
+
+    def bring_to_front(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def quit(self) -> None:
+        self._quitting = True
+        self.close()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        settings = self.controller.settings
+        settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        self.controller.save_settings()
+        if settings.close_to_tray and not self._quitting and self.tray.isSystemTrayAvailable():
+            event.ignore()
+            self.hide()
+            if not settings.tray_hint_shown:
+                settings.tray_hint_shown = True
+                self.controller.save_settings()
+                self.tray.notify(APP_NAME, "RiftKit reste disponible dans la zone de notification.")
+            return
+        if self.controller.busy() and not self._confirm_quit_while_busy():
+            event.ignore()
+            self._quitting = False
+            return
+        self.tray.hide()
+        self.controller.shutdown()
+        event.accept()
+        QApplication.quit()
+
+    def _confirm_quit_while_busy(self) -> bool:
+        from PySide6.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            self,
+            "Quitter RiftKit",
+            "Une opération est en cours. Quitter l'annulera (l'application installée reste intacte). Quitter ?",
+        )
+        return answer == QMessageBox.StandardButton.Yes

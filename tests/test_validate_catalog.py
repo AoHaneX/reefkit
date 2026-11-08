@@ -1,0 +1,110 @@
+"""Tests of validate_catalog.py: python -m pytest riftkit/tests"""
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import validate_catalog as validator
+
+CATALOG = json.loads((Path(validator.__file__).parent / "catalog.json").read_text(encoding="utf-8"))
+
+
+def errors(catalog) -> list[str]:
+    report = validator.Report()
+    validator.check_catalog(catalog, report)
+    return report.errors
+
+
+def app(catalog, app_id):
+    return next(item for item in catalog["applications"] if item["id"] == app_id)
+
+
+@pytest.fixture
+def catalog():
+    return copy.deepcopy(CATALOG)
+
+
+def test_catalog_is_valid(catalog):
+    assert errors(catalog) == []
+
+
+def test_ids_executables_and_app_ids_are_unique(catalog):
+    catalog["applications"].append(copy.deepcopy(catalog["applications"][0]))
+    found = errors(catalog)
+    assert any("id 'shrimpit'" in error for error in found)
+    assert any("appId" in error for error in found)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda a: a["assets"].update(portable="ShrimpIt-{version}-Windows-Portable.zip"), "assets.portable"),
+        (lambda a: a["assets"].update(installer="Other-v{version}-setup.exe"), "assets.installer"),
+        (lambda a: a["executable"].update(relativePath="ShrimpIt/ShrimpIt.exe"), "racine"),
+        (lambda a: a.update(tag="{version}"), "tag"),
+        (lambda a: a["install"]["installer"].update(appId="{4ea00032-3707-4362-b2d3-699d21c4fa44}"), "appId"),
+        (lambda a: a["install"].update(preferred="msi"), "preferred"),
+        (lambda a: a.update(availableVersion="1.0"), "availableVersion"),
+        (lambda a: a.update(availableVersion=None), "availableVersion"),
+        (lambda a: a["compatibility"]["legacy"][0]["versions"].update(min="1.2.0"), "versions.min"),
+        (lambda a: a["compatibility"]["legacy"][0].update(executableRelativePath="../x.exe"), "executableRelativePath"),
+        (lambda a: a["compatibility"]["legacy"][0].update(integrity="checksums-file"), "checksums-file"),
+        (lambda a: (a.update(availableVersion="1.0.0"), a["compatibility"].update(legacy=[])), "sans règle legacy"),
+    ],
+)
+def test_rule_violations_are_reported(catalog, change, message):
+    change(app(catalog, "shrimpit"))
+    assert any(message in error for error in errors(catalog)), errors(catalog)
+
+
+def test_private_application_must_say_why(catalog):
+    del app(catalog, "narwhave")["distribution"]["privateReason"]
+    assert any("privateReason" in error for error in errors(catalog))
+
+
+def test_overlapping_legacy_rules_are_reported(catalog):
+    shrimpit = app(catalog, "shrimpit")
+    shrimpit["compatibility"]["legacy"].append(copy.deepcopy(shrimpit["compatibility"]["legacy"][0]))
+    assert any("chevauchent" in error for error in errors(catalog))
+
+
+def test_launcher_resolution_prefers_the_convention_then_legacy_rules():
+    manta = app(CATALOG, "manta-layers")
+    legacy = {"MantaLayers-1.0.0-Windows-Portable.zip", "MantaLayers-1.0.0-Setup.exe", "SHA256SUMS.txt"}
+    files, exe = validator.resolve_assets(manta, "1.0.0", legacy)
+    assert files["portable"] == "MantaLayers-1.0.0-Windows-Portable.zip" and exe == "MantaLayers/MantaLayers.exe"
+    standard = {"MantaLayers-v1.2.0-win64.zip", "MantaLayers-v1.2.0-setup.exe", "SHA256SUMS.txt"}
+    files, exe = validator.resolve_assets(manta, "1.2.0", standard)
+    assert files["installer"] == "MantaLayers-v1.2.0-setup.exe" and exe == "MantaLayers.exe"
+    # A draft completed by the workflow holds both sets of names: the convention wins.
+    shrimpit = app(CATALOG, "shrimpit")
+    both = {"ShrimpIt-v1.1.0-Windows-Portable.zip", "ShrimpIt-v1.1.0-win64.zip", "SHA256SUMS.txt"}
+    assert validator.resolve_assets(shrimpit, "1.1.0", both)[0]["portable"] == "ShrimpIt-v1.1.0-win64.zip"
+    assert validator.resolve_assets(manta, "1.3.0", {"MantaLayers-1.3.0-Windows-Portable.zip"}) is None
+
+
+def test_repository_cross_check_detects_a_changed_app_id(tmp_path):
+    narwhave = app(CATALOG, "narwhave")
+    packaging = tmp_path / "Narwhave" / "packaging"
+    packaging.mkdir(parents=True)
+    release = {
+        "id": "narwhave",
+        "appName": "Narwhave",
+        "displayName": "Narwhave",
+        "repository": "AoHaneX/narwhave",
+        "executable": "Narwhave.exe",
+        "installer": True,
+    }
+    (packaging / "release.json").write_text(json.dumps(release), encoding="utf-8")
+    (packaging / "narwhave.iss").write_text("AppId={{00000000-0000-0000-0000-000000000000}\n", encoding="utf-8")
+    report = validator.Report()
+    validator.check_repositories({"applications": [narwhave]}, tmp_path, report)
+    assert any("AppId" in error for error in report.errors)
+    (packaging / "narwhave.iss").write_text(f"AppId={{{narwhave['install']['installer']['appId']}\n", encoding="utf-8")
+    report = validator.Report()
+    validator.check_repositories({"applications": [narwhave]}, tmp_path, report)
+    assert report.errors == []

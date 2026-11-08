@@ -1,0 +1,134 @@
+# Architecture de RiftKit Launcher (V1)
+
+## Vue d'ensemble
+
+```
+catalog.json ──► core/catalog ──┐
+                                ├─► ui/controller (QObject, thread GUI) ──► ui/main_window + pages
+GitHub API ──► core/github ─────┤        │  tâches longues : ui/tasks (QThreadPool)
+                core/resolver ──┤        ▼
+                                └─► core/installer ─► core/downloader ─► core/archive
+                                    core/detection ─► core/windows (registre, processus, version de fichier)
+                                    core/storage (settings.json, state.json)   core/launching
+```
+
+Deux couches strictement séparées :
+
+- **`core/`** : aucune dépendance à Qt, entièrement testable. Tout accès réseau passe par un `Transport` (remplacé
+  par un faux dans les tests) ; tout accès système par des `Probes` injectables.
+- **`ui/`** : PySide6. Le `Controller` détient l'état affiché (`AppView` par application) et ne le modifie que sur
+  le thread de l'interface. Les opérations bloquantes (GitHub, téléchargements, installations, nettoyage) tournent
+  dans le `QThreadPool` ; leurs résultats reviennent par des signaux en file d'attente (`ui/tasks._Relay`).
+
+## Modules
+
+| Module | Rôle |
+| --- | --- |
+| `paths.py` | Emplacements : ressources (sources ou PyInstaller `_MEIPASS`), `%LOCALAPPDATA%\RiftKit` (surchargeable par `RIFTKIT_HOME`) |
+| `app.py` | Point d'entrée : options (`--minimized`, `--self-test`, `--version`), journalisation, instance unique (`QLocalServer`), AppUserModelID `BlueShrimp.RiftKit` |
+| `core/catalog.py` | Modèle (`AppEntry`…), validation de sécurité, `CatalogStore` (embarqué → cache → distant validé) |
+| `core/versions.py` | Comparaison avec `packaging.version` (jamais alphabétique), tags `vX.Y.Z` |
+| `core/http.py` | Transport HTTPS `urllib`, hôtes GitHub uniquement, redirections contrôlées |
+| `core/github.py` | API REST `releases/latest`, cache disque + ETag, 403/404/429/5xx, limite de débit, hors ligne |
+| `core/resolver.py` | Fichiers à installer (convention 1 puis règles `legacy`), lecture de `SHA256SUMS.txt` et des notes |
+| `core/downloader.py` | Téléchargement reprenable (`Range`), annulable, taille + SHA-256 vérifiés, espace disque |
+| `core/archive.py` | Extraction ZIP sûre : pas de chemin absolu, de `..`, de lien, de doublon ; taille bornée |
+| `core/installer.py` | Installation portable, mise à jour, restauration, installeur Inno Setup, verrou par application |
+| `core/detection.py` | Où est vraiment l'application : état du launcher vérifié sur disque, clé de désinstallation, dossier connu |
+| `core/launching.py` | Lancement détaché (`Popen` sans shell, dossier de l'exécutable) |
+| `core/library.py` | Statut, action principale, filtres et recherche de la bibliothèque |
+| `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
+| `core/windows.py` | Registre (désinstallation, `Run`, `StartupApproved`), processus en cours, version de fichier, Explorateur |
+| `ui/theme.py` | Charte Reef v0.2 (`assets/design/reef_tokens.json`) → feuille de style Qt ; extensions documentées |
+| `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
+| `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
+| `ui/main_window.py`, `sidebar.py`, `library_page.py`, `app_page.py`, `settings_page.py`, `tray.py`, `widgets.py`, `markdown_view.py` | Interface |
+
+## Dépendances
+
+- **PySide6-Essentials** (comme Shrimp'It et Narwhave, pas le méta-paquet) et **packaging** (comparaison des versions).
+- Bibliothèque standard pour le reste (`urllib`, `zipfile`, `hashlib`, `winreg`, `ctypes`).
+- Développement : pytest, ruff, PyInstaller, jsonschema (validateur du catalogue).
+
+## Installation portable
+
+1. Résolution des fichiers de la release (convention, sinon règle `legacy` du catalogue).
+2. Empreinte attendue : `digest` GitHub de l'asset, `SHA256SUMS.txt` (lui-même vérifié par son `digest`) ou notes de
+   version (releases anciennes). **Au moins une** est exigée et **toutes doivent concorder**.
+3. Espace disque vérifié, téléchargement dans `Downloads\<fichier>.part`, reprise après coupure, taille et SHA-256
+   contrôlés, puis renommage.
+4. Extraction dans `Apps\<id>\.staging-xxxx` après inspection de toutes les entrées ; l'exécutable attendu doit exister.
+5. Promotion atomique (`rename`) vers `Apps\<id>\versions\<X.Y.Z>`, enregistrement dans `state.json`.
+6. La version précédente est gardée (`previous`) ; les plus anciennes sont supprimées si elles ne tournent pas.
+   Le paquet téléchargé et le dossier de staging sont toujours nettoyés.
+
+En cas d'échec à n'importe quelle étape, la version installée n'est pas touchée. **Restaurer** échange version
+courante et précédente (réversible). Les données utilisateur sont hors de `Apps\` (convention 1) : aucune étape ne
+peut les atteindre.
+
+## Installeur Inno Setup
+
+Utilisé quand l'application est déjà installée par son installeur (même AppId : mise à jour en place) ou si le
+catalogue le préfère. Seule la technologie `inno-setup` est reconnue, avec **les arguments du catalogue** (jamais
+d'arguments silencieux génériques) plus `/LOG=` vers `Logs\`. Codes de retour Inno traduits ; une demande
+d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié par la clé de désinstallation.
+
+## Mises à jour
+
+- Vérification : au démarrage (si activée), toutes les 6 h, ou « Vérifier maintenant » (bibliothèque, paramètres,
+  zone de notification, F5). Grâce à l'ETag, une réponse `304` ne consomme pas le quota anonyme (60 requêtes/h).
+- Une nouvelle version : pastille sur l'icône, bouton « Mettre à jour », versions « 1.1.0 → 1.2.0 », notes,
+  notification Windows **une seule fois par version**.
+- Avant toute mise à jour, les processus en cours dans le dossier de l'application sont recherchés : si elle est
+  ouverte, l'utilisateur choisit Réessayer ou Reporter ; RiftKit ne ferme jamais une application.
+- Installation automatique (désactivée par défaut, confirmation à l'activation) : seulement les installations gérées
+  (portable RiftKit ou Inno Setup), vérifiées, non ouvertes, non reportées ; sinon notification « reportée ».
+- Une installation détectée ou choisie à la main n'est pas modifiée : la mise à jour installe une copie portable
+  gérée par RiftKit, après confirmation.
+
+## Sécurité
+
+- Téléchargements limités aux dépôts des comptes de `ALLOWED_OWNERS` et aux URL
+  `https://github.com/<dépôt>/releases/download/…` ; redirections seulement vers les hôtes GitHub.
+- Catalogue distant facultatif : URL `raw.githubusercontent.com/AoHaneX/…`, validé entièrement avant adoption,
+  sinon dernier catalogue valide (cache) ou catalogue embarqué.
+- Archives de code source jamais considérées (ce ne sont pas des assets de release) ; noms d'assets sans dossier.
+- Notes de version : Markdown GitHub **sans HTML**, aucune ressource distante chargée, seuls les liens `https` ouverts.
+- Aucun jeton, aucun droit d'administrateur, aucune exécution hors du dossier vérifié de l'application.
+
+## Charte graphique
+
+Aucun dossier « Bootstrap » ni document « Fomarine » n'existe dans le projet : la charte appliquée est celle réellement
+utilisée par la suite, le **Reef Design System v0.2** (`Reef-Design-System-2026-10-13-v0.2/design-tokens.json`,
+copié tel quel dans `assets/design/reef_tokens.json`, identique à celui de Narwhave). Les valeurs absentes du fichier
+officiel (boutons destructifs, texte sombre du bouton principal, filet métal) sont listées avec leur provenance dans
+`ui/theme.py` (`EXTENSIONS`). Manta Layers utilise encore la palette v0.1 : divergence à arbitrer dans `reef-design`.
+
+Ressources reprises (même auteur) : mascottes officielles réduites en 256 px (`assets/apps/`), fond océan de Narwhave,
+icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licence jointe).
+**Aucun logo RiftKit n'existe** : la barre latérale affiche « RiftKit » en Chakra Petch, et l'icône Windows est un
+monogramme « RK » provisoire généré par `packaging/make_icon.py`, à remplacer par le logo officiel.
+
+## Évolutions préparées
+
+- **Canal bêta** : `GitHubClient.fetch_latest(repo, "beta")` lit `/releases` et retient la plus haute version
+  préversions comprises ; il suffira d'autoriser `beta` dans le schéma et d'ajouter un réglage.
+- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: riftkit`) une fois son
+  dépôt créé. Le remplacement d'un exécutable en cours d'exécution n'est volontairement pas implémenté : la voie
+  prévue est de télécharger et vérifier `RiftKit-vX.Y.Z-setup.exe` comme pour les autres applications, puis de le
+  lancer après fermeture du launcher (Inno Setup, `CloseApplications=yes`, même AppId).
+- **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
+
+## Limitations connues (V1)
+
+- Le dépôt GitHub `AoHaneX/riftkit` (cité par `$id` du schéma et le lien « Dépôt GitHub du projet ») n'existe pas
+  encore : le catalogue distant est désactivé par défaut et le lien mène à une page 404 tant qu'il n'est pas créé.
+- Narwhave est masquée (`public: false`) tant que sa première release n'est pas publiée.
+- Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
+  portable se supprime avec son dossier `Apps\<id>`).
+- Une installation sans clé de désinstallation ni information de version (`detected`, `manual`) n'affiche une mise à
+  jour que si l'exécutable porte une `FileVersion` lisible.
+- Un installeur qui exigerait l'élévation est refusé plutôt que relancé en administrateur.
+- Le quota anonyme de l'API GitHub (60 requêtes/h par adresse IP) suffit largement pour quelques applications, mais
+  pas pour des vérifications en rafale ; le launcher se met en pause jusqu'à la réinitialisation indiquée par GitHub.
+- La charte v0.2 est encore « pending-user-validation » ; l'icône du launcher est provisoire.

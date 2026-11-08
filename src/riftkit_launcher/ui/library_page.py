@@ -1,0 +1,264 @@
+"""Home page: the application grid with filters and search."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from riftkit_launcher.core.library import AppView, Filter, apply_filter
+from riftkit_launcher.ui.controller import Controller
+from riftkit_launcher.ui.widgets import STATUS_TONES, Chip, FlowLayout, app_pixmap, badge_dot, status_text
+
+TILE_WIDTH, TILE_HEIGHT, ICON = 196, 232, 112
+
+
+class AppTile(QFrame):
+    activated = Signal(str)
+
+    def __init__(self, view: AppView, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("tile")
+        self.setFixedSize(TILE_WIDTH, TILE_HEIGHT)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 16, 14, 14)
+        layout.setSpacing(8)
+        self.icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.icon.setFixedHeight(ICON + 4)
+        self.name = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.name.setObjectName("tileName")
+        self.name.setWordWrap(True)
+        chips = QHBoxLayout()
+        chips.setSpacing(6)
+        chips.addStretch()
+        self.chip = Chip()
+        self.new_chip = Chip("Nouveau", "new")
+        chips.addWidget(self.chip)
+        chips.addWidget(self.new_chip)
+        chips.addStretch()
+        layout.addWidget(self.icon)
+        layout.addWidget(self.name)
+        layout.addStretch()
+        layout.addLayout(chips)
+        self.app_id = view.app.id
+        self.update_view(view)
+
+    def update_view(self, view: AppView) -> None:
+        pixmap = app_pixmap(view.app, ICON, installed=view.installed)
+        if view.update_available:
+            pixmap = badge_dot(pixmap)
+        self.icon.setPixmap(pixmap)
+        self.name.setText(view.app.display_name)
+        self.name.setProperty("installed", "true" if view.installed else "false")
+        self.name.style().unpolish(self.name)
+        self.name.style().polish(self.name)
+        self.chip.setText(status_text(view))
+        self.chip.set_tone(STATUS_TONES[view.status])
+        self.new_chip.setVisible(view.notes_unseen)
+        tip = f"{view.app.display_name} — {view.status.value}"
+        if view.installation and view.installation.version:
+            tip += f"\nVersion installée : {view.installation.version}"
+        if view.latest_version:
+            tip += f"\nDernière version : {view.latest_version}"
+        self.setToolTip(tip)
+        self.setAccessibleName(f"{view.app.display_name}, {view.status.value}")
+
+    def event(self, event) -> bool:
+        if event.type() in (event.Type.HoverEnter, event.Type.HoverLeave):
+            self.setProperty("hover", "true" if event.type() == event.Type.HoverEnter else "false")
+            self.style().unpolish(self)
+            self.style().polish(self)
+        return super().event(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.activated.emit(self.app_id)
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.activated.emit(self.app_id)
+            return
+        super().keyPressEvent(event)
+
+
+class LibraryPage(QWidget):
+    open_app = Signal(str)
+
+    def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.filter = Filter.ALL
+        self.tiles: dict[str, AppTile] = {}
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(32, 28, 32, 20)
+        root.setSpacing(16)
+
+        header = QHBoxLayout()
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        title = QLabel("Bibliothèque")
+        title.setObjectName("pageTitle")
+        self.subtitle = QLabel()
+        self.subtitle.setObjectName("muted")
+        titles.addWidget(title)
+        titles.addWidget(self.subtitle)
+        header.addLayout(titles, 1)
+        self.refresh = QPushButton("Vérifier les mises à jour")
+        self.refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh.clicked.connect(lambda: controller.check_updates(manual=True))
+        header.addWidget(self.refresh, 0, Qt.AlignmentFlag.AlignBottom)
+        root.addLayout(header)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self.filters = QButtonGroup(self)
+        self.filters.setExclusive(True)
+        for kind in Filter:
+            button = QPushButton(kind.value)
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setChecked(kind is Filter.ALL)
+            button.clicked.connect(lambda _=False, k=kind: self.set_filter(k))
+            self.filters.addButton(button)
+            bar.addWidget(button)
+        bar.addSpacing(12)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Rechercher une application…")
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(360)
+        self.search.textChanged.connect(self.populate)
+        bar.addWidget(self.search, 1)
+        bar.addStretch()
+        root.addLayout(bar)
+
+        self.loading = QProgressBar()
+        self.loading.setRange(0, 0)
+        self.loading.setFixedWidth(220)
+        self.loading_label = QLabel("Vérification des mises à jour…")
+        self.loading_label.setObjectName("muted")
+        loading_row = QHBoxLayout()
+        loading_row.addWidget(self.loading_label)
+        loading_row.addWidget(self.loading)
+        loading_row.addStretch()
+        root.addLayout(loading_row)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.grid_host = QWidget()
+        self.grid = FlowLayout(self.grid_host, spacing=18)
+        self.grid.setContentsMargins(2, 4, 2, 4)
+        self.scroll.setWidget(self.grid_host)
+        self.content = QStackedWidget()
+        self.content.addWidget(self.scroll)
+        root.addWidget(self.content, 1)
+
+        self.empty = QFrame()
+        self.empty.setObjectName("panel")
+        empty_layout = QVBoxLayout(self.empty)
+        empty_layout.setContentsMargins(*([24] * 4))
+        self.empty_label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setObjectName("muted")
+        reset = QPushButton("Afficher toutes les applications")
+        reset.clicked.connect(self.reset_filters)
+        empty_layout.addWidget(self.empty_label)
+        empty_layout.addWidget(reset, 0, Qt.AlignmentFlag.AlignCenter)
+        empty_page = QWidget()
+        empty_page_layout = QVBoxLayout(empty_page)
+        empty_page_layout.setContentsMargins(0, 4, 0, 0)
+        empty_page_layout.addWidget(self.empty)
+        empty_page_layout.addStretch()
+        self.content.addWidget(empty_page)
+        self.empty_page = empty_page
+
+        controller.views_changed.connect(self.populate)
+        controller.view_changed.connect(self.update_tile)
+        controller.checking_changed.connect(self.set_checking)
+        self.set_checking(controller.checking)
+        self.populate()
+
+    def set_filter(self, kind: Filter) -> None:
+        self.filter = kind
+        self.populate()
+
+    def reset_filters(self) -> None:
+        self.search.clear()
+        self.filters.buttons()[0].setChecked(True)
+        self.set_filter(Filter.ALL)
+
+    def set_checking(self, checking: bool) -> None:
+        self.loading.setVisible(checking)
+        self.loading_label.setVisible(checking)
+        self.refresh.setEnabled(not checking)
+        self.refresh.setText("Vérification…" if checking else "Vérifier les mises à jour")
+
+    def populate(self) -> None:
+        views = list(self.controller.views.values())
+        shown = apply_filter(views, self.filter, self.search.text())
+        for app_id in list(self.tiles):
+            if app_id not in self.controller.views:
+                tile = self.tiles.pop(app_id)
+                self.grid.removeWidget(tile)
+                tile.deleteLater()
+        order = [view.app.id for view in shown]
+        for view in views:
+            tile = self.tiles.get(view.app.id)
+            if tile is None:
+                tile = AppTile(view, self.grid_host)
+                tile.activated.connect(self.open_app)
+                self.tiles[view.app.id] = tile
+            else:
+                tile.update_view(view)
+            tile.setVisible(view.app.id in order)
+        # Re-insert in display order (FlowLayout lays items out in insertion order).
+        for app_id in order:
+            self.grid.removeWidget(self.tiles[app_id])
+            self.grid.addWidget(self.tiles[app_id])
+        self.grid.invalidate()
+
+        installed = sum(1 for view in views if view.installed)
+        updates = self.controller.update_count()
+        parts = [f"{len(views)} application(s)", f"{installed} installée(s)"]
+        if updates:
+            parts.append(f"{updates} mise(s) à jour disponible(s)")
+        if self.controller.offline:
+            parts.append("hors ligne")
+        self.subtitle.setText(" · ".join(parts))
+
+        self.content.setCurrentWidget(self.scroll if shown else self.empty_page)
+        if not views:
+            self.empty_label.setText("Le catalogue ne contient encore aucune application publiée.")
+        elif self.search.text().strip():
+            self.empty_label.setText(f"Aucune application ne correspond à « {self.search.text().strip()} ».")
+        elif self.filter is Filter.INSTALLED:
+            self.empty_label.setText("Aucune application installée pour le moment.")
+        else:
+            self.empty_label.setText("Toutes les applications du catalogue sont installées.")
+
+    def update_tile(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        tile = self.tiles.get(app_id)
+        if view and tile:
+            tile.update_view(view)
+
+    def focus_search(self) -> None:
+        self.search.setFocus()
+        self.search.selectAll()
