@@ -58,6 +58,13 @@ class InstallError(Exception):
         self.user_message = message
 
 
+class InstallCancelled(InstallError):
+    """The user cancelled the operation; the interface reports it as a cancellation, not as an error."""
+
+    def __init__(self, message: str = "Installation annulée.") -> None:
+        super().__init__(message)
+
+
 class AppBusy(InstallError):
     """Another operation already runs on this application."""
 
@@ -212,7 +219,7 @@ class InstallManager:
             except archive.UnsafeArchive as error:
                 raise InstallError(f"Archive refusée : {error}") from error
             except InterruptedError as error:
-                raise InstallError("Installation annulée.") from error
+                raise InstallCancelled() from error
             exe = staging / resolved.executable_relative_path
             if not exe.is_file():
                 raise InstallError(f"{resolved.executable_relative_path} introuvable dans l'archive.")
@@ -320,7 +327,7 @@ class InstallManager:
             self.ensure_not_running(current)
             package = self._download(resolved, resolved.installer, progress, cancelled)
             if cancelled():
-                raise InstallError("Installation annulée.")
+                raise InstallCancelled()
             progress(Progress("install"))
             self.logs.mkdir(parents=True, exist_ok=True)
             setup_log = self.logs / f"{app.id}-setup-{resolved.version}.log"

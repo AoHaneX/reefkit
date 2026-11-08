@@ -9,7 +9,7 @@ from tests.conftest import make_zip, release_payload, response, serve_release, s
 from reefkit_launcher.core.detection import Installation, Probes, detect
 from reefkit_launcher.core.downloader import DownloadError, IntegrityError
 from reefkit_launcher.core.github import parse_release
-from reefkit_launcher.core.installer import AppBusy, AppRunning, InstallError, InstallManager
+from reefkit_launcher.core.installer import AppBusy, AppRunning, InstallCancelled, InstallError, InstallManager
 from reefkit_launcher.core.resolver import resolve
 from reefkit_launcher.core.storage import StateStore
 
@@ -209,6 +209,38 @@ def test_inno_setup_failure_reports_the_exit_code(env):
     with pytest.raises(InstallError, match="annulée par l'utilisateur"):
         env.manager.install_with_installer(env.app, env.publish("1.2.0"), None)
     assert env.state.record("shrimpit") is None
+
+
+@pytest.mark.parametrize("exit_code", [2, 5])
+def test_inno_setup_exit_codes_are_failures_not_cancellations(env, exit_code):
+    env.exit_code = exit_code
+    with pytest.raises(InstallError) as caught:
+        env.manager.install_with_installer(env.app, env.publish("1.2.0"), None)
+    assert not isinstance(caught.value, InstallCancelled)
+
+
+def test_installer_needing_elevation_is_a_failure_not_a_cancellation(env):
+    def elevation_required(command, **_kwargs):
+        error = OSError("The requested operation requires elevation")
+        error.winerror = 740
+        raise error
+
+    env.manager.run_process = elevation_required
+    with pytest.raises(InstallError, match="droits d'administrateur") as caught:
+        env.manager.install_with_installer(env.app, env.publish("1.2.0"), None)
+    assert not isinstance(caught.value, InstallCancelled)
+
+
+def test_cancelled_extraction_raises_install_cancelled(env):
+    calls = []
+
+    def cancel_after_download() -> bool:
+        calls.append(None)
+        return any((env.tmp / "Downloads").glob("*.zip"))  # the package is there: extraction starts
+
+    with pytest.raises(InstallCancelled):
+        env.manager.install_portable(env.app, env.publish("1.1.0"), None, cancelled=cancel_after_download)
+    assert env.current() is None and calls
 
 
 def test_existing_installer_install_is_updated_with_the_installer(env):

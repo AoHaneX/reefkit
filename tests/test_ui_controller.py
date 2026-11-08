@@ -159,6 +159,33 @@ def test_cancel_a_download(ctl, transport):
     assert ctl.view("shrimpit").status is Status.NOT_INSTALLED and ctl.view("shrimpit").error is None
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "L'installeur demande des droits d'administrateur : installation annulée.",
+        "Échec de l'installeur : installation annulée avant son début. Journal : setup.log",
+    ],
+)
+def test_installer_failures_mentioning_cancel_are_reported_as_errors(ctl, message):
+    from reefkit_launcher.core.installer import InstallError
+
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append((level, text)))
+    ctl._on_install_failed("shrimpit", InstallError(message))
+    assert ctl.view("shrimpit").error == message
+    assert messages and messages[-1][0] == "error"
+
+
+def test_install_cancelled_is_silent(ctl):
+    from reefkit_launcher.core.installer import InstallCancelled
+
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append((level, text)))
+    ctl._on_install_failed("shrimpit", InstallCancelled())
+    assert ctl.view("shrimpit").error is None
+    assert messages == [("info", "Shrimp'It : opération annulée.")]
+
+
 def _cancel_aware_download(ctl):
     import time
 
