@@ -95,6 +95,13 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
 - Archives de code source jamais considérées (ce ne sont pas des assets de release) ; noms d'assets sans dossier.
 - Notes de version : Markdown GitHub **sans HTML**, aucune ressource distante chargée, seuls les liens `https` ouverts.
 - Aucun jeton, aucun droit d'administrateur, aucune exécution hors du dossier vérifié de l'application.
+- Limite : toutes les empreintes (digest GitHub, `SHA256SUMS.txt`, notes) sont publiées par le même compte GitHub.
+  Elles protègent contre un fichier corrompu ou substitué en transit, pas contre une compromission du compte :
+  les exécutables ne sont pas signés.
+- Bac à sable isolé (`REEFKIT_HOME` sans `REEFKIT_SANDBOX_SYSTEM=1`) : installation portable uniquement, un
+  installeur Inno Setup n'y est jamais lancé (il écrirait dans le vrai profil Windows).
+- Quitter ReefKit est refusé pendant l'étape « Installation… » (installeur Inno Setup en cours ou échange des
+  dossiers), qui ne peut pas être interrompue ; le téléchargement et l'extraction restent annulables.
 
 ## Charte graphique
 
@@ -113,9 +120,11 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
 ## Évolutions préparées
 
 - **Canal bêta** : `GitHubClient.fetch_latest(repo, "beta")` lit `/releases` et retient la plus haute version
-  préversions comprises ; il suffira d'autoriser `beta` dans le schéma et d'ajouter un réglage.
-- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: reefkit`) une fois son
-  dépôt créé. Le remplacement d'un exécutable en cours d'exécution n'est volontairement pas implémenté : la voie
+  préversions comprises ; il suffira d'autoriser `beta` dans le schéma et dans `catalog.SUPPORTED_CHANNELS`,
+  puis d'ajouter un réglage.
+- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: reefkit`) une fois ses
+  releases publiées dans un dépôt public (`AoHaneX/reefkit` est privé : l'API GitHub anonyme ne voit pas ses
+  releases). Le remplacement d'un exécutable en cours d'exécution n'est volontairement pas implémenté : la voie
   prévue est de télécharger et vérifier `ReefKit-vX.Y.Z-setup.exe` comme pour les autres applications, puis de le
   lancer après fermeture du launcher (Inno Setup, `CloseApplications=yes`, même AppId).
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
@@ -123,7 +132,8 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
 ## Limitations connues (V1)
 
 - Le catalogue distant est désactivé par défaut : il s'active dans Paramètres avec une adresse
-  `https://raw.githubusercontent.com/AoHaneX/…json`, par exemple le `catalog.json` du dépôt public `AoHaneX/reefkit`.
+  `https://raw.githubusercontent.com/AoHaneX/…json` d'un dépôt **public**. Le dépôt `AoHaneX/reefkit` est privé :
+  son `catalog.json` n'est pas lisible sans jeton et ne peut donc pas servir de catalogue distant.
 - Narwhave est masquée (`public: false`) tant que sa première release n'est pas publiée.
 - Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
   portable se supprime avec son dossier `Apps\<id>`).
