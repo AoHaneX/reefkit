@@ -22,7 +22,7 @@ application ne demande **aucune modification du code**.
 | `distribution.repository` | Dépôt GitHub dont les releases sont lues |
 | `distribution.public` | `false` : le launcher n'affiche pas l'application ; `privateReason` dit pourquoi |
 | `distribution.publicRepository` | Facultatif : dépôt public qui porterait les binaires d'un code resté privé |
-| `distribution.channel` | `latest` : la dernière release publiée (ni brouillon, ni préversion). Le launcher sait aussi lire un futur canal `beta` (préversions comprises), non autorisé par le schéma en V1 |
+| `distribution.channel` | `latest` : la dernière release publiée (ni brouillon, ni préversion). Le client GitHub sait déjà lire un futur canal `beta` (préversions comprises), mais le schéma et le launcher le refusent en V1 |
 | `availableVersion` | Dernière version publiée connue, ou `null`. Le launcher interroge GitHub pour trouver plus récent. |
 | `platform` | `windows` / `x64`, Windows 10 minimum |
 | `tag` | `v{version}` |
