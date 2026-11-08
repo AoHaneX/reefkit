@@ -7,9 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from riftkit_launcher.core import versions, windows
-from riftkit_launcher.core.catalog import AppEntry
-from riftkit_launcher.core.storage import InstallRecord
+from reefkit_launcher.core import versions, windows
+from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.storage import InstallRecord
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class Installation:
 
     @property
     def managed(self) -> bool:
-        """RiftKit can update it in place (its own portable copy, or an Inno Setup install)."""
+        """ReefKit can update it in place (its own portable copy, or an Inno Setup install)."""
         return self.kind in ("portable", "installer")
 
 
@@ -92,7 +92,7 @@ def _from_uninstall(app: AppEntry, probes: Probes) -> Installation | None:
 
 def _source(kind: str) -> str:
     return {
-        "portable": "Installée par RiftKit",
+        "portable": "Installée par ReefKit",
         "installer": "Installeur Windows",
         "manual": "Exécutable choisi manuellement",
     }.get(kind, "Détectée")

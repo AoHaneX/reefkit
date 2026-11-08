@@ -13,14 +13,14 @@ from PySide6.QtWidgets import QApplication
 from tests.conftest import response, serve_release
 from tests.test_installer import build_release
 
-from riftkit_launcher.core.detection import Probes
-from riftkit_launcher.core.github import API
-from riftkit_launcher.core.library import Status
-from riftkit_launcher.core.storage import Settings
-from riftkit_launcher.paths import AppPaths
-from riftkit_launcher.ui import controller as controller_module
-from riftkit_launcher.ui.controller import Controller
-from riftkit_launcher.ui.navigation import Route
+from reefkit_launcher.core.detection import Probes
+from reefkit_launcher.core.github import API
+from reefkit_launcher.core.library import Status
+from reefkit_launcher.core.storage import Settings
+from reefkit_launcher.paths import AppPaths
+from reefkit_launcher.ui import controller as controller_module
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.navigation import Route
 
 LATEST = f"{API}/repos/AoHaneX/Shrimp-it/releases/latest"
 MANTA = f"{API}/repos/AoHaneX/manta-layers/releases/latest"
@@ -29,7 +29,7 @@ MANTA = f"{API}/repos/AoHaneX/manta-layers/releases/latest"
 @pytest.fixture(scope="module")
 def qapp():
     app = QApplication.instance() or QApplication([])
-    from riftkit_launcher.ui import theme
+    from reefkit_launcher.ui import theme
 
     app.setStyleSheet(theme.stylesheet())
     return app
@@ -115,7 +115,7 @@ def test_state_survives_a_restart_and_works_offline(ctl, transport, tmp_path):
     wait_until(lambda: not again.checking)
     assert again.offline and again.view("shrimpit").status is Status.UP_TO_DATE
     launched = []
-    from riftkit_launcher.ui import controller as module
+    from reefkit_launcher.ui import controller as module
 
     module.launch, original = (lambda exe: launched.append(exe)), module.launch
     try:
@@ -162,7 +162,7 @@ def test_cancel_a_download(ctl, transport):
 def _cancel_aware_download(ctl):
     import time
 
-    from riftkit_launcher.core.downloader import DownloadCancelled
+    from reefkit_launcher.core.downloader import DownloadCancelled
 
     def download(request, progress=None, cancelled=lambda: False):
         for _ in range(500):
@@ -175,7 +175,7 @@ def _cancel_aware_download(ctl):
 
 
 def test_main_window_navigation(ctl, transport):
-    from riftkit_launcher.ui.main_window import MainWindow
+    from reefkit_launcher.ui.main_window import MainWindow
 
     window = MainWindow(ctl, QIcon())
     window.show()

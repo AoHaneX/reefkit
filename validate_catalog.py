@@ -1,4 +1,4 @@
-"""Validate the RiftKit Launcher catalogue (catalog.json). Standard library only, Python 3.11+.
+"""Validate the ReefKit Launcher catalogue (catalog.json). Standard library only, Python 3.11+.
 
     python validate_catalog.py                       structure and consistency rules
     python validate_catalog.py --repos ../apps       + each application repository (release.json, AppId)
@@ -247,7 +247,7 @@ def check_repositories(catalog: dict, root: Path, report: Report) -> None:
 def github(path: str, token: str | None) -> dict | list | None:
     request = urllib.request.Request(
         f"https://api.github.com/{path}",
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "riftkit-catalog-validator"},
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "reefkit-catalog-validator"},
     )
     if token:
         request.add_header("Authorization", f"Bearer {token}")

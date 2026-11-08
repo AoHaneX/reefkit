@@ -1,6 +1,6 @@
 import pytest
 
-from riftkit_launcher.core import versions
+from reefkit_launcher.core import versions
 
 
 @pytest.mark.parametrize(

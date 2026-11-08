@@ -5,7 +5,7 @@ import zipfile
 import pytest
 from tests.conftest import make_zip
 
-from riftkit_launcher.core import archive
+from reefkit_launcher.core import archive
 
 
 def write(tmp_path, data: bytes):

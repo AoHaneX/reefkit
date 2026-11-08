@@ -6,15 +6,15 @@ from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
-from riftkit_launcher import APP_NAME
-from riftkit_launcher.ui.app_page import AppPage
-from riftkit_launcher.ui.controller import Controller
-from riftkit_launcher.ui.library_page import LibraryPage
-from riftkit_launcher.ui.navigation import History, Route
-from riftkit_launcher.ui.settings_page import SettingsPage
-from riftkit_launcher.ui.sidebar import Sidebar
-from riftkit_launcher.ui.tray import Tray
-from riftkit_launcher.ui.widgets import Banner, OceanBackground
+from reefkit_launcher import APP_NAME
+from reefkit_launcher.ui.app_page import AppPage
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.library_page import LibraryPage
+from reefkit_launcher.ui.navigation import History, Route
+from reefkit_launcher.ui.settings_page import SettingsPage
+from reefkit_launcher.ui.sidebar import Sidebar
+from reefkit_launcher.ui.tray import Tray
+from reefkit_launcher.ui.widgets import Banner, OceanBackground
 
 
 class MainWindow(QMainWindow):
@@ -167,7 +167,7 @@ class MainWindow(QMainWindow):
             if not settings.tray_hint_shown:
                 settings.tray_hint_shown = True
                 self.controller.save_settings()
-                self.tray.notify(APP_NAME, "RiftKit reste disponible dans la zone de notification.")
+                self.tray.notify(APP_NAME, "ReefKit reste disponible dans la zone de notification.")
             return
         if self.controller.busy() and not self._confirm_quit_while_busy():
             event.ignore()
@@ -183,7 +183,7 @@ class MainWindow(QMainWindow):
 
         answer = QMessageBox.question(
             self,
-            "Quitter RiftKit",
+            "Quitter ReefKit",
             "Une opération est en cours. Quitter l'annulera (l'application installée reste intacte). Quitter ?",
         )
         return answer == QMessageBox.StandardButton.Yes

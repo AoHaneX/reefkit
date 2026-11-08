@@ -1,7 +1,7 @@
 import pytest
 from tests.conftest import response, sha
 
-from riftkit_launcher.core.downloader import (
+from reefkit_launcher.core.downloader import (
     DownloadCancelled,
     Downloader,
     DownloadError,
@@ -9,7 +9,7 @@ from riftkit_launcher.core.downloader import (
     IntegrityError,
     NotEnoughSpace,
 )
-from riftkit_launcher.core.http import ForbiddenHost, NetworkError
+from reefkit_launcher.core.http import ForbiddenHost, NetworkError
 
 URL = "https://github.com/AoHaneX/Shrimp-it/releases/download/v1.1.0/ShrimpIt-v1.1.0-win64.zip"
 DATA = bytes(range(256)) * 4096  # 1 MiB

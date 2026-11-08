@@ -9,8 +9,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from riftkit_launcher.core import versions
-from riftkit_launcher.core.http import NetworkError, Transport
+from reefkit_launcher.core import versions
+from reefkit_launcher.core.http import NetworkError, Transport
 
 log = logging.getLogger(__name__)
 

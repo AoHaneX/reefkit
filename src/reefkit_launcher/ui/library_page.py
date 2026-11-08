@@ -18,9 +18,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from riftkit_launcher.core.library import AppView, Filter, apply_filter
-from riftkit_launcher.ui.controller import Controller
-from riftkit_launcher.ui.widgets import STATUS_TONES, Chip, FlowLayout, app_pixmap, badge_dot, status_text
+from reefkit_launcher.core.library import AppView, Filter, apply_filter
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, FlowLayout, app_pixmap, badge_dot, status_text
 
 TILE_WIDTH, TILE_HEIGHT, ICON = 196, 232, 112
 

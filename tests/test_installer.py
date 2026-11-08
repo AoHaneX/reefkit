@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from tests.conftest import make_zip, release_payload, response, serve_release, sha
 
-from riftkit_launcher.core.detection import Installation, Probes, detect
-from riftkit_launcher.core.downloader import DownloadError, IntegrityError
-from riftkit_launcher.core.github import parse_release
-from riftkit_launcher.core.installer import AppBusy, AppRunning, InstallError, InstallManager
-from riftkit_launcher.core.resolver import resolve
-from riftkit_launcher.core.storage import StateStore
+from reefkit_launcher.core.detection import Installation, Probes, detect
+from reefkit_launcher.core.downloader import DownloadError, IntegrityError
+from reefkit_launcher.core.github import parse_release
+from reefkit_launcher.core.installer import AppBusy, AppRunning, InstallError, InstallManager
+from reefkit_launcher.core.resolver import resolve
+from reefkit_launcher.core.storage import StateStore
 
 REPO = "AoHaneX/Shrimp-it"
 

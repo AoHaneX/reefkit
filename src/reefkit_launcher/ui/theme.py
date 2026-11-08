@@ -14,7 +14,7 @@ from functools import cache
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 
-from riftkit_launcher.paths import asset
+from reefkit_launcher.paths import asset
 
 log = logging.getLogger(__name__)
 
