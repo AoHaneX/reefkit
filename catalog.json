@@ -16,7 +16,7 @@
         "public": true,
         "channel": "latest"
       },
-      "availableVersion": "1.1.0",
+      "availableVersion": "1.1.1",
       "platform": {
         "os": "windows",
         "arch": "x64",
@@ -93,7 +93,7 @@
         "public": true,
         "channel": "latest"
       },
-      "availableVersion": "1.0.0",
+      "availableVersion": "1.0.1",
       "platform": {
         "os": "windows",
         "arch": "x64",
