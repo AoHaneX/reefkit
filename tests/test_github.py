@@ -1,0 +1,134 @@
+import pytest
+from tests.conftest import release_payload, response
+
+from riftkit_launcher.core.github import (
+    API,
+    GitHubClient,
+    InvalidResponse,
+    Offline,
+    RateLimited,
+    ReleaseNotFound,
+    ServerError,
+    parse_release,
+    pick_release,
+)
+from riftkit_launcher.core.http import NetworkError
+
+REPO = "AoHaneX/Shrimp-it"
+LATEST = f"{API}/repos/{REPO}/releases/latest"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def client(tmp_path, transport, clock=None):
+    return GitHubClient(transport, tmp_path, clock or Clock())
+
+
+def test_parse_release_extracts_the_useful_fields():
+    payload = release_payload(REPO, "1.1.0", {"ShrimpIt-v1.1.0-win64.zip": b"zip", "SHA256SUMS.txt": b"x"})
+    release = parse_release(payload, REPO)
+    assert release.version == "1.1.0" and release.tag == "v1.1.0"
+    asset = release.asset("ShrimpIt-v1.1.0-win64.zip")
+    assert asset.size == 3 and len(asset.sha256) == 64
+    assert asset.download_url.startswith("https://github.com/AoHaneX/Shrimp-it/releases/download/")
+
+
+def test_parse_release_rejects_drafts_bad_tags_and_foreign_urls():
+    payload = release_payload(REPO, "1.0.0", {"a.zip": b"1"})
+    with pytest.raises(InvalidResponse):
+        parse_release({**payload, "draft": True}, REPO)
+    with pytest.raises(InvalidResponse):
+        parse_release({**payload, "tag_name": "latest"}, REPO)
+    payload["assets"][0]["browser_download_url"] = "https://evil.example/a.zip"
+    assert parse_release(payload, REPO).assets == ()
+    with pytest.raises(InvalidResponse):
+        parse_release("not an object", REPO)
+    with pytest.raises(InvalidResponse):
+        parse_release({"assets": []}, REPO)
+
+
+def test_missing_digest_is_tolerated():
+    payload = release_payload(REPO, "1.0.0", {"a.zip": b"1"}, digest=False)
+    assert parse_release(payload, REPO).assets[0].sha256 is None
+
+
+def test_fetch_caches_and_uses_etag(tmp_path, transport):
+    payload = release_payload(REPO, "1.1.0", {"ShrimpIt-v1.1.0-win64.zip": b"zip"})
+    transport.routes[LATEST] = [response(200, payload, {"ETag": '"abc"'}), response(304)]
+    gh = client(tmp_path, transport)
+    first = gh.fetch_latest(REPO)
+    assert first.release.version == "1.1.0" and not first.from_cache
+    second = gh.fetch_latest(REPO)
+    assert second.release.version == "1.1.0" and second.from_cache
+    assert transport.calls[1][1]["If-None-Match"] == '"abc"'
+    assert "Authorization" not in transport.calls[0][1]
+
+
+def test_offline_returns_the_cached_release(tmp_path, transport):
+    payload = release_payload(REPO, "1.1.0", {"ShrimpIt-v1.1.0-win64.zip": b"zip"})
+    transport.routes[LATEST] = [response(200, payload), NetworkError("dns")]
+    gh = client(tmp_path, transport)
+    gh.fetch_latest(REPO)
+    result = gh.fetch_latest(REPO)
+    assert result.release.version == "1.1.0" and result.from_cache and isinstance(result.error, Offline)
+
+
+def test_offline_without_cache(tmp_path, transport):
+    transport.routes[LATEST] = NetworkError("dns")
+    result = client(tmp_path, transport).fetch_latest(REPO)
+    assert result.release is None and isinstance(result.error, Offline)
+
+
+def test_404_means_no_published_release(tmp_path, transport):
+    transport.routes[LATEST] = response(404, {"message": "Not Found"})
+    result = client(tmp_path, transport).fetch_latest(REPO)
+    assert result.release is None and isinstance(result.error, ReleaseNotFound)
+
+
+def test_rate_limit_blocks_further_requests_until_reset(tmp_path, transport):
+    clock = Clock()
+    headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(clock.now + 600))}
+    transport.routes[LATEST] = response(403, {"message": "rate limit"}, headers)
+    gh = client(tmp_path, transport, clock)
+    assert isinstance(gh.fetch_latest(REPO).error, RateLimited)
+    assert isinstance(gh.fetch_latest(REPO).error, RateLimited)
+    assert len(transport.calls) == 1  # the second call never hit the network
+    clock.now += 601
+    transport.routes[LATEST] = response(200, release_payload(REPO, "1.1.0", {}))
+    assert gh.fetch_latest(REPO).release.version == "1.1.0"
+
+
+def test_429_with_retry_after(tmp_path, transport):
+    transport.routes[LATEST] = response(429, b"", {"Retry-After": "30"})
+    assert isinstance(client(tmp_path, transport).fetch_latest(REPO).error, RateLimited)
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_server_errors(tmp_path, transport, status):
+    transport.routes[LATEST] = response(status)
+    assert isinstance(client(tmp_path, transport).fetch_latest(REPO).error, ServerError)
+
+
+def test_malformed_json_is_an_invalid_response(tmp_path, transport):
+    transport.routes[LATEST] = response(200, b"<html>")
+    assert isinstance(client(tmp_path, transport).fetch_latest(REPO).error, InvalidResponse)
+
+
+def test_prerelease_is_ignored_on_the_stable_channel(tmp_path, transport):
+    transport.routes[LATEST] = response(200, release_payload(REPO, "2.0.0", {}, prerelease=True))
+    assert client(tmp_path, transport).fetch_latest(REPO).release is None
+
+
+def test_beta_channel_picks_the_highest_version():
+    releases = [
+        release_payload(REPO, "1.9.0", {}),
+        release_payload(REPO, "1.10.0", {}, prerelease=True),
+        release_payload(REPO, "2.0.0", {}, draft=True),
+    ]
+    assert pick_release(releases, REPO).version == "1.10.0"

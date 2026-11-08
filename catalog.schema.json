@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AoHaneX/riftkit/catalog.schema.json",
+  "title": "Catalogue RiftKit Launcher",
+  "description": "Applications ReefKit distribuées par GitHub Releases selon la convention de release 1. Les règles qu'un schéma ne peut pas exprimer (identifiants uniques, intervalles de versions, cohérence avec les dépôts) sont vérifiées par validate_catalog.py.",
+  "type": "object",
+  "required": ["catalogVersion", "releaseConvention", "updated", "applications"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "catalogVersion": { "const": 1 },
+    "releaseConvention": { "const": 1 },
+    "updated": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "publisher": { "type": "string" },
+    "applications": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/application" } }
+  },
+  "$defs": {
+    "version": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
+    "pattern": { "type": "string", "pattern": "\\{version\\}", "not": { "pattern": "[\\\\/]" } },
+    "relativeExe": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)(?!.*\\\\)[^:]+\\.exe$" },
+    "userData": {
+      "type": "object",
+      "required": ["path", "content"],
+      "additionalProperties": false,
+      "properties": { "path": { "type": "string" }, "content": { "type": "string" } }
+    },
+    "application": {
+      "type": "object",
+      "required": [
+        "id", "displayName", "distribution", "availableVersion", "platform", "tag", "assets",
+        "executable", "install", "userData", "requirements", "compatibility"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "icon": {
+          "description": "Image affichée par RiftKit Launcher : nom d'un PNG de src/riftkit_launcher/assets/apps/ (mascotte officielle). Absente : monogramme provisoire.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+\\.png$"
+        },
+        "distribution": {
+          "type": "object",
+          "required": ["provider", "repository", "public", "channel"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "github-releases" },
+            "repository": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+            "public": { "type": "boolean" },
+            "publicRepository": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+            "privateReason": { "type": "string" },
+            "channel": { "enum": ["latest"] }
+          }
+        },
+        "availableVersion": { "oneOf": [{ "$ref": "#/$defs/version" }, { "type": "null" }] },
+        "platform": {
+          "type": "object",
+          "required": ["os", "arch"],
+          "additionalProperties": false,
+          "properties": {
+            "os": { "const": "windows" },
+            "arch": { "const": "x64" },
+            "minOsVersion": { "type": "string" }
+          }
+        },
+        "tag": { "const": "v{version}" },
+        "assets": {
+          "type": "object",
+          "required": ["portable", "installer", "checksums"],
+          "additionalProperties": false,
+          "properties": {
+            "portable": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-v\\{version\\}-win64\\.zip$" },
+            "installer": { "oneOf": [{ "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-v\\{version\\}-setup\\.exe$" }, { "type": "null" }] },
+            "checksums": { "const": "SHA256SUMS.txt" }
+          }
+        },
+        "executable": {
+          "type": "object",
+          "required": ["name", "relativePath"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "pattern": "^[^\\\\/:]+\\.exe$" },
+            "relativePath": { "$ref": "#/$defs/relativeExe" }
+          }
+        },
+        "install": {
+          "type": "object",
+          "required": ["types", "preferred"],
+          "additionalProperties": false,
+          "properties": {
+            "types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["portable", "installer"] } },
+            "preferred": { "enum": ["portable", "installer"] },
+            "installer": {
+              "type": "object",
+              "required": ["technology", "appId", "silentArguments", "uninstallKey"],
+              "additionalProperties": false,
+              "properties": {
+                "technology": { "const": "inno-setup" },
+                "appId": { "type": "string", "pattern": "^\\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\}$" },
+                "silentArguments": { "type": "array", "items": { "type": "string" } },
+                "uninstallKey": { "type": "string" },
+                "defaultDirectory": { "type": "string" }
+              }
+            }
+          }
+        },
+        "userData": { "type": "array", "items": { "$ref": "#/$defs/userData" } },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "name", "required", "bundled"],
+            "properties": {
+              "type": { "enum": ["external-program"] },
+              "name": { "type": "string" },
+              "required": { "type": "boolean" },
+              "bundled": { "type": "boolean" },
+              "detection": { "type": "array", "items": { "type": "string" } },
+              "install": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "compatibility": {
+          "type": "object",
+          "required": ["firstConventionVersion", "legacy"],
+          "additionalProperties": false,
+          "properties": {
+            "firstConventionVersion": { "$ref": "#/$defs/version" },
+            "legacy": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["versions", "assets", "executableRelativePath", "integrity"],
+                "additionalProperties": false,
+                "properties": {
+                  "versions": {
+                    "type": "object",
+                    "required": ["min", "max"],
+                    "additionalProperties": false,
+                    "properties": { "min": { "$ref": "#/$defs/version" }, "max": { "$ref": "#/$defs/version" } }
+                  },
+                  "assets": {
+                    "type": "object",
+                    "required": ["portable", "installer", "checksums"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "portable": { "$ref": "#/$defs/pattern" },
+                      "installer": { "oneOf": [{ "$ref": "#/$defs/pattern" }, { "type": "null" }] },
+                      "checksums": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+                    }
+                  },
+                  "executableRelativePath": { "$ref": "#/$defs/relativeExe" },
+                  "integrity": { "enum": ["checksums-file", "release-notes", "none"] },
+                  "note": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

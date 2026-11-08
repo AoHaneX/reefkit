@@ -1,0 +1,310 @@
+"""Launcher settings: Windows startup, updates, storage, general."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from riftkit_launcher import LAUNCHER_REPOSITORY, __version__
+from riftkit_launcher.core import windows
+from riftkit_launcher.ui import theme
+from riftkit_launcher.ui.controller import Controller
+from riftkit_launcher.ui.widgets import Chip
+
+
+def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
+    frame = QFrame()
+    frame.setObjectName("panel")
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(*theme.PANEL_MARGINS)
+    layout.setSpacing(theme.PANEL_SPACING)
+    label = QLabel(title)
+    label.setObjectName("section")
+    layout.addWidget(label)
+    if subtitle:
+        hint = QLabel(subtitle)
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+    return frame, layout
+
+
+def _value_row(label: str) -> tuple[QHBoxLayout, QLabel]:
+    row = QHBoxLayout()
+    name = QLabel(label)
+    name.setObjectName("fieldLabel")
+    name.setMinimumWidth(190)
+    value = QLabel()
+    value.setObjectName("fieldValue")
+    value.setWordWrap(True)
+    value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    row.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
+    row.addWidget(value, 1)
+    return row, value
+
+
+class SettingsPage(QWidget):
+    settings_changed = Signal()
+
+    def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        settings = controller.settings
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        root = QVBoxLayout(body)
+        root.setContentsMargins(32, 28, 32, 28)
+        root.setSpacing(18)
+        title = QLabel("Paramètres")
+        title.setObjectName("pageTitle")
+        root.addWidget(title)
+
+        # Windows startup.
+        frame, box = _section("Démarrage de Windows", "Réglage propre à votre session, sans droits d'administrateur.")
+        self.startup = QCheckBox("Lancer RiftKit au démarrage de Windows")
+        self.startup.toggled.connect(self._set_startup)
+        self.minimized = QCheckBox("Démarrer réduit dans la zone de notification")
+        self.minimized.setChecked(settings.start_minimized)
+        self.minimized.toggled.connect(lambda on: self._save("start_minimized", on))
+        self.close_to_tray = QCheckBox(
+            "Fermer la fenêtre réduit RiftKit dans la zone de notification (sinon : quitter)"
+        )
+        self.close_to_tray.setChecked(settings.close_to_tray)
+        self.close_to_tray.toggled.connect(lambda on: self._save("close_to_tray", on))
+        self.startup_note = QLabel()
+        self.startup_note.setObjectName("muted")
+        self.startup_note.setWordWrap(True)
+        for widget in (self.startup, self.minimized, self.close_to_tray, self.startup_note):
+            box.addWidget(widget)
+        root.addWidget(frame)
+
+        # Updates.
+        frame, box = _section("Mises à jour")
+        self.auto_check = QCheckBox("Rechercher automatiquement les mises à jour (au démarrage puis toutes les 6 h)")
+        self.auto_check.setChecked(settings.check_updates_automatically)
+        self.auto_check.toggled.connect(self._set_auto_check)
+        self.auto_install = QCheckBox("Installer automatiquement les mises à jour")
+        self.auto_install.setChecked(settings.install_updates_automatically)
+        self.auto_install.toggled.connect(self._set_auto_install)
+        auto_hint = QLabel(
+            "Seules les mises à jour vérifiées des applications installées par RiftKit sont installées, et jamais "
+            "pendant leur utilisation. En cas de doute, la mise à jour est reportée et vous êtes prévenu."
+        )
+        auto_hint.setObjectName("muted")
+        auto_hint.setWordWrap(True)
+        check_row = QHBoxLayout()
+        self.check_now = QPushButton("Vérifier maintenant")
+        self.check_now.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check_now.clicked.connect(lambda: controller.check_updates(manual=True))
+        self.last_check = QLabel()
+        self.last_check.setObjectName("muted")
+        check_row.addWidget(self.check_now)
+        check_row.addWidget(self.last_check, 1)
+        for widget in (self.auto_check, self.auto_install, auto_hint):
+            box.addWidget(widget)
+        box.addLayout(check_row)
+        root.addWidget(frame)
+
+        # Storage.
+        frame, box = _section("Stockage")
+        row, self.apps_dir = _value_row("Dossier des applications")
+        box.addLayout(row)
+        row, self.downloads_dir = _value_row("Téléchargements temporaires")
+        box.addLayout(row)
+        storage_buttons = QHBoxLayout()
+        open_apps = QPushButton("Ouvrir le dossier")
+        open_apps.clicked.connect(lambda: self._open(controller.paths.apps))
+        clean = QPushButton("Nettoyer le cache")
+        clean.setToolTip("Supprime les téléchargements temporaires et les informations de release en cache")
+        clean.clicked.connect(controller.clean_cache)
+        for button in (open_apps, clean):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            storage_buttons.addWidget(button)
+        storage_buttons.addStretch()
+        box.addLayout(storage_buttons)
+        storage_hint = QLabel(
+            "Les applications déjà installées restent à leur emplacement. Les données des applications (projets, "
+            "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par RiftKit."
+        )
+        storage_hint.setObjectName("muted")
+        storage_hint.setWordWrap(True)
+        box.addWidget(storage_hint)
+        root.addWidget(frame)
+
+        # Catalogue.
+        frame, box = _section(
+            "Catalogue",
+            "Le catalogue livré avec RiftKit est utilisé par défaut. Une adresse de catalogue distant (fichier "
+            "catalog.json d'un dépôt AoHaneX sur raw.githubusercontent.com) peut être ajoutée : elle n'est adoptée "
+            "qu'après validation, sinon le dernier catalogue valide est conservé.",
+        )
+        row, self.catalog_info = _value_row("Catalogue utilisé")
+        box.addLayout(row)
+        remote_row = QHBoxLayout()
+        self.remote = QLineEdit(settings.remote_catalog_url)
+        self.remote.setPlaceholderText("https://raw.githubusercontent.com/AoHaneX/…/catalog.json")
+        save_remote = QPushButton("Enregistrer")
+        save_remote.clicked.connect(self._save_remote)
+        remote_row.addWidget(self.remote, 1)
+        remote_row.addWidget(save_remote)
+        box.addLayout(remote_row)
+        root.addWidget(frame)
+
+        # General.
+        frame, box = _section("Général")
+        row, version = _value_row("Version de RiftKit")
+        version.setText(__version__)
+        box.addLayout(row)
+        row, self.logs_dir = _value_row("Journaux")
+        box.addLayout(row)
+        general = QHBoxLayout()
+        logs = QPushButton("Ouvrir les journaux")
+        logs.clicked.connect(lambda: self._open(controller.paths.logs))
+        repo = QPushButton("Dépôt GitHub du projet")
+        repo.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{LAUNCHER_REPOSITORY}")))
+        reset = QPushButton("Rétablir les paramètres par défaut")
+        reset.setObjectName("danger")
+        reset.clicked.connect(self._reset)
+        for button in (logs, repo, reset):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            general.addWidget(button)
+        general.addStretch()
+        box.addLayout(general)
+        root.addWidget(frame)
+        root.addStretch()
+
+        self.tokens = Chip(f"Charte Reef {theme.TOKENS_VERSION}")
+        root.addWidget(self.tokens, 0, Qt.AlignmentFlag.AlignLeft)
+
+        controller.checking_changed.connect(self._checking)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Re-read everything from disk and the registry (another tool may have changed Windows startup)."""
+        settings = self.controller.settings
+        enabled = self.controller.startup_enabled()
+        for box, value in (
+            (self.startup, enabled),
+            (self.minimized, settings.start_minimized),
+            (self.close_to_tray, settings.close_to_tray),
+            (self.auto_check, settings.check_updates_automatically),
+            (self.auto_install, settings.install_updates_automatically),
+        ):
+            box.blockSignals(True)
+            box.setChecked(value)
+            box.blockSignals(False)
+        self.startup.setEnabled(windows.IS_WINDOWS)
+        self.minimized.setEnabled(True)
+        disabled_by_user = windows.get_run_entry("RiftKit") and windows.startup_disabled_by_user("RiftKit")
+        self.startup_note.setText(
+            "Le démarrage automatique a été désactivé dans le Gestionnaire des tâches de Windows."
+            if disabled_by_user
+            else ""
+        )
+        self.startup_note.setVisible(bool(disabled_by_user))
+        self.remote.setText(settings.remote_catalog_url)
+        paths = self.controller.paths
+        self.apps_dir.setText(str(paths.apps))
+        self.downloads_dir.setText(str(paths.downloads))
+        self.logs_dir.setText(str(paths.logs))
+        catalog = self.controller.catalog
+        sources = {"bundled": "livré avec RiftKit", "cache": "distant (copie en cache)", "remote": "distant"}
+        self.catalog_info.setText(f"{sources.get(catalog.source, catalog.source)}, mis à jour le {catalog.updated}")
+        self._show_last_check()
+
+    def _show_last_check(self) -> None:
+        last = self.controller.settings.last_check
+        if not last:
+            self.last_check.setText("Aucune vérification pour le moment.")
+            return
+        try:
+            moment = datetime.fromisoformat(last)
+            text = moment.strftime("%d/%m/%Y à %H:%M")
+        except ValueError:
+            text = last
+        self.last_check.setText(f"Dernière vérification : {text}")
+
+    def _checking(self, checking: bool) -> None:
+        self.check_now.setEnabled(not checking)
+        self.check_now.setText("Vérification…" if checking else "Vérifier maintenant")
+        if not checking:
+            self._show_last_check()
+
+    def _save(self, name: str, value: object) -> None:
+        setattr(self.controller.settings, name, value)
+        self.controller.save_settings()
+        self.settings_changed.emit()
+
+    def _set_startup(self, enabled: bool) -> None:
+        try:
+            self.controller.set_startup(enabled)
+        except OSError as error:
+            QMessageBox.warning(self, "Démarrage de Windows", f"Réglage impossible : {error}")
+        self.refresh()
+
+    def _set_auto_check(self, enabled: bool) -> None:
+        self._save("check_updates_automatically", enabled)
+        self.controller.apply_periodic_setting()
+
+    def _set_auto_install(self, enabled: bool) -> None:
+        if enabled:
+            answer = QMessageBox.question(
+                self,
+                "Installation automatique",
+                "RiftKit installera seul les mises à jour vérifiées des applications qu'il gère, lorsqu'elles ne "
+                "sont pas ouvertes. Activer ?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.auto_install.blockSignals(True)
+                self.auto_install.setChecked(False)
+                self.auto_install.blockSignals(False)
+                return
+        self._save("install_updates_automatically", enabled)
+
+    def _save_remote(self) -> None:
+        url = self.remote.text().strip()
+        if url and not url.startswith("https://raw.githubusercontent.com/AoHaneX/"):
+            QMessageBox.warning(
+                self,
+                "Catalogue distant",
+                "Seuls les fichiers des dépôts AoHaneX sur raw.githubusercontent.com sont acceptés.",
+            )
+            return
+        self.controller.set_remote_catalog(url)
+        self.refresh()
+
+    def _open(self, path) -> None:
+        path.mkdir(parents=True, exist_ok=True)
+        windows.open_folder(path)
+
+    def _reset(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Rétablir les paramètres",
+            "Rétablir tous les paramètres par défaut ? Le démarrage avec Windows sera désactivé. Les applications "
+            "installées et leurs données ne sont pas touchées.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.controller.reset_settings()
+            self.refresh()
+            self.settings_changed.emit()

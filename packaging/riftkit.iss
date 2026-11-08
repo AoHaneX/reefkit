@@ -1,0 +1,70 @@
+﻿; Inno Setup script for the Windows installer of RiftKit Launcher.
+; Built by scripts/build_windows.ps1, which passes AppVersion, OutputBaseName, SourceDir and OutputDir.
+; Saved as UTF-8 with BOM so that Inno Setup reads the French messages correctly.
+
+#ifndef AppVersion
+  #error AppVersion must be defined: run scripts/build_windows.ps1
+#endif
+#ifndef OutputBaseName
+  #error OutputBaseName must be defined: run scripts/build_windows.ps1
+#endif
+
+#define AppName "RiftKit"
+#define AppExe "RiftKit.exe"
+
+[Setup]
+; Never change AppId: Windows uses it to recognise updates and the uninstaller.
+AppId={{7FC9E222-77EC-40C3-B5AC-4D40F7765988}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=AoHane
+VersionInfoVersion={#AppVersion}
+DefaultDirName={autopf}\RiftKit
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+; Current user, no administrator rights (same rule as every ReefKit application).
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+SetupIconFile=riftkit.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+; A running launcher holds its own files: Setup asks to close it (never forced).
+CloseApplications=yes
+
+[Languages]
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+
+[Files]
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.RiftKit"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.RiftKit"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Uninstalling removes the "start with Windows" entry the launcher may have created.
+// %LOCALAPPDATA%\RiftKit (settings, cache and the applications RiftKit installed) is kept on purpose.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'RiftKit');
+end;

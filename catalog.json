@@ -1,0 +1,242 @@
+{
+  "$schema": "./catalog.schema.json",
+  "catalogVersion": 1,
+  "releaseConvention": 1,
+  "updated": "2026-11-07",
+  "publisher": "BlueShrimp (AoHane)",
+  "applications": [
+    {
+      "id": "shrimpit",
+      "displayName": "Shrimp'It",
+      "description": "Compression, conversion et agrandissement locaux d'images.",
+      "icon": "shrimpit.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/Shrimp-it",
+        "public": true,
+        "channel": "latest"
+      },
+      "availableVersion": "1.1.0",
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "ShrimpIt-v{version}-win64.zip",
+        "installer": "ShrimpIt-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "ShrimpIt.exe",
+        "relativePath": "ShrimpIt.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{4EA00032-3707-4362-B2D3-699D21C4FA44}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{4EA00032-3707-4362-B2D3-699D21C4FA44}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\Shrimpit"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\BlueShrimp\\Shrimpit",
+          "content": "Historique et journaux"
+        },
+        {
+          "path": "HKCU\\Software\\BlueShrimp\\Shrimpit",
+          "content": "Préférences"
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.1.0",
+        "legacy": [
+          {
+            "versions": {
+              "min": "1.0.0",
+              "max": "1.1.0"
+            },
+            "assets": {
+              "portable": "ShrimpIt-v{version}-Windows-Portable.zip",
+              "installer": "ShrimpIt-v{version}-Windows-Setup.exe",
+              "checksums": null
+            },
+            "executableRelativePath": "ShrimpIt.exe",
+            "integrity": "release-notes",
+            "note": "v1.0.0 et le brouillon v1.1.0 précèdent la convention : pas de SHA256SUMS.txt, empreintes SHA-256 en majuscules dans le texte de la release."
+          }
+        ]
+      }
+    },
+    {
+      "id": "manta-layers",
+      "displayName": "Manta Layers",
+      "description": "Éditeur d'images à calques local, non destructif.",
+      "icon": "manta-layers.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/manta-layers",
+        "public": true,
+        "channel": "latest"
+      },
+      "availableVersion": "1.0.0",
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "MantaLayers-v{version}-win64.zip",
+        "installer": "MantaLayers-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "MantaLayers.exe",
+        "relativePath": "MantaLayers.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{A45B9C86-92FC-4E16-816E-068F492BA26A}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A45B9C86-92FC-4E16-816E-068F492BA26A}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\Manta Layers"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\MantaLayers",
+          "content": "Modèles, polices importées, modèles d'IA, journaux et récupération"
+        },
+        {
+          "path": "HKCU\\Software\\Blue Shrimp\\Manta Layers",
+          "content": "Réglages"
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.0.1",
+        "legacy": [
+          {
+            "versions": {
+              "min": "1.0.0",
+              "max": "1.0.0"
+            },
+            "assets": {
+              "portable": "MantaLayers-{version}-Windows-Portable.zip",
+              "installer": "MantaLayers-{version}-Setup.exe",
+              "checksums": "SHA256SUMS.txt"
+            },
+            "executableRelativePath": "MantaLayers/MantaLayers.exe",
+            "integrity": "checksums-file",
+            "note": "v1.0.0 précède la convention : nom sans « v », exécutable dans un dossier MantaLayers/ de l'archive."
+          }
+        ]
+      }
+    },
+    {
+      "id": "narwhave",
+      "displayName": "Narwhave",
+      "description": "Éditeur audio local, léger et non destructif.",
+      "icon": "narwhave.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/narwhave",
+        "public": false,
+        "privateReason": "Aucune release publiée pour l'instant (dépôt public, licence MIT pour le code). Passer public à true avec availableVersion après la première release.",
+        "channel": "latest"
+      },
+      "availableVersion": null,
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "Narwhave-v{version}-win64.zip",
+        "installer": "Narwhave-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "Narwhave.exe",
+        "relativePath": "Narwhave.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{C3059925-8088-4A7C-851D-4ED62D7F41B9}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{C3059925-8088-4A7C-851D-4ED62D7F41B9}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\Narwhave"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\Narwhave",
+          "content": "Cache audio et journaux"
+        },
+        {
+          "path": "HKCU\\Software\\BlueShrimp\\Narwhave",
+          "content": "Préférences"
+        }
+      ],
+      "requirements": [
+        {
+          "type": "external-program",
+          "name": "FFmpeg",
+          "required": true,
+          "bundled": true,
+          "detection": [
+            "env:NARWHAVE_FFMPEG",
+            "app:ffmpeg\\ffmpeg.exe",
+            "app:ffmpeg\\bin\\ffmpeg.exe",
+            "path:ffmpeg.exe"
+          ],
+          "note": "Livré dans ffmpeg\\ à côté de Narwhave.exe (build LGPL de BtbN, packaging/ffmpeg.json). Les autres emplacements servent seulement à une build -NoFFmpeg.",
+          "license": "LGPL-3.0-or-later",
+          "version": "n9.0.2-39-g7adfbe40dc"
+        }
+      ],
+      "compatibility": {
+        "firstConventionVersion": "0.3.0",
+        "legacy": []
+      }
+    }
+  ]
+}

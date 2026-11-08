@@ -1,0 +1,115 @@
+"""Shared fixtures: a scripted HTTP transport (no network), catalogue copies, release payloads, ZIP builders."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import io
+import json
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from riftkit_launcher.core.catalog import parse_catalog
+from riftkit_launcher.core.http import NetworkError, Response
+
+ROOT = Path(__file__).resolve().parents[1]
+CATALOG_DATA = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+
+
+class FakeTransport:
+    """``routes[url]`` is a Response, a list of them (consumed in order), an exception, or a callable."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, object] = {}
+        self.calls: list[tuple[str, dict]] = []
+
+    def get(self, url, headers=None, timeout=20.0):
+        self.calls.append((url, dict(headers or {})))
+        route = self.routes.get(url)
+        if isinstance(route, list):
+            route = route.pop(0) if len(route) > 1 else route[0]
+        if callable(route) and not isinstance(route, Response):
+            route = route(url, headers or {})
+        if isinstance(route, BaseException):
+            raise route
+        if route is None:
+            raise NetworkError(f"no route for {url}")
+        return copy.copy(route)
+
+
+def response(status: int = 200, body: bytes | str | dict | list = b"", headers: dict | None = None) -> Response:
+    if isinstance(body, dict | list):
+        body = json.dumps(body).encode()
+    elif isinstance(body, str):
+        body = body.encode()
+    return Response(status, headers or {}, _body=body)
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def make_zip(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def release_payload(
+    repo: str,
+    version: str,
+    assets: dict[str, bytes],
+    body: str = "## Notes",
+    digest: bool = True,
+    prerelease: bool = False,
+    draft: bool = False,
+) -> dict:
+    return {
+        "tag_name": f"v{version}",
+        "name": f"App v{version}",
+        "body": body,
+        "draft": draft,
+        "prerelease": prerelease,
+        "published_at": "2026-11-07T22:09:48Z",
+        "html_url": f"https://github.com/{repo}/releases/tag/v{version}",
+        "assets": [
+            {
+                "name": name,
+                "size": len(data),
+                "browser_download_url": f"https://github.com/{repo}/releases/download/v{version}/{name}",
+                "digest": f"sha256:{sha(data)}" if digest else None,
+                "content_type": "application/octet-stream",
+            }
+            for name, data in assets.items()
+        ],
+    }
+
+
+def serve_release(transport: FakeTransport, payload: dict, assets: dict[str, bytes]) -> None:
+    for asset in payload["assets"]:
+        transport.routes[asset["browser_download_url"]] = response(200, assets[asset["name"]])
+
+
+@pytest.fixture
+def catalog_data() -> dict:
+    return copy.deepcopy(CATALOG_DATA)
+
+
+@pytest.fixture
+def catalog(catalog_data):
+    return parse_catalog(catalog_data)
+
+
+@pytest.fixture
+def transport() -> FakeTransport:
+    return FakeTransport()
+
+
+@pytest.fixture
+def no_sleep() -> Callable[[float], None]:
+    return lambda _seconds: None

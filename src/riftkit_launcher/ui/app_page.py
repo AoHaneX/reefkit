@@ -1,0 +1,453 @@
+"""Details page of one application, driven entirely by the catalogue and its AppView."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+from riftkit_launcher.core import windows
+from riftkit_launcher.core.library import Status, human_size, primary_action, secondary_actions
+from riftkit_launcher.ui import theme
+from riftkit_launcher.ui.controller import Controller
+from riftkit_launcher.ui.markdown_view import MarkdownView
+from riftkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, status_text
+
+STAGES = {
+    "verify": "Vérification des empreintes…",
+    "download": "Téléchargement",
+    "extract": "Extraction de l'archive…",
+    "install": "Installation…",
+}
+
+
+def format_date(iso: str) -> str:
+    try:
+        moment = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return iso or "—"
+    months = [
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+    ]
+    return f"{moment.day} {months[moment.month - 1]} {moment.year}"
+
+
+def panel() -> tuple[QFrame, QVBoxLayout]:
+    frame = QFrame()
+    frame.setObjectName("panel")
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(*theme.PANEL_MARGINS)
+    layout.setSpacing(theme.PANEL_SPACING)
+    return frame, layout
+
+
+class AppPage(QWidget):
+    back_to_library = Signal()
+
+    def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.app_id: str | None = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        root = QVBoxLayout(body)
+        root.setContentsMargins(32, 28, 32, 28)
+        root.setSpacing(18)
+
+        # Header: icon, name, description, status and actions.
+        header_frame, header_box = panel()
+        self.header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.header.setSpacing(24)
+        header_box.addLayout(self.header)
+        self.icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.icon.setFixedSize(168, 168)
+        self.header.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        info = QVBoxLayout()
+        info.setSpacing(10)
+        self.name = QLabel()
+        self.name.setObjectName("heroTitle")
+        self.name.setWordWrap(True)
+        self.description = QLabel()
+        self.description.setObjectName("muted")
+        self.description.setWordWrap(True)
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        self.status_chip = Chip()
+        self.new_chip = Chip("Nouveau", "new")
+        self.versions_label = QLabel()
+        self.versions_label.setObjectName("accent")
+        chips.addWidget(self.status_chip)
+        chips.addWidget(self.new_chip)
+        chips.addWidget(self.versions_label)
+        chips.addStretch()
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        self.primary = QPushButton()
+        self.primary.setObjectName("primary")
+        self.primary.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.primary.setMinimumWidth(190)
+        self.primary.clicked.connect(self._primary_clicked)
+        self.secondary = QPushButton()
+        self.secondary.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.secondary.clicked.connect(lambda: self.app_id and self.controller.launch(self.app_id))
+        actions.addWidget(self.primary)
+        actions.addWidget(self.secondary)
+        actions.addStretch()
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 1000)
+        self.progress_label = QLabel()
+        self.progress_label.setObjectName("muted")
+        self.error = QLabel()
+        self.error.setObjectName("warning")
+        self.error.setWordWrap(True)
+        info.addWidget(self.name)
+        info.addWidget(self.description)
+        info.addLayout(chips)
+        info.addSpacing(4)
+        info.addLayout(actions)
+        info.addWidget(self.progress)
+        info.addWidget(self.progress_label)
+        info.addWidget(self.error)
+        info.addStretch()
+        self.header.addLayout(info, 1)
+        root.addWidget(header_frame)
+
+        # Details grid.
+        details_frame, details_box = panel()
+        section = QLabel("Informations")
+        section.setObjectName("section")
+        details_box.addWidget(section)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(8)
+        self.fields: dict[str, QLabel] = {}
+        rows = [
+            ("installed", "Version installée"),
+            ("latest", "Dernière version"),
+            ("published", "Publiée le"),
+            ("size", "Taille du téléchargement"),
+            ("status", "Statut"),
+            ("source", "Installation"),
+            ("location", "Emplacement"),
+        ]
+        for index, (key, label) in enumerate(rows):
+            name = QLabel(label)
+            name.setObjectName("fieldLabel")
+            value = QLabel("—")
+            value.setObjectName("fieldValue")
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(name, index, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(value, index, 1)
+            self.fields[key] = value
+        grid.setColumnStretch(1, 1)
+        details_box.addLayout(grid)
+        self.repo_link = QPushButton()
+        self.repo_link.setObjectName("link")
+        self.repo_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.repo_link.clicked.connect(self._open_repository)
+        details_box.addWidget(self.repo_link, 0, Qt.AlignmentFlag.AlignLeft)
+        self.note = QLabel()
+        self.note.setObjectName("muted")
+        self.note.setWordWrap(True)
+        details_box.addWidget(self.note)
+
+        tools = QHBoxLayout()
+        tools.setSpacing(8)
+        self.open_folder = QPushButton("Ouvrir le dossier")
+        self.open_folder.clicked.connect(self._open_folder)
+        self.rollback = QPushButton()
+        self.rollback.clicked.connect(self._rollback)
+        self.pick_exe = QPushButton("Choisir l'exécutable…")
+        self.pick_exe.setToolTip("Indiquer l'emplacement d'une installation que RiftKit n'a pas détectée")
+        self.pick_exe.clicked.connect(self._pick_executable)
+        self.forget = QPushButton("Oublier cet exécutable")
+        self.forget.clicked.connect(lambda: self.app_id and self.controller.forget_manual(self.app_id))
+        self.postpone = QPushButton("Reporter la mise à jour")
+        self.postpone.clicked.connect(lambda: self.app_id and self.controller.postpone(self.app_id))
+        for button in (self.open_folder, self.rollback, self.pick_exe, self.forget, self.postpone):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            tools.addWidget(button)
+        tools.addStretch()
+        details_box.addLayout(tools)
+        root.addWidget(details_frame)
+
+        # Release notes ("Nouveautés").
+        notes_frame, notes_box = panel()
+        notes_header = QHBoxLayout()
+        self.notes_title = QLabel("Nouveautés")
+        self.notes_title.setObjectName("section")
+        self.release_link = QPushButton("Voir la release sur GitHub")
+        self.release_link.setObjectName("link")
+        self.release_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.release_link.clicked.connect(self._open_release)
+        notes_header.addWidget(self.notes_title)
+        notes_header.addStretch()
+        notes_header.addWidget(self.release_link)
+        notes_box.addLayout(notes_header)
+        self.notes_meta = QLabel()
+        self.notes_meta.setObjectName("muted")
+        notes_box.addWidget(self.notes_meta)
+        self.notes = MarkdownView()
+        self.notes.setMinimumHeight(260)
+        self.notes.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.notes_empty = QLabel()
+        self.notes_empty.setObjectName("muted")
+        self.notes_empty.setWordWrap(True)
+        notes_box.addWidget(self.notes, 1)
+        notes_box.addWidget(self.notes_empty)
+        root.addWidget(notes_frame, 1)
+
+        controller.view_changed.connect(self._maybe_refresh)
+        controller.views_changed.connect(self.refresh)
+        controller.running_conflict.connect(self._running_conflict)
+
+    # --- binding --------------------------------------------------------------------------------------
+
+    def show_app(self, app_id: str) -> None:
+        self.app_id = app_id
+        self.refresh()
+        self.controller.mark_notes_seen(app_id)
+
+    def _maybe_refresh(self, app_id: str) -> None:
+        if app_id == self.app_id:
+            self.refresh()
+
+    def resizeEvent(self, event) -> None:
+        narrow = self.width() < 720
+        self.header.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        super().resizeEvent(event)
+
+    def refresh(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view is None:
+            if self.app_id is not None and self.isVisible():
+                self.back_to_library.emit()
+            return
+        app, installation, release = view.app, view.installation, view.release
+        self.icon.setPixmap(app_pixmap(app, 160, installed=view.installed))
+        self.name.setText(app.display_name)
+        self.description.setText(app.description or "Aucune description.")
+        self.status_chip.setText(status_text(view))
+        self.status_chip.set_tone(STATUS_TONES[view.status])
+        self.new_chip.setVisible(view.notes_unseen)
+        if view.update_available and installation and view.resolved:
+            self.versions_label.setText(f"{installation.version}  →  {view.resolved.version}")
+        else:
+            self.versions_label.setText("")
+
+        action = primary_action(view)
+        self.primary.setText(action.label)
+        self.primary.setEnabled(action.enabled)
+        self.primary.setProperty("action", action.key)
+        secondary = secondary_actions(view)
+        self.secondary.setVisible(bool(secondary))
+        if secondary:
+            self.secondary.setText(secondary[0].label)
+
+        task = view.task
+        self.progress.setVisible(task is not None)
+        self.progress_label.setVisible(task is not None)
+        if task is not None:
+            if task.fraction is None:
+                self.progress.setRange(0, 0)
+            else:
+                self.progress.setRange(0, 1000)
+                self.progress.setValue(int(task.fraction * 1000))
+            text = STAGES.get(task.stage, "")
+            if task.stage == "download" and task.total:
+                text += f" : {human_size(task.done)} sur {human_size(task.total)}"
+            self.progress_label.setText(text)
+        self.error.setVisible(bool(view.error))
+        self.error.setText(view.error or "")
+
+        f = self.fields
+        f["installed"].setText(installation.version or "inconnue" if installation else "Non installée")
+        latest = view.latest_version or "—"
+        if view.release_from_cache and release is not None:
+            latest += "  (cache)"
+        f["latest"].setText(latest)
+        f["published"].setText(format_date(release.published_at) if release else "—")
+        f["size"].setText(human_size(view.download_size))
+        f["status"].setText((view.release_error and f"{view.status.value} — {view.release_error}") or view.status.value)
+        f["source"].setText(installation.source if installation else "—")
+        f["location"].setText(str(installation.directory) if installation else "—")
+        self.repo_link.setText(f"Dépôt GitHub : {app.repository}")
+
+        notes = []
+        if release is not None and view.resolved is None:
+            notes.append("Cette release ne contient aucun fichier Windows compatible : installation impossible.")
+        if view.resolved is not None and view.resolved.legacy:
+            notes.append("Release antérieure à la convention ReefKit : fichiers reconnus grâce au catalogue.")
+        if installation is not None and not installation.managed:
+            notes.append(
+                "Cette installation n'a pas été faite par RiftKit : une mise à jour installera la nouvelle version "
+                "dans le dossier de RiftKit, sans modifier ni supprimer l'emplacement actuel."
+            )
+        if view.postponed_version and view.update_available:
+            notes.append(f"Mise à jour {view.postponed_version} reportée : elle ne sera pas installée automatiquement.")
+        if app.user_data:
+            places = ", ".join(location.content.lower() for location in app.user_data)
+            notes.append(f"Vos données ({places}) sont conservées lors des mises à jour.")
+        self.note.setText("\n".join(notes))
+        self.note.setVisible(bool(notes))
+
+        busy = task is not None
+        self.open_folder.setVisible(installation is not None)
+        previous = self.controller.previous_version(app.id)
+        self.rollback.setVisible(bool(previous) and not busy)
+        self.rollback.setText(f"Restaurer la version {previous}" if previous else "")
+        manual = installation is not None and installation.kind == "manual"
+        self.pick_exe.setVisible(installation is None and not busy)
+        self.forget.setVisible(manual and not busy)
+        self.postpone.setVisible(
+            view.update_available and not busy and view.postponed_version != (view.resolved and view.resolved.version)
+        )
+
+        self.release_link.setVisible(release is not None)
+        if release is None:
+            self.notes_meta.setText("")
+            self.notes.hide()
+            self.notes_empty.show()
+            self.notes_empty.setText(
+                view.release_error or "Les notes de version seront affichées après la vérification des mises à jour."
+            )
+        else:
+            self.notes_title.setText(f"Nouveautés de la version {release.version}")
+            self.notes_meta.setText(f"{release.name} · publiée le {format_date(release.published_at)}")
+            if release.body.strip():
+                self.notes.set_markdown(release.body)
+                self.notes.show()
+                self.notes_empty.hide()
+            else:
+                self.notes.hide()
+                self.notes_empty.show()
+                self.notes_empty.setText("Cette release ne contient pas de notes de version.")
+
+    # --- actions --------------------------------------------------------------------------------------
+
+    def _primary_clicked(self) -> None:
+        if not self.app_id:
+            return
+        action = self.primary.property("action")
+        view = self.controller.view(self.app_id)
+        if action == "launch":
+            self.controller.launch(self.app_id)
+        elif action in ("install", "update"):
+            if view and view.installation and not view.installation.managed and action == "update":
+                answer = QMessageBox.question(
+                    self,
+                    "Installer avec RiftKit",
+                    "Cette installation n'est pas gérée par RiftKit. La nouvelle version sera installée dans "
+                    "le dossier de RiftKit ; l'ancienne reste en place et vos données sont conservées.\n\nContinuer ?",
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+            self.controller.install(self.app_id)
+        elif action == "cancel":
+            self.controller.cancel(self.app_id)
+        elif action == "retry":
+            self.controller.retry(self.app_id)
+
+    def _running_conflict(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view is None:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Application ouverte")
+        box.setText(f"{view.app.display_name} est en cours d'utilisation.")
+        box.setInformativeText("Fermez-la puis réessayez, ou reportez la mise à jour. RiftKit ne la fermera pas.")
+        retry = box.addButton("Réessayer", QMessageBox.ButtonRole.AcceptRole)
+        later = box.addButton("Reporter", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(retry)
+        box.exec()
+        if box.clickedButton() is retry:
+            self.controller.install(app_id)
+        elif box.clickedButton() is later:
+            self.controller.postpone(app_id)
+
+    def _open_repository(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view:
+            QDesktopServices.openUrl(QUrl(view.app.repository_url))
+
+    def _open_release(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view and view.release and view.release.html_url.startswith("https://github.com/"):
+            QDesktopServices.openUrl(QUrl(view.release.html_url))
+
+    def _open_folder(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view and view.installation and view.installation.directory.is_dir():
+            windows.open_folder(view.installation.directory)
+
+    def _rollback(self) -> None:
+        if not self.app_id:
+            return
+        previous = self.controller.previous_version(self.app_id)
+        answer = QMessageBox.question(
+            self,
+            "Restaurer la version précédente",
+            f"Revenir à la version {previous} ? La version actuelle reste disponible pour revenir en arrière.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.controller.rollback(self.app_id)
+
+    def _pick_executable(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view is None:
+            return
+        start = str(Path.home())
+        if view.app.installer and view.app.installer.default_directory:
+            candidate = Path(windows.expand(view.app.installer.default_directory))
+            start = str(candidate if candidate.is_dir() else candidate.parent)
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            f"Exécutable de {view.app.display_name}",
+            start,
+            f"{view.app.executable_name} ({view.app.executable_name})",
+        )
+        if not path:
+            return
+        problem = self.controller.set_manual_executable(view.app.id, Path(path))
+        if problem:
+            QMessageBox.warning(self, "Exécutable refusé", problem)
+
+
+__all__ = ["AppPage", "Status"]

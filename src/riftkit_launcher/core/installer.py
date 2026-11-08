@@ -1,0 +1,383 @@
+"""Install, update and restore applications (portable ZIP or Inno Setup installer).
+
+Portable layout, per application::
+
+    Apps/<id>/versions/<X.Y.Z>/...      one folder per installed version (current + one previous)
+    Apps/<id>/.staging-<random>/         extraction in progress, promoted by an atomic rename
+
+User data never lives in these folders (release convention 1), so replacing a version cannot touch it.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import tempfile
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from riftkit_launcher.core import archive, versions, windows
+from riftkit_launcher.core.catalog import AppEntry
+from riftkit_launcher.core.detection import Installation, Probes, detect
+from riftkit_launcher.core.downloader import (
+    Downloader,
+    DownloadError,
+    DownloadRequest,
+    IntegrityError,
+    ensure_free_space,
+)
+from riftkit_launcher.core.github import AssetInfo
+from riftkit_launcher.core.http import NetworkError, Transport
+from riftkit_launcher.core.resolver import ResolvedRelease, hashes_from_release_notes, parse_checksums_file
+from riftkit_launcher.core.storage import InstallRecord, PreviousVersion, StateStore
+
+log = logging.getLogger(__name__)
+
+INSTALLER_TIMEOUT = 30 * 60
+# Inno Setup exit codes (https://jrsoftware.org/ishelp/topic_setupexitcodes.htm)
+INNO_EXIT_CODES = {
+    1: "l'installeur n'a pas pu démarrer",
+    2: "installation annulée avant son début",
+    3: "erreur fatale pendant la préparation",
+    4: "erreur fatale pendant l'installation",
+    5: "installation annulée par l'utilisateur",
+    6: "l'installeur a été interrompu",
+    7: "la préparation de l'installation a échoué",
+    8: "la préparation a échoué : redémarrage de Windows nécessaire",
+}
+ERROR_ELEVATION_REQUIRED = 740
+
+
+class InstallError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = message
+
+
+class AppBusy(InstallError):
+    """Another operation already runs on this application."""
+
+
+class AppRunning(InstallError):
+    def __init__(self, processes: list[Path]) -> None:
+        super().__init__("L'application est en cours d'utilisation. Fermez-la, puis réessayez.")
+        self.processes = processes
+
+
+@dataclass(frozen=True)
+class Progress:
+    stage: str  # download | verify | extract | install | done
+    done: int = 0
+    total: int = 0
+
+
+ProgressCallback = Callable[[Progress], None]
+
+
+class InstallManager:
+    def __init__(
+        self,
+        apps_root: Path,
+        downloads: Path,
+        logs: Path,
+        transport: Transport,
+        state: StateStore,
+        probes: Probes | None = None,
+        running: Callable[[Path], list[Path]] = windows.processes_in,
+        run_process: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    ) -> None:
+        self.apps_root = apps_root
+        self.downloads = downloads
+        self.logs = logs
+        self.transport = transport
+        self.state = state
+        self.probes = probes or Probes()
+        self.running = running
+        self.run_process = run_process
+        self.downloader = Downloader(transport, downloads)
+        self._busy: set[str] = set()
+        self._lock = threading.Lock()
+
+    # --- helpers -----------------------------------------------------------------------------------
+
+    def _acquire(self, app_id: str) -> None:
+        with self._lock:
+            if app_id in self._busy:
+                raise AppBusy("Une opération est déjà en cours pour cette application.")
+            self._busy.add(app_id)
+
+    def _release(self, app_id: str) -> None:
+        with self._lock:
+            self._busy.discard(app_id)
+
+    def is_busy(self, app_id: str) -> bool:
+        with self._lock:
+            return app_id in self._busy
+
+    def versions_dir(self, app_id: str) -> Path:
+        return self.apps_root / app_id / "versions"
+
+    def ensure_not_running(self, installation: Installation | None) -> None:
+        if installation is None:
+            return
+        busy = self.running(installation.directory)
+        if busy:
+            raise AppRunning(busy)
+
+    def _fetch_text(self, asset: AssetInfo) -> str:
+        """Small text asset (SHA256SUMS.txt), verified against GitHub's digest when present."""
+        try:
+            response = self.transport.get(asset.download_url, {"Accept": "application/octet-stream"})
+        except NetworkError as error:
+            raise DownloadError(f"empreintes inaccessibles : {error}") from error
+        try:
+            if response.status != 200:
+                raise DownloadError(f"{asset.name} : HTTP {response.status}")
+            body = response.read()
+        finally:
+            response.close()
+        if len(body) > 1024 * 1024:
+            raise IntegrityError(f"{asset.name} anormalement volumineux")
+        if asset.sha256:
+            import hashlib
+
+            if hashlib.sha256(body).hexdigest() != asset.sha256:
+                raise IntegrityError(f"{asset.name} ne correspond pas à son empreinte GitHub")
+        return body.decode("utf-8", errors="replace")
+
+    def expected_sha256(self, resolved: ResolvedRelease, asset: AssetInfo) -> str:
+        """Every trusted hash source must agree; at least one is required."""
+        sources: dict[str, str] = {}
+        if asset.sha256:
+            sources["GitHub"] = asset.sha256
+        if resolved.integrity == "checksums-file" and resolved.checksums is not None:
+            sums = parse_checksums_file(self._fetch_text(resolved.checksums))
+            if asset.name not in sums:
+                raise IntegrityError(f"{asset.name} absent de {resolved.checksums.name}")
+            sources[resolved.checksums.name] = sums[asset.name]
+        elif resolved.integrity == "release-notes":
+            noted = hashes_from_release_notes(resolved.release.body, asset.name)
+            if noted:
+                sources["notes de version"] = noted
+        values = set(sources.values())
+        if not values:
+            raise IntegrityError("Aucune empreinte SHA-256 de confiance : installation refusée.")
+        if len(values) > 1:
+            raise IntegrityError(f"Empreintes contradictoires ({', '.join(sources)}) : installation refusée.")
+        return values.pop()
+
+    def _download(
+        self, resolved: ResolvedRelease, asset: AssetInfo, progress: ProgressCallback, cancelled: Callable[[], bool]
+    ) -> Path:
+        progress(Progress("verify"))
+        sha = self.expected_sha256(resolved, asset)
+        request = DownloadRequest(asset.download_url, asset.name, asset.size, sha)
+        return self.downloader.download(
+            request, lambda done, total: progress(Progress("download", done, total)), cancelled
+        )
+
+    # --- portable ----------------------------------------------------------------------------------
+
+    def install_portable(
+        self,
+        app: AppEntry,
+        resolved: ResolvedRelease,
+        current: Installation | None,
+        progress: ProgressCallback = lambda _p: None,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> InstallRecord:
+        asset = resolved.portable
+        if asset is None:
+            raise InstallError("Aucune archive portable dans cette release.")
+        self._acquire(app.id)
+        package: Path | None = None
+        staging: Path | None = None
+        try:
+            if current is not None and current.kind == "portable":
+                self.ensure_not_running(current)
+            root = self.versions_dir(app.id)
+            ensure_free_space(self.apps_root, asset.size * 3)
+            package = self._download(resolved, asset, progress, cancelled)
+
+            progress(Progress("extract"))
+            root.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=root.parent))
+            staging.rmdir()  # archive.extract creates it and removes it on failure
+            try:
+                archive.extract(package, staging, cancelled, lambda d, t: progress(Progress("extract", d, t)))
+            except archive.UnsafeArchive as error:
+                raise InstallError(f"Archive refusée : {error}") from error
+            except InterruptedError as error:
+                raise InstallError("Installation annulée.") from error
+            exe = staging / resolved.executable_relative_path
+            if not exe.is_file():
+                raise InstallError(f"{resolved.executable_relative_path} introuvable dans l'archive.")
+
+            progress(Progress("install"))
+            target = root / resolved.version
+            displaced: Path | None = None
+            if target.exists():  # reinstalling the same version (repair): keep it until the swap succeeds
+                if current is not None and current.directory.resolve() == target.resolve():
+                    self.ensure_not_running(current)
+                displaced = root / f"{resolved.version}.old-{datetime.now():%Y%m%d%H%M%S}"
+                target.replace(displaced)
+            try:
+                staging.replace(target)
+            except OSError:
+                if displaced is not None:
+                    displaced.replace(target)
+                raise
+            staging = None
+
+            previous = None
+            if current is not None and current.kind == "portable" and current.directory.resolve() != target.resolve():
+                previous = PreviousVersion(current.version, str(current.directory))
+            record = InstallRecord(
+                kind="portable",
+                executable=str(target / resolved.executable_relative_path),
+                version=resolved.version,
+                directory=str(target),
+                installed_at=datetime.now().isoformat(timespec="seconds"),
+                previous=previous,
+            )
+            self.state.set_record(app.id, record)
+            if displaced is not None:
+                shutil.rmtree(displaced, ignore_errors=True)
+            self._prune(app.id, record)
+            progress(Progress("done"))
+            log.info("install.portable app=%s version=%s legacy=%s", app.id, resolved.version, resolved.legacy)
+            return record
+        except PermissionError as error:
+            raise InstallError(f"Accès refusé : {error.filename or error}") from error
+        finally:
+            if staging is not None:
+                shutil.rmtree(staging, ignore_errors=True)
+            if package is not None:
+                package.unlink(missing_ok=True)
+            self._release(app.id)
+
+    def _prune(self, app_id: str, record: InstallRecord) -> None:
+        """Keep the current and the previous version folders only."""
+        keep = {Path(record.directory).resolve()}
+        if record.previous:
+            keep.add(Path(record.previous.directory).resolve())
+        root = self.versions_dir(app_id)
+        for folder in root.iterdir() if root.is_dir() else []:
+            if folder.is_dir() and folder.resolve() not in keep:
+                if self.running(folder):
+                    continue
+                shutil.rmtree(folder, ignore_errors=True)
+                log.info("install.pruned app=%s folder=%s", app_id, folder.name)
+
+    def rollback(self, app: AppEntry, current: Installation | None) -> InstallRecord:
+        """Make the previous portable version current again; the replaced one becomes "previous"."""
+        record = self.state.record(app.id)
+        if record is None or record.kind != "portable" or record.previous is None:
+            raise InstallError("Aucune version précédente à restaurer.")
+        previous_dir = Path(record.previous.directory)
+        exe = previous_dir / Path(record.executable).relative_to(record.directory)
+        if not exe.is_file():
+            exe = previous_dir / app.executable_relative_path
+        if not exe.is_file():
+            raise InstallError("La version précédente n'est plus présente sur le disque.")
+        self._acquire(app.id)
+        try:
+            self.ensure_not_running(current)
+            restored = InstallRecord(
+                kind="portable",
+                executable=str(exe),
+                version=record.previous.version,
+                directory=str(previous_dir),
+                installed_at=datetime.now().isoformat(timespec="seconds"),
+                previous=PreviousVersion(record.version, record.directory),
+            )
+            self.state.set_record(app.id, restored)
+            log.info("install.rollback app=%s from=%s to=%s", app.id, record.version, restored.version)
+            return restored
+        finally:
+            self._release(app.id)
+
+    # --- Inno Setup installer -------------------------------------------------------------------------
+
+    def install_with_installer(
+        self,
+        app: AppEntry,
+        resolved: ResolvedRelease,
+        current: Installation | None,
+        progress: ProgressCallback = lambda _p: None,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> InstallRecord:
+        """Run a verified Inno Setup installer with the catalogue's arguments, then detect the result."""
+        if app.installer is None or app.installer.technology != "inno-setup" or resolved.installer is None:
+            raise InstallError("Aucun installeur Windows pris en charge pour cette application.")
+        self._acquire(app.id)
+        package: Path | None = None
+        try:
+            self.ensure_not_running(current)
+            package = self._download(resolved, resolved.installer, progress, cancelled)
+            if cancelled():
+                raise InstallError("Installation annulée.")
+            progress(Progress("install"))
+            self.logs.mkdir(parents=True, exist_ok=True)
+            setup_log = self.logs / f"{app.id}-setup-{resolved.version}.log"
+            command = [str(package), *app.installer.silent_arguments, f"/LOG={setup_log}"]
+            log.info("install.setup app=%s version=%s args=%s", app.id, resolved.version, command[1:])
+            try:
+                result = self.run_process(command, timeout=INSTALLER_TIMEOUT, check=False)
+            except OSError as error:
+                if getattr(error, "winerror", None) == ERROR_ELEVATION_REQUIRED:
+                    raise InstallError(
+                        "L'installeur demande des droits d'administrateur : installation annulée."
+                    ) from error
+                raise InstallError(f"Impossible de lancer l'installeur : {error}") from error
+            except subprocess.TimeoutExpired as error:
+                raise InstallError("L'installeur ne répond plus.") from error
+            if result.returncode != 0:
+                reason = INNO_EXIT_CODES.get(result.returncode, f"code {result.returncode}")
+                raise InstallError(f"Échec de l'installeur : {reason}. Journal : {setup_log}")
+            found = detect(app, None, self.probes)
+            if found is None or found.kind != "installer":
+                raise InstallError("Installation terminée, mais l'application est introuvable.")
+            record = InstallRecord(
+                kind="installer",
+                executable=str(found.executable),
+                version=found.version or resolved.version,
+                directory=str(found.directory),
+                installed_at=datetime.now().isoformat(timespec="seconds"),
+            )
+            self.state.set_record(app.id, record)
+            progress(Progress("done"))
+            return record
+        finally:
+            if package is not None:
+                package.unlink(missing_ok=True)
+            self._release(app.id)
+
+    # --- entry point ---------------------------------------------------------------------------------
+
+    def choose_method(self, app: AppEntry, current: Installation | None) -> str:
+        """Keep an existing Inno Setup install on its installer; otherwise the catalogue's preference."""
+        if current is not None and current.kind == "installer" and "installer" in app.install_types:
+            return "installer"
+        return app.preferred_install
+
+    def install(
+        self,
+        app: AppEntry,
+        resolved: ResolvedRelease,
+        current: Installation | None,
+        progress: ProgressCallback = lambda _p: None,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> InstallRecord:
+        method = self.choose_method(app, current)
+        if method == "installer":
+            return self.install_with_installer(app, resolved, current, progress, cancelled)
+        return self.install_portable(app, resolved, current, progress, cancelled)
+
+
+def is_update(installation: Installation | None, resolved: ResolvedRelease | None) -> bool:
+    return bool(installation and resolved and versions.is_newer(resolved.version, installation.version))
