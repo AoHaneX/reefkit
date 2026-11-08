@@ -10,11 +10,11 @@ import logging.handlers
 import sys
 from pathlib import Path
 
-from riftkit_launcher import APP_NAME, __version__
-from riftkit_launcher.paths import AppPaths, asset, bundled_catalog
+from reefkit_launcher import APP_NAME, __version__
+from reefkit_launcher.paths import AppPaths, asset, bundled_catalog
 
-log = logging.getLogger("riftkit")
-APP_USER_MODEL_ID = "BlueShrimp.RiftKit"
+log = logging.getLogger("reefkit")
+APP_USER_MODEL_ID = "BlueShrimp.ReefKit"
 
 
 class _TolerantRotatingHandler(logging.handlers.RotatingFileHandler):
@@ -27,7 +27,7 @@ class _TolerantRotatingHandler(logging.handlers.RotatingFileHandler):
 
 def setup_logging(folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / "riftkit.log"
+    path = folder / "reefkit.log"
     handler = _TolerantRotatingHandler(path, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
     # One event per line, "event key=value" messages: easy to grep and to parse.
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
@@ -36,7 +36,7 @@ def setup_logging(folder: Path) -> Path:
     root.addHandler(handler)
 
     def excepthook(kind, value, traceback) -> None:
-        logging.getLogger("riftkit").critical("unhandled exception", exc_info=(kind, value, traceback))
+        logging.getLogger("reefkit").critical("unhandled exception", exc_info=(kind, value, traceback))
         sys.__excepthook__(kind, value, traceback)
 
     sys.excepthook = excepthook
@@ -45,7 +45,7 @@ def setup_logging(folder: Path) -> Path:
 
 def self_test() -> int:
     """Packaging check (no network, no window): catalogue, charter and assets are readable."""
-    from riftkit_launcher.core.catalog import load_file
+    from reefkit_launcher.core.catalog import load_file
 
     catalog = load_file(bundled_catalog(), "bundled")
     required = [
@@ -72,7 +72,7 @@ def _set_app_user_model_id() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="RiftKit", description="RiftKit Launcher")
+    parser = argparse.ArgumentParser(prog="ReefKit", description="ReefKit Launcher")
     parser.add_argument("--minimized", action="store_true", help="start in the notification area (Windows startup)")
     parser.add_argument("--self-test", action="store_true", help="check bundled resources and exit")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
 
     # Single instance: a second launch asks the first one to show itself, then exits.
-    server_name = f"RiftKit-{getpass.getuser()}"
+    server_name = f"ReefKit-{getpass.getuser()}"
     probe = QLocalSocket()
     probe.connectToServer(server_name)
     if probe.waitForConnected(400):
@@ -110,14 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     server = QLocalServer()
     server.listen(server_name)
 
-    from riftkit_launcher.core.storage import Settings
-    from riftkit_launcher.ui import theme
-    from riftkit_launcher.ui.controller import Controller
-    from riftkit_launcher.ui.main_window import MainWindow
+    from reefkit_launcher.core.storage import Settings
+    from reefkit_launcher.ui import theme
+    from reefkit_launcher.ui.controller import Controller
+    from reefkit_launcher.ui.main_window import MainWindow
 
     app.setStyle("Fusion")
     app.setStyleSheet(theme.stylesheet())
-    icon = QIcon(str(asset("brand", "riftkit.png")))
+    icon = QIcon(str(asset("brand", "reefkit.png")))
     app.setWindowIcon(icon)
 
     settings = Settings.load(paths.settings_file)

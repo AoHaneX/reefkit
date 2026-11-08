@@ -23,12 +23,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from riftkit_launcher.core import windows
-from riftkit_launcher.core.library import Status, human_size, primary_action, secondary_actions
-from riftkit_launcher.ui import theme
-from riftkit_launcher.ui.controller import Controller
-from riftkit_launcher.ui.markdown_view import MarkdownView
-from riftkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, status_text
+from reefkit_launcher.core import windows
+from reefkit_launcher.core.library import Status, human_size, primary_action, secondary_actions
+from reefkit_launcher.ui import theme
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.markdown_view import MarkdownView
+from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, status_text
 
 STAGES = {
     "verify": "Vérification des empreintes…",
@@ -194,7 +194,7 @@ class AppPage(QWidget):
         self.rollback = QPushButton()
         self.rollback.clicked.connect(self._rollback)
         self.pick_exe = QPushButton("Choisir l'exécutable…")
-        self.pick_exe.setToolTip("Indiquer l'emplacement d'une installation que RiftKit n'a pas détectée")
+        self.pick_exe.setToolTip("Indiquer l'emplacement d'une installation que ReefKit n'a pas détectée")
         self.pick_exe.clicked.connect(self._pick_executable)
         self.forget = QPushButton("Oublier cet exécutable")
         self.forget.clicked.connect(lambda: self.app_id and self.controller.forget_manual(self.app_id))
@@ -316,8 +316,8 @@ class AppPage(QWidget):
             notes.append("Release antérieure à la convention ReefKit : fichiers reconnus grâce au catalogue.")
         if installation is not None and not installation.managed:
             notes.append(
-                "Cette installation n'a pas été faite par RiftKit : une mise à jour installera la nouvelle version "
-                "dans le dossier de RiftKit, sans modifier ni supprimer l'emplacement actuel."
+                "Cette installation n'a pas été faite par ReefKit : une mise à jour installera la nouvelle version "
+                "dans le dossier de ReefKit, sans modifier ni supprimer l'emplacement actuel."
             )
         if view.postponed_version and view.update_available:
             notes.append(f"Mise à jour {view.postponed_version} reportée : elle ne sera pas installée automatiquement.")
@@ -372,9 +372,9 @@ class AppPage(QWidget):
             if view and view.installation and not view.installation.managed and action == "update":
                 answer = QMessageBox.question(
                     self,
-                    "Installer avec RiftKit",
-                    "Cette installation n'est pas gérée par RiftKit. La nouvelle version sera installée dans "
-                    "le dossier de RiftKit ; l'ancienne reste en place et vos données sont conservées.\n\nContinuer ?",
+                    "Installer avec ReefKit",
+                    "Cette installation n'est pas gérée par ReefKit. La nouvelle version sera installée dans "
+                    "le dossier de ReefKit ; l'ancienne reste en place et vos données sont conservées.\n\nContinuer ?",
                 )
                 if answer != QMessageBox.StandardButton.Yes:
                     return
@@ -392,7 +392,7 @@ class AppPage(QWidget):
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle("Application ouverte")
         box.setText(f"{view.app.display_name} est en cours d'utilisation.")
-        box.setInformativeText("Fermez-la puis réessayez, ou reportez la mise à jour. RiftKit ne la fermera pas.")
+        box.setInformativeText("Fermez-la puis réessayez, ou reportez la mise à jour. ReefKit ne la fermera pas.")
         retry = box.addButton("Réessayer", QMessageBox.ButtonRole.AcceptRole)
         later = box.addButton("Reporter", QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(retry)

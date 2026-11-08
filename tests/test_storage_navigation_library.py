@@ -3,9 +3,9 @@ from pathlib import Path
 
 from tests.conftest import release_payload
 
-from riftkit_launcher.core.detection import Installation
-from riftkit_launcher.core.github import parse_release
-from riftkit_launcher.core.library import (
+from reefkit_launcher.core.detection import Installation
+from reefkit_launcher.core.github import parse_release
+from reefkit_launcher.core.library import (
     AppView,
     Filter,
     Status,
@@ -15,9 +15,9 @@ from riftkit_launcher.core.library import (
     primary_action,
     secondary_actions,
 )
-from riftkit_launcher.core.resolver import resolve
-from riftkit_launcher.core.storage import InstallRecord, PreviousVersion, Settings, StateStore
-from riftkit_launcher.ui.navigation import History, Route
+from reefkit_launcher.core.resolver import resolve
+from reefkit_launcher.core.storage import InstallRecord, PreviousVersion, Settings, StateStore
+from reefkit_launcher.ui.navigation import History, Route
 
 # --- settings and state persistence ---------------------------------------------------------------
 

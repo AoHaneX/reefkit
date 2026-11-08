@@ -5,7 +5,7 @@
 Python 3.13 (3.12 minimum), Windows 10/11 x64.
 
 ```powershell
-cd Reefkit\riftkit
+cd Reefkit\reefkit
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -e .[dev]
 ```
@@ -13,8 +13,8 @@ py -3.13 -m venv .venv
 Versions validées le 2026-11-08 : PySide6-Essentials 6.12.0, packaging 26.3, pytest 9.2.0, ruff 0.17.4,
 PyInstaller 6.22.3, Inno Setup 6.
 
-Lancer depuis les sources : `.venv\Scripts\python -m riftkit_launcher`. Pour ne pas toucher à son vrai profil,
-définir `RIFTKIT_HOME` vers un dossier de test avant le lancement.
+Lancer depuis les sources : `.venv\Scripts\python -m reefkit_launcher`. Pour ne pas toucher à son vrai profil,
+définir `REEFKIT_HOME` vers un dossier de test avant le lancement.
 
 ## Vérifications
 
@@ -39,25 +39,25 @@ le contrôleur Qt (`tests/test_ui_controller.py`).
 .\scripts\build_windows.ps1 -SkipTests -SkipInstaller
 ```
 
-Résultat dans `release\` : `RiftKit-vX.Y.Z-win64.zip` (exécutable à la racine), `RiftKit-vX.Y.Z-setup.exe`
+Résultat dans `release\` : `ReefKit-vX.Y.Z-win64.zip` (exécutable à la racine), `ReefKit-vX.Y.Z-setup.exe`
 (Inno Setup, utilisateur courant, sans droits d'administrateur), `SHA256SUMS.txt`. Ces noms suivent la
 [convention de release ReefKit](../../docs/conventions-releases.md), pour que le launcher puisse un jour figurer
 dans son propre catalogue.
 
-- `packaging/riftkit.spec` : un dossier, sans console, ressources et `catalog.json` embarqués sous
-  `_internal\riftkit_launcher\`, informations de version Windows.
-- `packaging/riftkit.iss` : AppId `{7FC9E222-77EC-40C3-B5AC-4D40F7765988}` (**ne jamais le changer**) ; la
-  désinstallation retire l'entrée « démarrage avec Windows » mais conserve `%LOCALAPPDATA%\RiftKit`.
-- `packaging/make_icon.py` régénère l'icône provisoire (`riftkit.ico` et `assets/brand/riftkit.png`).
-- `RiftKit.exe --self-test` vérifie, sans fenêtre ni réseau, que le catalogue et les ressources sont lisibles.
+- `packaging/reefkit.spec` : un dossier, sans console, ressources et `catalog.json` embarqués sous
+  `_internal\reefkit_launcher\`, informations de version Windows.
+- `packaging/reefkit.iss` : AppId `{7FC9E222-77EC-40C3-B5AC-4D40F7765988}` (**ne jamais le changer**) ; la
+  désinstallation retire l'entrée « démarrage avec Windows » mais conserve `%LOCALAPPDATA%\ReefKit`.
+- `packaging/make_icon.py` régénère l'icône provisoire (`reefkit.ico` et `assets/brand/reefkit.png`).
+- `ReefKit.exe --self-test` vérifie, sans fenêtre ni réseau, que le catalogue et les ressources sont lisibles.
 
 ## Version du launcher
 
-`src/riftkit_launcher/__init__.py:__version__`, au format `MAJOR.MINOR.PATCH` (tag `vX.Y.Z`), comme les
+`src/reefkit_launcher/__init__.py:__version__`, au format `MAJOR.MINOR.PATCH` (tag `vX.Y.Z`), comme les
 applications de la suite.
 
 ## Conventions
 
 - Commentaires et docstrings en anglais ; interface en français.
 - Messages de commit en anglais : `feat|fix|chore|docs: phrase`.
-- Les journaux sont des lignes `événement clé=valeur` dans `%LOCALAPPDATA%\RiftKit\Logs\riftkit.log` (rotation 1 Mo × 3).
+- Les journaux sont des lignes `événement clé=valeur` dans `%LOCALAPPDATA%\ReefKit\Logs\reefkit.log` (rotation 1 Mo × 3).

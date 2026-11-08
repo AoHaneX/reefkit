@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from riftkit_launcher.core import versions
+from reefkit_launcher.core import versions
 
 log = logging.getLogger(__name__)
 
@@ -372,7 +372,7 @@ def remote_url_allowed(url: str) -> bool:
 class CatalogStore:
     """Chooses the catalogue to use: a validated remote copy, its cache, or the bundled copy.
 
-    The remote catalogue is opt-in (``remote_url``) because the official RiftKit repository does not
+    The remote catalogue is opt-in (``remote_url``) because the official ReefKit repository does not
     exist yet. A remote copy is only adopted once it validates, and it is cached so that a later network
     failure falls back to the last valid copy rather than to an older bundled one.
     """

@@ -1,6 +1,6 @@
-# Catalogue RiftKit Launcher
+# Catalogue ReefKit Launcher
 
-`catalog.json` décrit les applications ReefKit que **RiftKit Launcher** sait télécharger, installer et
+`catalog.json` décrit les applications ReefKit que **ReefKit Launcher** sait télécharger, installer et
 mettre à jour depuis GitHub Releases. Les règles de nommage sont celles de la
 [convention de release ReefKit](../../docs/conventions-releases.md). Le launcher embarque ce fichier ; ajouter une
 application ne demande **aucune modification du code**.
@@ -18,7 +18,7 @@ application ne demande **aucune modification du code**.
 | --- | --- |
 | `id` | Identifiant unique et stable, en minuscules avec tirets (`manta-layers`). Ne jamais le changer. |
 | `displayName`, `description` | Nom et description affichés |
-| `icon` | Facultatif : nom d'un PNG de `src/riftkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée |
+| `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée |
 | `distribution.repository` | Dépôt GitHub dont les releases sont lues |
 | `distribution.public` | `false` : le launcher n'affiche pas l'application ; `privateReason` dit pourquoi |
 | `distribution.publicRepository` | Facultatif : dépôt public qui porterait les binaires d'un code resté privé |
@@ -49,15 +49,15 @@ Pour une version `X.Y.Z` d'une application :
    toucher aux emplacements `userData`.
 
 Cette résolution est implémentée dans `validate_catalog.resolve_assets` et, à l'identique, dans le launcher
-(`src/riftkit_launcher/core/resolver.py`). Le launcher exige en plus qu'au moins une empreinte de confiance existe
+(`src/reefkit_launcher/core/resolver.py`). Le launcher exige en plus qu'au moins une empreinte de confiance existe
 (`digest` GitHub, `SHA256SUMS.txt` ou notes) et que toutes concordent ; sinon il refuse l'installation.
 
 ## Valider
 
 ```powershell
-python riftkit\validate_catalog.py
-python riftkit\validate_catalog.py --repos apps
-$env:GITHUB_TOKEN = gh auth token; python riftkit\validate_catalog.py --repos apps --online
+python reefkit\validate_catalog.py
+python reefkit\validate_catalog.py --repos apps
+$env:GITHUB_TOKEN = gh auth token; python reefkit\validate_catalog.py --repos apps --online
 ```
 
 - sans option : structure et règles (identifiants, exécutables et AppId uniques, noms conformes, exécutable à la
@@ -85,7 +85,7 @@ $env:GITHUB_TOKEN = gh auth token; python riftkit\validate_catalog.py --repos ap
    - tenir un `CHANGELOG.md` avec des sections `## X.Y.Z`.
 2. Dans `catalog.json`, ajouter l'entrée (copier une application existante), avec `availableVersion: null` et
    `public: false` tant qu'aucune release n'est publiée, et `compatibility.legacy: []` pour une nouvelle application.
-   Copier la mascotte officielle en PNG 256 px dans `src/riftkit_launcher/assets/apps/<id>.png` et renseigner `icon`.
+   Copier la mascotte officielle en PNG 256 px dans `src/reefkit_launcher/assets/apps/<id>.png` et renseigner `icon`.
    Le dépôt doit appartenir à un compte de `ALLOWED_OWNERS` (`core/catalog.py`, aujourd'hui `AoHaneX`).
-3. Lancer `python riftkit\validate_catalog.py --repos apps` et les tests du validateur.
+3. Lancer `python reefkit\validate_catalog.py --repos apps` et les tests du validateur.
 4. Après la première release publiée : `availableVersion`, `public: true`, puis `--online`.

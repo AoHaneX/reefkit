@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from riftkit_launcher import APP_NAME
+from reefkit_launcher import APP_NAME
 
 
 class Tray(QSystemTrayIcon):
@@ -19,11 +19,11 @@ class Tray(QSystemTrayIcon):
         self.setToolTip(APP_NAME)
         menu = QMenu()
         self._menu = menu  # QSystemTrayIcon does not take ownership of its menu
-        open_action = QAction("Ouvrir RiftKit", menu)
+        open_action = QAction("Ouvrir ReefKit", menu)
         open_action.triggered.connect(self.open_requested)
         check_action = QAction("Vérifier les mises à jour", menu)
         check_action.triggered.connect(self.check_requested)
-        quit_action = QAction("Quitter RiftKit", menu)
+        quit_action = QAction("Quitter ReefKit", menu)
         quit_action.triggered.connect(self.quit_requested)
         menu.addAction(open_action)
         menu.addAction(check_action)

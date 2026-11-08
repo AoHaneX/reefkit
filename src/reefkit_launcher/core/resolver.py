@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from riftkit_launcher.core.catalog import AppEntry
-from riftkit_launcher.core.github import AssetInfo, ReleaseInfo
+from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.github import AssetInfo, ReleaseInfo
 
 _SHA256 = re.compile(r"\b[0-9a-fA-F]{64}\b")
 

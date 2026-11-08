@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from riftkit_launcher.core.detection import Probes, detect, validate_manual_choice
-from riftkit_launcher.core.storage import InstallRecord
+from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
+from reefkit_launcher.core.storage import InstallRecord
 
 
 def probes(registry=None, default_dir=None, file_version=None):

@@ -1,4 +1,4 @@
-"""Tests of validate_catalog.py: python -m pytest riftkit/tests"""
+"""Tests of validate_catalog.py: python -m pytest reefkit/tests"""
 
 import copy
 import json

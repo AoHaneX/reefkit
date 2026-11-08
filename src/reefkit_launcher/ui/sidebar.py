@@ -15,10 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from riftkit_launcher.core.library import AppView
-from riftkit_launcher.ui import theme
-from riftkit_launcher.ui.navigation import Route
-from riftkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot
+from reefkit_launcher.core.library import AppView
+from reefkit_launcher.ui import theme
+from reefkit_launcher.ui.navigation import Route
+from reefkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot
 
 ICON_SIZE = 40
 
@@ -49,11 +49,11 @@ class Sidebar(QFrame):
         layout.setContentsMargins(10, 14, 10, 14)
         layout.setSpacing(8)
 
-        # No official RiftKit logo exists yet: the wordmark uses the charter title font.
-        brand = QLabel("Rift\nKit")
+        # No official ReefKit logo exists yet: the wordmark uses the charter title font.
+        brand = QLabel("Reef\nKit")
         brand.setObjectName("brand")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand.setToolTip("RiftKit")
+        brand.setToolTip("ReefKit")
         layout.addWidget(brand)
         rule = QFrame()
         rule.setObjectName("metalRule")

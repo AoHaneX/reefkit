@@ -14,20 +14,20 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from riftkit_launcher import APP_NAME
-from riftkit_launcher.core import versions, windows
-from riftkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
-from riftkit_launcher.core.detection import Probes, detect, validate_manual_choice
-from riftkit_launcher.core.downloader import DownloadCancelled, Downloader
-from riftkit_launcher.core.github import FetchResult, GitHubClient, Offline
-from riftkit_launcher.core.http import Transport, UrllibTransport
-from riftkit_launcher.core.installer import AppRunning, InstallManager, Progress
-from riftkit_launcher.core.launching import LaunchError, launch
-from riftkit_launcher.core.library import AppView, Status, TaskState
-from riftkit_launcher.core.resolver import resolve
-from riftkit_launcher.core.storage import InstallRecord, Settings, StateStore
-from riftkit_launcher.paths import AppPaths, bundled_catalog, is_frozen
-from riftkit_launcher.ui.tasks import Task, TaskRunner
+from reefkit_launcher import APP_NAME
+from reefkit_launcher.core import versions, windows
+from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
+from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
+from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
+from reefkit_launcher.core.github import FetchResult, GitHubClient, Offline
+from reefkit_launcher.core.http import Transport, UrllibTransport
+from reefkit_launcher.core.installer import AppRunning, InstallManager, Progress
+from reefkit_launcher.core.launching import LaunchError, launch
+from reefkit_launcher.core.library import AppView, Status, TaskState
+from reefkit_launcher.core.resolver import resolve
+from reefkit_launcher.core.storage import InstallRecord, Settings, StateStore
+from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen
+from reefkit_launcher.ui.tasks import Task, TaskRunner
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def startup_command() -> str:
         return f'"{sys.executable}" --minimized'
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     interpreter = pythonw if pythonw.is_file() else Path(sys.executable)
-    return f'"{interpreter}" -m riftkit_launcher --minimized'
+    return f'"{interpreter}" -m reefkit_launcher --minimized'
 
 
 class Controller(QObject):
@@ -238,7 +238,7 @@ class Controller(QObject):
             )
 
     def _auto_install(self) -> None:
-        """Only verified updates of installs RiftKit manages, never while the application runs."""
+        """Only verified updates of installs ReefKit manages, never while the application runs."""
         for view in list(self.views.values()):
             if not view.update_available or view.installation is None or not view.installation.managed:
                 continue
@@ -455,7 +455,7 @@ class Controller(QObject):
             return freed
 
         def done(freed: int) -> None:
-            from riftkit_launcher.core.library import human_size
+            from reefkit_launcher.core.library import human_size
 
             self.message.emit("info", f"Cache nettoyé ({human_size(freed) if freed else '0 o'} libérés).")
 

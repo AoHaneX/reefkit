@@ -1,4 +1,4 @@
-# RiftKit Launcher — règles pour les agents
+# ReefKit Launcher — règles pour les agents
 
 - Lire `README.md` puis `docs/ARCHITECTURE.md` avant toute modification.
 - `core/` ne dépend jamais de Qt ; tout accès réseau passe par `Transport`, tout accès système par `Probes`.
@@ -8,7 +8,7 @@
 - Ne jamais supprimer de données utilisateur des applications ; ne jamais fermer une application de force.
 - Charte : `assets/design/reef_tokens.json` est une copie exacte du Reef Design System ; ne pas la modifier à la main,
   ajouter les valeurs manquantes dans `ui/theme.py:EXTENSIONS` avec leur provenance. Ne jamais inventer de mascotte.
-- Ne jamais changer l'AppId Inno Setup de `packaging/riftkit.iss`.
+- Ne jamais changer l'AppId Inno Setup de `packaging/reefkit.iss`.
 - Commentaires en anglais, interface en français. Lancer `pytest`, `ruff check` et `validate_catalog.py` avant de
   livrer ; signaler toute vérification non faite.
 - Pas de chemins absolus propres à un PC dans le code distribué.

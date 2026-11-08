@@ -3,8 +3,8 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "riftkit-launcher"
-description = "RiftKit Launcher : bibliothèque, installation et mises à jour des applications ReefKit"
+name = "reefkit-launcher"
+description = "ReefKit Launcher : bibliothèque, installation et mises à jour des applications ReefKit"
 readme = "README.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
@@ -17,16 +17,16 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6", "pyinstaller>=6.10", "jsonschema>=4.20"]
 
 [project.gui-scripts]
-riftkit = "riftkit_launcher.app:main"
+reefkit = "reefkit_launcher.app:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "riftkit_launcher.__version__" }
+version = { attr = "reefkit_launcher.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-riftkit_launcher = ["assets/**/*"]
+reefkit_launcher = ["assets/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
