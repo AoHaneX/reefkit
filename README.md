@@ -28,6 +28,8 @@ py -3.13 -m venv .venv
 .venv\Scripts\python -m reefkit_launcher
 ```
 
+**Lancer ReefKit** (vrai profil `%LOCALAPPDATA%\ReefKit`, sans console) : double-cliquer sur `Lancer-ReefKit.bat`.
+
 **Tester sans toucher au vrai profil** : double-cliquer sur `Tester-ReefKit.bat` (ou `.\scripts\run_local.ps1`).
 ReefKit démarre dans un bac à sable isolé (`.sandbox\`) qui ignore les applications déjà installées sur le PC ;
 options `-Fresh`, `-SimulateUpdate <id>`, `-Exe`, `-WithSystemApps` : voir
