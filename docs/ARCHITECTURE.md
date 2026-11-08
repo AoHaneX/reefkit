@@ -121,8 +121,8 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
 
 ## Limitations connues (V1)
 
-- Le dépôt GitHub `AoHaneX/riftkit` (cité par `$id` du schéma et le lien « Dépôt GitHub du projet ») n'existe pas
-  encore : le catalogue distant est désactivé par défaut et le lien mène à une page 404 tant qu'il n'est pas créé.
+- Le catalogue distant est désactivé par défaut : il s'active dans Paramètres avec une adresse
+  `https://raw.githubusercontent.com/AoHaneX/…json`, par exemple le `catalog.json` du dépôt public `AoHaneX/riftkit`.
 - Narwhave est masquée (`public: false`) tant que sa première release n'est pas publiée.
 - Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
   portable se supprime avec son dossier `Apps\<id>`).
