@@ -26,7 +26,7 @@ from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState
 from reefkit_launcher.core.resolver import resolve
 from reefkit_launcher.core.storage import InstallRecord, Settings, StateStore
-from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen
+from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 
 log = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ class Controller(QObject):
         self.paths = paths
         self.settings = settings
         self.transport = transport or UrllibTransport()
-        self.probes = probes or Probes()
+        self.probes = probes or Probes(include_system=not sandbox_isolated())
         self.state = StateStore(paths.state_file)
         self.github = GitHubClient(self.transport, paths.cache)
         self.installer = InstallManager(

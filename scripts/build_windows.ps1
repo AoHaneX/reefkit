@@ -23,7 +23,7 @@ Write-Host "ReefKit $Version"
 
 if (-not $SkipTests) {
     $env:QT_QPA_PLATFORM = "offscreen"
-    & $Python -m ruff check src tests packaging validate_catalog.py; if ($LASTEXITCODE) { throw "ruff" }
+    & $Python -m ruff check src tests packaging scripts validate_catalog.py; if ($LASTEXITCODE) { throw "ruff" }
     & $Python -m pytest -q -p no:cacheprovider; if ($LASTEXITCODE) { throw "pytest" }
     & $Python validate_catalog.py; if ($LASTEXITCODE) { throw "catalogue invalide" }
     Remove-Item Env:QT_QPA_PLATFORM

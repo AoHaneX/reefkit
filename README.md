@@ -28,7 +28,12 @@ py -3.13 -m venv .venv
 .venv\Scripts\python -m reefkit_launcher
 ```
 
-Tests et lint : `.venv\Scripts\python -m pytest` puis `.venv\Scripts\python -m ruff check src tests packaging`.
+**Tester sans toucher au vrai profil** : double-cliquer sur `Tester-ReefKit.bat` (ou `.\scripts\run_local.ps1`).
+ReefKit démarre dans un bac à sable isolé (`.sandbox\`) qui ignore les applications déjà installées sur le PC ;
+options `-Fresh`, `-SimulateUpdate <id>`, `-Exe`, `-WithSystemApps` : voir
+[docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md#tester-en-local-bac-à-sable).
+
+Tests et lint : `.venv\Scripts\python -m pytest` puis `.venv\Scripts\python -m ruff check src tests packaging scripts`.
 Build Windows (exécutable autonome, ZIP portable, installeur) : `.\scripts\build_windows.ps1`.
 
 ## Arborescence

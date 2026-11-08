@@ -1,8 +1,10 @@
 # Tests manuels sous Windows
 
 Les scénarios ci-dessous demandent de vrais exécutables, le registre ou la zone de notification ; ils ne sont pas
-couverts par les tests automatiques. Utiliser un compte Windows de test ou définir `REEFKIT_HOME` vers un dossier
-vide pour les étapes qui n'ont pas besoin du vrai profil.
+couverts par les tests automatiques. Les scénarios 1 et 3 à 12 se jouent dans le bac à sable local
+(`Tester-ReefKit.bat`, voir [DEVELOPPEMENT.md](DEVELOPPEMENT.md#tester-en-local-bac-à-sable)) : pour le
+scénario 9, `Tester-ReefKit.bat -SimulateUpdate <id>` remplace la modification manuelle de `state.json`.
+Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSystemApps` pour le 13).
 
 ## Préparation
 
@@ -21,7 +23,7 @@ vide pour les étapes qui n'ont pas besoin du vrai profil.
 | 6 | Pendant le téléchargement → Annuler | Retour à « Non installée », aucun fichier `.part` restant dans `Downloads` |
 | 7 | Lancer | L'application s'ouvre dans sa propre fenêtre ; ReefKit reste réactif |
 | 8 | Couper le réseau, relancer ReefKit, Lancer une application installée | Fonctionne ; la vérification indique « Hors ligne » et le cache est affiché |
-| 9 | Dans `state.json`, mettre la version installée d'une copie portable à `1.0.0` puis « Vérifier » | « Mise à jour disponible », pastille, notification unique, versions « 1.0.0 → X.Y.Z » |
+| 9 | `Tester-ReefKit.bat -SimulateUpdate <id>` sur une copie portable du bac à sable, puis « Vérifier » | « Mise à jour disponible », pastille, notification unique, versions « 0.0.1 → X.Y.Z » |
 | 10 | Application ouverte → Mettre à jour | Message « Application ouverte » : Réessayer / Reporter ; jamais de fermeture forcée |
 | 11 | Mettre à jour (application fermée) | Nouvelle version active ; « Restaurer la version… » disponible ; données de l'application intactes |
 | 12 | Restaurer la version précédente | Ancienne version active ; la plus récente reste restaurable |

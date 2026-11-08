@@ -35,6 +35,9 @@ class Probes:
     uninstall_entries: Callable[[str, str], list[dict[str, object]]] = windows.uninstall_entries
     file_version: Callable[[Path], str | None] = windows.file_version
     expand: Callable[[str], str] = windows.expand
+    # False in an isolated sandbox: installations made outside the launcher (uninstall key, known folder)
+    # are ignored, so testing can never launch, update or overwrite the user's real copies.
+    include_system: bool = True
 
 
 def _exe_ok(path: Path, expected_name: str) -> bool:
@@ -69,7 +72,7 @@ def detect(app: AppEntry, record: InstallRecord | None, probes: Probes | None = 
     if installed is not None:
         return installed
 
-    if app.installer and app.installer.default_directory:
+    if probes.include_system and app.installer and app.installer.default_directory:
         exe = Path(probes.expand(app.installer.default_directory)) / app.executable_name
         if _exe_ok(exe, app.executable_name):
             return Installation("detected", exe, _file_version(exe, probes), exe.parent, "Dossier d'installation connu")
@@ -77,7 +80,7 @@ def detect(app: AppEntry, record: InstallRecord | None, probes: Probes | None = 
 
 
 def _from_uninstall(app: AppEntry, probes: Probes) -> Installation | None:
-    if app.installer is None:
+    if app.installer is None or not probes.include_system:
         return None
     for values in probes.uninstall_entries(app.installer.app_id, app.installer.uninstall_key):
         location = str(values.get("InstallLocation") or values.get("Inno Setup: App Path") or "").strip('"')
