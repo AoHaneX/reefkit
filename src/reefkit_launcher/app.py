@@ -5,13 +5,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import getpass
+import hashlib
 import logging
 import logging.handlers
 import sys
 from pathlib import Path
 
 from reefkit_launcher import APP_NAME, __version__
-from reefkit_launcher.paths import AppPaths, asset, bundled_catalog
+from reefkit_launcher.paths import AppPaths, asset, bundled_catalog, is_sandbox, sandbox_isolated
 
 log = logging.getLogger("reefkit")
 APP_USER_MODEL_ID = "BlueShrimp.ReefKit"
@@ -71,6 +72,19 @@ def _set_app_user_model_id() -> None:
             pass
 
 
+def instance_name(sandbox_home: Path | None = None) -> str:
+    """Name of the single-instance local server.
+
+    A sandbox (REEFKIT_HOME) gets its own name, derived from its folder, so a test copy can run next to the
+    installed launcher without one of them silently showing the other.
+    """
+    name = f"ReefKit-{getpass.getuser()}"
+    if sandbox_home is not None:
+        digest = hashlib.sha256(str(sandbox_home.resolve()).lower().encode("utf-8")).hexdigest()[:12]
+        name += f"-sandbox-{digest}"
+    return name
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ReefKit", description="ReefKit Launcher")
     parser.add_argument("--minimized", action="store_true", help="start in the notification area (Windows startup)")
@@ -83,7 +97,13 @@ def main(argv: list[str] | None = None) -> int:
     paths = AppPaths.default()
     paths.ensure()
     log_file = setup_logging(paths.logs)
-    log.info("launcher.start version=%s home=%s", __version__, paths.home)
+    log.info(
+        "launcher.start version=%s home=%s sandbox=%s isolated=%s",
+        __version__,
+        paths.home,
+        is_sandbox(),
+        sandbox_isolated(),
+    )
     _set_app_user_model_id()
 
     from PySide6.QtGui import QIcon
@@ -97,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
 
     # Single instance: a second launch asks the first one to show itself, then exits.
-    server_name = f"ReefKit-{getpass.getuser()}"
+    server_name = instance_name(paths.home if is_sandbox() else None)
     probe = QLocalSocket()
     probe.connectToServer(server_name)
     if probe.waitForConnected(400):

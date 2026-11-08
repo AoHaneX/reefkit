@@ -7,6 +7,7 @@ from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortc
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from reefkit_launcher import APP_NAME
+from reefkit_launcher.paths import is_sandbox
 from reefkit_launcher.ui.app_page import AppPage
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.library_page import LibraryPage
@@ -21,7 +22,8 @@ class MainWindow(QMainWindow):
     def __init__(self, controller: Controller, icon: QIcon) -> None:
         super().__init__()
         self.controller = controller
-        self.setWindowTitle(APP_NAME)
+        # A sandbox (REEFKIT_HOME) is flagged in the title so it is never mistaken for the real profile.
+        self.setWindowTitle(f"{APP_NAME} — bac à sable" if is_sandbox() else APP_NAME)
         self.setWindowIcon(icon)
         self.setMinimumSize(760, 560)
         self.resize(1240, 820)

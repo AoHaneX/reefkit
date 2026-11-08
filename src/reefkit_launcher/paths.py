@@ -38,6 +38,16 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def is_sandbox() -> bool:
+    """True when REEFKIT_HOME points the launcher at a test folder instead of the real profile."""
+    return bool(os.environ.get("REEFKIT_HOME"))
+
+
+def sandbox_isolated() -> bool:
+    """A sandbox ignores the PC's real installations unless REEFKIT_SANDBOX_SYSTEM=1 asks to include them."""
+    return is_sandbox() and os.environ.get("REEFKIT_SANDBOX_SYSTEM") != "1"
+
+
 def default_home() -> Path:
     override = os.environ.get("REEFKIT_HOME")
     if override:

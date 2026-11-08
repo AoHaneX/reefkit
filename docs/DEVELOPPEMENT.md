@@ -13,15 +13,46 @@ py -3.13 -m venv .venv
 Versions validées le 2026-11-08 : PySide6-Essentials 6.12.0, packaging 26.3, pytest 9.2.0, ruff 0.17.4,
 PyInstaller 6.22.3, Inno Setup 6.
 
-Lancer depuis les sources : `.venv\Scripts\python -m reefkit_launcher`. Pour ne pas toucher à son vrai profil,
-définir `REEFKIT_HOME` vers un dossier de test avant le lancement.
+Lancer depuis les sources avec le vrai profil : `.venv\Scripts\python -m reefkit_launcher`.
+
+## Tester en local (bac à sable)
+
+Double-cliquer sur `Tester-ReefKit.bat`, ou :
+
+```powershell
+.\scripts\run_local.ps1                            # depuis les sources
+.\scripts\run_local.ps1 -Fresh                     # bac à sable remis à zéro
+.\scripts\run_local.ps1 -SimulateUpdate shrimpit   # simule une ancienne version installée
+.\scripts\run_local.ps1 -Exe                       # build dist\ReefKit\ReefKit.exe
+.\scripts\run_local.ps1 -Minimized                 # démarrage dans la zone de notification
+.\scripts\run_local.ps1 -WithSystemApps            # voit aussi les vraies installations du PC
+```
+
+Les options se passent aussi au `.bat` (`Tester-ReefKit.bat -Fresh`). Le script crée `.venv` au besoin et
+réinstalle le package si l'installation éditable pointe ailleurs (dossier renommé).
+
+- **Données** : tout va dans `.sandbox\` (ignoré par Git) via `REEFKIT_HOME`. Le vrai profil
+  `%LOCALAPPDATA%\ReefKit` n'est ni lu ni créé. Le titre de la fenêtre indique « bac à sable » et l'instance
+  unique est distincte : le bac à sable peut tourner à côté du ReefKit installé.
+- **Isolation** : par défaut, les applications installées sur le PC par leur propre installeur sont ignorées
+  (`REEFKIT_SANDBOX_SYSTEM` absent). Toutes apparaissent « Non installée » ; « Installer » télécharge la vraie
+  release GitHub et l'extrait dans `.sandbox\Apps\` (copie portable). Rien ne peut lancer, mettre à jour ni
+  écraser une vraie installation.
+- **Simuler une mise à jour** : après avoir installé une application dans le bac à sable,
+  `-SimulateUpdate <id>` lui attribue la version `0.0.1` (fichiers inchangés) et efface ses marques « déjà
+  notifiée / vue / reportée ». Au lancement, la vérification propose la mise à jour avec pastille et notification.
+  Seule une copie portable du bac à sable peut être simulée (`scripts/sandbox_state.py`).
+- **`-WithSystemApps`** : pour les scénarios de détection et de mise à jour par l'installeur Inno Setup. Ces
+  actions portent alors sur les vraies installations.
+- **Hors bac à sable** : l'option « Lancer au démarrage » écrit la vraie entrée `HKCU\…\Run` ; la désactiver
+  avant de quitter. Le journal est dans `.sandbox\Logs\reefkit.log`.
 
 ## Vérifications
 
 ```powershell
 $env:QT_QPA_PLATFORM = "offscreen"     # tests d'interface sans fenêtre
 .venv\Scripts\python -m pytest
-.venv\Scripts\python -m ruff check src tests packaging validate_catalog.py
+.venv\Scripts\python -m ruff check src tests packaging scripts validate_catalog.py
 .venv\Scripts\python -m ruff format --check src tests packaging
 .venv\Scripts\python validate_catalog.py --repos ..\apps
 ```
