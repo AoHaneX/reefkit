@@ -198,3 +198,41 @@ def test_main_window_navigation(ctl, transport):
     window._quitting = True
     window.hide()
     window.deleteLater()
+
+
+def test_install_waits_for_the_cache_cleaning(ctl, transport):
+    publish(transport, "1.1.0")
+    ctl.check_updates()
+    wait_until(lambda: not ctl.checking)
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append((level, text)))
+    ctl._cleaning = True
+    ctl.install("shrimpit")
+    assert "shrimpit" not in ctl._tasks and ctl.view("shrimpit").task is None
+    assert messages[-1][0] == "error" and ctl.busy()
+    ctl._cleaning = False
+    ctl.clean_cache()
+    assert ctl._cleaning
+    wait_until(lambda: not ctl._cleaning)
+    assert messages[-1][0] == "info" and not ctl.busy()
+
+
+def test_quitting_is_refused_during_the_install_stage(ctl, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from reefkit_launcher.core.library import TaskState
+    from reefkit_launcher.ui.main_window import MainWindow
+
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: shown.append(args[2]))
+    window = MainWindow(ctl, QIcon())
+    window.show()
+    ctl._set(ctl.view("shrimpit").with_(task=TaskState("install")))
+    assert ctl.installing() == ["Shrimp'It"]
+    window.quit()
+    assert window.isVisible() and shown and "Shrimp'It" in shown[0]
+    ctl._set(ctl.view("shrimpit").with_(task=None))
+    assert ctl.installing() == []
+    window._quitting = True
+    window.hide()
+    window.deleteLater()
