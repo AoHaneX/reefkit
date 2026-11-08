@@ -236,6 +236,8 @@ class InstallManager:
             previous = None
             if current is not None and current.kind == "portable" and current.directory.resolve() != target.resolve():
                 previous = PreviousVersion(current.version, str(current.directory))
+            if previous is None:
+                previous = self._kept_previous(app.id, target)
             record = InstallRecord(
                 kind="portable",
                 executable=str(target / resolved.executable_relative_path),
@@ -259,6 +261,20 @@ class InstallManager:
             if package is not None:
                 package.unlink(missing_ok=True)
             self._release(app.id)
+
+    def _kept_previous(self, app_id: str, target: Path) -> PreviousVersion | None:
+        """The restorable version already recorded, when reinstalling without a current portable copy.
+
+        Reinstalling after the current executable vanished (or repairing the same version) must not make
+        ``_prune`` delete the folder that "Restaurer" still points to.
+        """
+        old = self.state.record(app_id)
+        if old is None or old.kind != "portable" or old.previous is None:
+            return None
+        folder = Path(old.previous.directory)
+        if not folder.is_dir() or folder.resolve() == target.resolve():
+            return None
+        return old.previous
 
     def _prune(self, app_id: str, record: InstallRecord) -> None:
         """Keep the current and the previous version folders only."""
@@ -314,6 +330,10 @@ class InstallManager:
         """Run a verified Inno Setup installer with the catalogue's arguments, then detect the result."""
         if app.installer is None or app.installer.technology != "inno-setup" or resolved.installer is None:
             raise InstallError("Aucun installeur Windows pris en charge pour cette application.")
+        if not self.probes.include_system:
+            raise InstallError(
+                "Bac à sable isolé : l'installeur Windows agirait sur le vrai profil, il n'est pas lancé."
+            )
         self._acquire(app.id)
         package: Path | None = None
         try:
@@ -360,7 +380,13 @@ class InstallManager:
     # --- entry point ---------------------------------------------------------------------------------
 
     def choose_method(self, app: AppEntry, current: Installation | None) -> str:
-        """Keep an existing Inno Setup install on its installer; otherwise the catalogue's preference."""
+        """Keep an existing Inno Setup install on its installer; otherwise the catalogue's preference.
+
+        An isolated sandbox always installs a portable copy: an Inno Setup installer would write to the
+        real %LOCALAPPDATA%\\Programs and registry, whatever REEFKIT_HOME says.
+        """
+        if not self.probes.include_system:
+            return "portable"
         if current is not None and current.kind == "installer" and "installer" in app.install_types:
             return "installer"
         return app.preferred_install

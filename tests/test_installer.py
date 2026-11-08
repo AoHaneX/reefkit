@@ -215,3 +215,26 @@ def test_existing_installer_install_is_updated_with_the_installer(env):
     env.manager.install_with_installer(env.app, env.publish("1.2.0"), None)
     assert env.manager.choose_method(env.app, env.current()) == "installer"
     assert env.manager.choose_method(env.app, None) == "portable"
+
+
+def test_reinstall_after_the_current_exe_vanished_keeps_the_previous_version(env):
+    env.manager.install_portable(env.app, env.publish("1.1.0"), None)
+    updated = env.manager.install_portable(env.app, env.publish("1.2.0"), env.current())
+    Path(updated.executable).unlink()  # antivirus, manual deletion...
+    assert env.current() is None
+    reinstalled = env.manager.install_portable(env.app, env.publish("1.2.0"), None)
+    assert reinstalled.previous is not None and reinstalled.previous.version == "1.1.0"
+    kept = sorted(p.name for p in (env.tmp / "Apps" / "shrimpit" / "versions").iterdir())
+    assert kept == ["1.1.0", "1.2.0"]
+    assert env.manager.rollback(env.app, env.current()).version == "1.1.0"
+
+
+def test_isolated_sandbox_never_runs_the_windows_installer(env):
+    env.manager.install_with_installer(env.app, env.publish("1.2.0"), None)
+    installed = env.current()
+    assert env.manager.choose_method(env.app, installed) == "installer"
+    env.probes.include_system = False
+    assert env.manager.choose_method(env.app, installed) == "portable"
+    with pytest.raises(InstallError, match="Bac à sable"):
+        env.manager.install_with_installer(env.app, env.publish("1.3.0"), None)
+    assert len(env.commands) == 1
