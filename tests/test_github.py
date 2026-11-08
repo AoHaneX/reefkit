@@ -70,6 +70,20 @@ def test_fetch_caches_and_uses_etag(tmp_path, transport):
     assert "Authorization" not in transport.calls[0][1]
 
 
+def test_plain_403_does_not_pause_the_other_repositories(tmp_path, transport):
+    other = f"{API}/repos/AoHaneX/manta-layers/releases/latest"
+    clock = Clock()
+    headers = {"X-RateLimit-Remaining": "55", "X-RateLimit-Reset": str(int(clock.now) + 3000)}
+    transport.routes[LATEST] = response(403, {"message": "Forbidden"}, headers)
+    transport.routes[other] = response(200, release_payload("AoHaneX/manta-layers", "1.0.1", {"a.zip": b"1"}))
+    gh = client(tmp_path, transport, clock)
+    first = gh.fetch_latest(REPO)
+    assert first.error is not None and not isinstance(first.error, RateLimited)
+    second = gh.fetch_latest("AoHaneX/manta-layers")
+    assert second.error is None and second.release.version == "1.0.1"
+    assert len(transport.calls) == 2
+
+
 def test_offline_returns_the_cached_release(tmp_path, transport):
     payload = release_payload(REPO, "1.1.0", {"ShrimpIt-v1.1.0-win64.zip": b"zip"})
     transport.routes[LATEST] = [response(200, payload), NetworkError("dns")]
