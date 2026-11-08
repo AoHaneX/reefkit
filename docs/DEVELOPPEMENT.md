@@ -13,7 +13,9 @@ py -3.13 -m venv .venv
 Versions validées le 2026-11-08 : PySide6-Essentials 6.12.0, packaging 26.3, pytest 9.2.0, ruff 0.17.4,
 PyInstaller 6.22.3, Inno Setup 6.
 
-Lancer depuis les sources avec le vrai profil : `.venv\Scripts\python -m reefkit_launcher`.
+Lancer depuis les sources avec le vrai profil : double-cliquer sur `Lancer-ReefKit.bat` (sans console, avec
+`src\` en tête du `PYTHONPATH`, donc insensible au renommage du dossier), ou
+`.venv\Scripts\python -m reefkit_launcher` pour voir la console.
 
 ## Tester en local (bac à sable)
 
