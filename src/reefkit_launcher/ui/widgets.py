@@ -17,10 +17,10 @@ from PySide6.QtWidgets import (
     QWidgetItem,
 )
 
-from riftkit_launcher.core.catalog import AppEntry
-from riftkit_launcher.core.library import AppView, Status
-from riftkit_launcher.paths import asset
-from riftkit_launcher.ui import theme
+from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.library import AppView, Status
+from reefkit_launcher.paths import asset
+from reefkit_launcher.ui import theme
 
 
 class FlowLayout(QLayout):

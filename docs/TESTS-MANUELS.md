@@ -1,39 +1,39 @@
 # Tests manuels sous Windows
 
 Les scénarios ci-dessous demandent de vrais exécutables, le registre ou la zone de notification ; ils ne sont pas
-couverts par les tests automatiques. Utiliser un compte Windows de test ou définir `RIFTKIT_HOME` vers un dossier
+couverts par les tests automatiques. Utiliser un compte Windows de test ou définir `REEFKIT_HOME` vers un dossier
 vide pour les étapes qui n'ont pas besoin du vrai profil.
 
 ## Préparation
 
 1. Construire avec `.\scripts\build_windows.ps1`.
-2. Installer `release\RiftKit-v1.0.0-setup.exe` (aucune demande d'administrateur ne doit apparaître).
+2. Installer `release\ReefKit-v1.0.0-setup.exe` (aucune demande d'administrateur ne doit apparaître).
 
 ## Scénarios
 
 | # | Action | Résultat attendu |
 | --- | --- | --- |
-| 1 | Lancer RiftKit | La bibliothèque s'affiche ; les applications déjà installées par leur installeur sont en couleurs, les autres grisées |
-| 2 | Relancer RiftKit pendant qu'il tourne | Aucune 2ᵉ fenêtre : la fenêtre existante passe au premier plan |
+| 1 | Lancer ReefKit | La bibliothèque s'affiche ; les applications déjà installées par leur installeur sont en couleurs, les autres grisées |
+| 2 | Relancer ReefKit pendant qu'il tourne | Aucune 2ᵉ fenêtre : la fenêtre existante passe au premier plan |
 | 3 | Filtres Installées / Non installées, recherche « manta », « shrimpit » | Grille filtrée ; état vide explicite si rien ne correspond |
 | 4 | Ouvrir une fiche, Paramètres, puis Retour, Retour, Suivant (boutons, Alt+←/→, boutons de souris) | Historique respecté, sélection de la barre latérale à jour |
-| 5 | Fiche d'une application non installée → Installer | Progression réelle, puis « À jour » ; dossier `%LOCALAPPDATA%\RiftKit\Apps\<id>\versions\<X.Y.Z>` |
+| 5 | Fiche d'une application non installée → Installer | Progression réelle, puis « À jour » ; dossier `%LOCALAPPDATA%\ReefKit\Apps\<id>\versions\<X.Y.Z>` |
 | 6 | Pendant le téléchargement → Annuler | Retour à « Non installée », aucun fichier `.part` restant dans `Downloads` |
-| 7 | Lancer | L'application s'ouvre dans sa propre fenêtre ; RiftKit reste réactif |
-| 8 | Couper le réseau, relancer RiftKit, Lancer une application installée | Fonctionne ; la vérification indique « Hors ligne » et le cache est affiché |
+| 7 | Lancer | L'application s'ouvre dans sa propre fenêtre ; ReefKit reste réactif |
+| 8 | Couper le réseau, relancer ReefKit, Lancer une application installée | Fonctionne ; la vérification indique « Hors ligne » et le cache est affiché |
 | 9 | Dans `state.json`, mettre la version installée d'une copie portable à `1.0.0` puis « Vérifier » | « Mise à jour disponible », pastille, notification unique, versions « 1.0.0 → X.Y.Z » |
 | 10 | Application ouverte → Mettre à jour | Message « Application ouverte » : Réessayer / Reporter ; jamais de fermeture forcée |
 | 11 | Mettre à jour (application fermée) | Nouvelle version active ; « Restaurer la version… » disponible ; données de l'application intactes |
 | 12 | Restaurer la version précédente | Ancienne version active ; la plus récente reste restaurable |
 | 13 | Application installée par son installeur Inno Setup, publier une version plus récente | Mise à jour par l'installeur (même dossier `%LOCALAPPDATA%\Programs\…`), journal dans `Logs\<id>-setup-*.log` |
 | 14 | Application installée ailleurs sans clé de registre → « Choisir l'exécutable… » | Un mauvais nom de fichier est refusé ; le bon est accepté et lançable |
-| 15 | Paramètres → Lancer au démarrage, puis redémarrer la session | Valeur `RiftKit` dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` ; avec « Démarrer réduit », seule l'icône de notification apparaît |
+| 15 | Paramètres → Lancer au démarrage, puis redémarrer la session | Valeur `ReefKit` dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` ; avec « Démarrer réduit », seule l'icône de notification apparaît |
 | 16 | Désactiver le démarrage dans le Gestionnaire des tâches, rouvrir Paramètres | La case reflète l'état réel et un message l'explique |
-| 17 | « Fermer réduit… » activé, fermer la fenêtre | RiftKit reste dans la zone de notification (message une seule fois) ; menu : Ouvrir, Vérifier, Quitter |
+| 17 | « Fermer réduit… » activé, fermer la fenêtre | ReefKit reste dans la zone de notification (message une seule fois) ; menu : Ouvrir, Vérifier, Quitter |
 | 18 | Installation automatique activée, une mise à jour disponible, application fermée | Installée sans intervention, notification « Mise à jour installée » |
 | 19 | Nettoyer le cache, Rétablir les paramètres par défaut (confirmation) | Cache vidé ; réglages par défaut ; démarrage avec Windows désactivé ; applications intactes |
-| 20 | Fermer puis rouvrir RiftKit | Taille de fenêtre, réglages, applications installées et versions conservés |
-| 21 | Désinstaller RiftKit (Paramètres Windows) | Entrée `Run` supprimée ; `%LOCALAPPDATA%\RiftKit` et les applications installées conservés |
+| 20 | Fermer puis rouvrir ReefKit | Taille de fenêtre, réglages, applications installées et versions conservés |
+| 21 | Désinstaller ReefKit (Paramètres Windows) | Entrée `Run` supprimée ; `%LOCALAPPDATA%\ReefKit` et les applications installées conservés |
 
 ## Vérifié pendant le développement (2026-11-08)
 
@@ -43,6 +43,6 @@ vide pour les étapes qui n'ont pas besoin du vrai profil.
 - Détection réelle, par la clé de désinstallation, de Shrimp'It 1.1.0 et Manta Layers 1.0.0 installés sur le PC de
   développement.
 - Interface en mode offscreen : bibliothèque, fiche, paramètres, état vide, fenêtre étroite (captures).
-- `RiftKit.exe --self-test` sur la build PyInstaller depuis un autre dossier ; compilation de l'installeur Inno Setup.
+- `ReefKit.exe --self-test` sur la build PyInstaller depuis un autre dossier ; compilation de l'installeur Inno Setup.
 
 Non vérifiés automatiquement : les scénarios 2, 7, 13, 15 à 18 et 21 ci-dessus.

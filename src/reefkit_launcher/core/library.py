@@ -7,11 +7,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from riftkit_launcher.core import versions
-from riftkit_launcher.core.catalog import AppEntry
-from riftkit_launcher.core.detection import Installation
-from riftkit_launcher.core.github import ReleaseInfo
-from riftkit_launcher.core.resolver import ResolvedRelease
+from reefkit_launcher.core import versions
+from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.detection import Installation
+from reefkit_launcher.core.github import ReleaseInfo
+from reefkit_launcher.core.resolver import ResolvedRelease
 
 
 class Status(Enum):

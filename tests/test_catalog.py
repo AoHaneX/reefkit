@@ -3,7 +3,7 @@ import json
 import pytest
 from tests.conftest import ROOT
 
-from riftkit_launcher.core.catalog import (
+from reefkit_launcher.core.catalog import (
     CatalogError,
     CatalogStore,
     parse_catalog,
@@ -31,7 +31,7 @@ def test_private_applications_are_hidden(catalog):
 def test_icons_exist_in_launcher_assets(catalog):
     for entry in catalog.applications:
         assert entry.icon is not None
-        assert (ROOT / "src" / "riftkit_launcher" / "assets" / "apps" / entry.icon).is_file()
+        assert (ROOT / "src" / "reefkit_launcher" / "assets" / "apps" / entry.icon).is_file()
 
 
 @pytest.mark.parametrize(
@@ -86,13 +86,13 @@ def test_safe_relative_exe(path, ok):
 
 
 def test_remote_url_allow_list():
-    assert remote_url_allowed("https://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json")
-    assert not remote_url_allowed("https://raw.githubusercontent.com/Someone/riftkit/main/catalog.json")
-    assert not remote_url_allowed("http://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json")
+    assert remote_url_allowed("https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json")
+    assert not remote_url_allowed("https://raw.githubusercontent.com/Someone/reefkit/main/catalog.json")
+    assert not remote_url_allowed("http://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json")
     assert not remote_url_allowed("https://example.com/AoHaneX/catalog.json")
 
 
-def _store(tmp_path, catalog_data, url="https://raw.githubusercontent.com/AoHaneX/riftkit/main/catalog.json"):
+def _store(tmp_path, catalog_data, url="https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json"):
     bundled = tmp_path / "bundled.json"
     bundled.write_text(json.dumps(catalog_data), encoding="utf-8")
     return CatalogStore(bundled, tmp_path / "cache", url)

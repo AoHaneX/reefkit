@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from riftkit_launcher.core.catalog import parse_catalog
-from riftkit_launcher.core.http import NetworkError, Response
+from reefkit_launcher.core.catalog import parse_catalog
+from reefkit_launcher.core.http import NetworkError, Response
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_DATA = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))

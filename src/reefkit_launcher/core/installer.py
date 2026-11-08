@@ -20,20 +20,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from riftkit_launcher.core import archive, versions, windows
-from riftkit_launcher.core.catalog import AppEntry
-from riftkit_launcher.core.detection import Installation, Probes, detect
-from riftkit_launcher.core.downloader import (
+from reefkit_launcher.core import archive, versions, windows
+from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.detection import Installation, Probes, detect
+from reefkit_launcher.core.downloader import (
     Downloader,
     DownloadError,
     DownloadRequest,
     IntegrityError,
     ensure_free_space,
 )
-from riftkit_launcher.core.github import AssetInfo
-from riftkit_launcher.core.http import NetworkError, Transport
-from riftkit_launcher.core.resolver import ResolvedRelease, hashes_from_release_notes, parse_checksums_file
-from riftkit_launcher.core.storage import InstallRecord, PreviousVersion, StateStore
+from reefkit_launcher.core.github import AssetInfo
+from reefkit_launcher.core.http import NetworkError, Transport
+from reefkit_launcher.core.resolver import ResolvedRelease, hashes_from_release_notes, parse_checksums_file
+from reefkit_launcher.core.storage import InstallRecord, PreviousVersion, StateStore
 
 log = logging.getLogger(__name__)
 

@@ -14,7 +14,7 @@ def resource_dir() -> Path:
     """Folder holding the bundled ``assets`` folder and ``catalog.json``."""
     frozen_root = getattr(sys, "_MEIPASS", None)
     if frozen_root:
-        return Path(frozen_root) / "riftkit_launcher"
+        return Path(frozen_root) / "reefkit_launcher"
     return PACKAGE_DIR
 
 
@@ -26,7 +26,7 @@ def bundled_catalog() -> Path:
     """The catalogue shipped with the launcher.
 
     In a build it is copied next to the assets; from sources it is the authoring copy at the
-    repository root (``riftkit/catalog.json``), so there is a single source of truth.
+    repository root (``reefkit/catalog.json``), so there is a single source of truth.
     """
     bundled = resource_dir() / "catalog.json"
     if bundled.is_file():
@@ -39,11 +39,11 @@ def is_frozen() -> bool:
 
 
 def default_home() -> Path:
-    override = os.environ.get("RIFTKIT_HOME")
+    override = os.environ.get("REEFKIT_HOME")
     if override:
         return Path(override)
     local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(local) / "RiftKit"
+    return Path(local) / "ReefKit"
 
 
 @dataclass(frozen=True)

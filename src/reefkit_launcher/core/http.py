@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from riftkit_launcher import __version__
+from reefkit_launcher import __version__
 
-USER_AGENT = f"RiftKit-Launcher/{__version__} (+https://github.com/AoHaneX)"
+USER_AGENT = f"ReefKit-Launcher/{__version__} (+https://github.com/AoHaneX)"
 DEFAULT_TIMEOUT = 20.0
 # api.github.com for metadata, github.com for release downloads, then GitHub's asset CDN after redirects.
 ALLOWED_HOSTS = frozenset(

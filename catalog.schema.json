@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/AoHaneX/riftkit/catalog.schema.json",
-  "title": "Catalogue RiftKit Launcher",
+  "$id": "https://github.com/AoHaneX/reefkit/catalog.schema.json",
+  "title": "Catalogue ReefKit Launcher",
   "description": "Applications ReefKit distribuées par GitHub Releases selon la convention de release 1. Les règles qu'un schéma ne peut pas exprimer (identifiants uniques, intervalles de versions, cohérence avec les dépôts) sont vérifiées par validate_catalog.py.",
   "type": "object",
   "required": ["catalogVersion", "releaseConvention", "updated", "applications"],
@@ -36,7 +36,7 @@
         "displayName": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
         "icon": {
-          "description": "Image affichée par RiftKit Launcher : nom d'un PNG de src/riftkit_launcher/assets/apps/ (mascotte officielle). Absente : monogramme provisoire.",
+          "description": "Image affichée par ReefKit Launcher : nom d'un PNG de src/reefkit_launcher/assets/apps/ (mascotte officielle). Absente : monogramme provisoire.",
           "type": "string",
           "pattern": "^[a-z0-9-]+\\.png$"
         },

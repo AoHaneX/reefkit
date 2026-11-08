@@ -19,11 +19,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from riftkit_launcher import LAUNCHER_REPOSITORY, __version__
-from riftkit_launcher.core import windows
-from riftkit_launcher.ui import theme
-from riftkit_launcher.ui.controller import Controller
-from riftkit_launcher.ui.widgets import Chip
+from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
+from reefkit_launcher.core import windows
+from reefkit_launcher.ui import theme
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.widgets import Chip
 
 
 def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -81,13 +81,13 @@ class SettingsPage(QWidget):
 
         # Windows startup.
         frame, box = _section("Démarrage de Windows", "Réglage propre à votre session, sans droits d'administrateur.")
-        self.startup = QCheckBox("Lancer RiftKit au démarrage de Windows")
+        self.startup = QCheckBox("Lancer ReefKit au démarrage de Windows")
         self.startup.toggled.connect(self._set_startup)
         self.minimized = QCheckBox("Démarrer réduit dans la zone de notification")
         self.minimized.setChecked(settings.start_minimized)
         self.minimized.toggled.connect(lambda on: self._save("start_minimized", on))
         self.close_to_tray = QCheckBox(
-            "Fermer la fenêtre réduit RiftKit dans la zone de notification (sinon : quitter)"
+            "Fermer la fenêtre réduit ReefKit dans la zone de notification (sinon : quitter)"
         )
         self.close_to_tray.setChecked(settings.close_to_tray)
         self.close_to_tray.toggled.connect(lambda on: self._save("close_to_tray", on))
@@ -107,7 +107,7 @@ class SettingsPage(QWidget):
         self.auto_install.setChecked(settings.install_updates_automatically)
         self.auto_install.toggled.connect(self._set_auto_install)
         auto_hint = QLabel(
-            "Seules les mises à jour vérifiées des applications installées par RiftKit sont installées, et jamais "
+            "Seules les mises à jour vérifiées des applications installées par ReefKit sont installées, et jamais "
             "pendant leur utilisation. En cas de doute, la mise à jour est reportée et vous êtes prévenu."
         )
         auto_hint.setObjectName("muted")
@@ -144,7 +144,7 @@ class SettingsPage(QWidget):
         box.addLayout(storage_buttons)
         storage_hint = QLabel(
             "Les applications déjà installées restent à leur emplacement. Les données des applications (projets, "
-            "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par RiftKit."
+            "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par ReefKit."
         )
         storage_hint.setObjectName("muted")
         storage_hint.setWordWrap(True)
@@ -154,7 +154,7 @@ class SettingsPage(QWidget):
         # Catalogue.
         frame, box = _section(
             "Catalogue",
-            "Le catalogue livré avec RiftKit est utilisé par défaut. Une adresse de catalogue distant (fichier "
+            "Le catalogue livré avec ReefKit est utilisé par défaut. Une adresse de catalogue distant (fichier "
             "catalog.json d'un dépôt AoHaneX sur raw.githubusercontent.com) peut être ajoutée : elle n'est adoptée "
             "qu'après validation, sinon le dernier catalogue valide est conservé.",
         )
@@ -172,7 +172,7 @@ class SettingsPage(QWidget):
 
         # General.
         frame, box = _section("Général")
-        row, version = _value_row("Version de RiftKit")
+        row, version = _value_row("Version de ReefKit")
         version.setText(__version__)
         box.addLayout(row)
         row, self.logs_dir = _value_row("Journaux")
@@ -215,7 +215,7 @@ class SettingsPage(QWidget):
             box.blockSignals(False)
         self.startup.setEnabled(windows.IS_WINDOWS)
         self.minimized.setEnabled(True)
-        disabled_by_user = windows.get_run_entry("RiftKit") and windows.startup_disabled_by_user("RiftKit")
+        disabled_by_user = windows.get_run_entry("ReefKit") and windows.startup_disabled_by_user("ReefKit")
         self.startup_note.setText(
             "Le démarrage automatique a été désactivé dans le Gestionnaire des tâches de Windows."
             if disabled_by_user
@@ -228,7 +228,7 @@ class SettingsPage(QWidget):
         self.downloads_dir.setText(str(paths.downloads))
         self.logs_dir.setText(str(paths.logs))
         catalog = self.controller.catalog
-        sources = {"bundled": "livré avec RiftKit", "cache": "distant (copie en cache)", "remote": "distant"}
+        sources = {"bundled": "livré avec ReefKit", "cache": "distant (copie en cache)", "remote": "distant"}
         self.catalog_info.setText(f"{sources.get(catalog.source, catalog.source)}, mis à jour le {catalog.updated}")
         self._show_last_check()
 
@@ -271,7 +271,7 @@ class SettingsPage(QWidget):
             answer = QMessageBox.question(
                 self,
                 "Installation automatique",
-                "RiftKit installera seul les mises à jour vérifiées des applications qu'il gère, lorsqu'elles ne "
+                "ReefKit installera seul les mises à jour vérifiées des applications qu'il gère, lorsqu'elles ne "
                 "sont pas ouvertes. Activer ?",
             )
             if answer != QMessageBox.StandardButton.Yes:

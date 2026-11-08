@@ -1,7 +1,7 @@
-"""Generate the provisional RiftKit icon (PNG + multi-size ICO) from the charter tokens.
+"""Generate the provisional ReefKit icon (PNG + multi-size ICO) from the charter tokens.
 
-No official RiftKit logo exists yet. This typographic "RK" monogram (Chakra Petch, charter colours)
-is a placeholder: replace ``src/riftkit_launcher/assets/brand/riftkit.png`` and ``packaging/riftkit.ico``
+No official ReefKit logo exists yet. This typographic "RK" monogram (Chakra Petch, charter colours)
+is a placeholder: replace ``src/reefkit_launcher/assets/brand/reefkit.png`` and ``packaging/reefkit.ico``
 with the official logo when it is drawn, and delete this script.
 
     python packaging/make_icon.py
@@ -20,7 +20,7 @@ from PySide6.QtGui import QGuiApplication, QImage, QLinearGradient, QPainter, QP
 
 
 def draw(size: int) -> QImage:
-    from riftkit_launcher.ui import theme
+    from reefkit_launcher.ui import theme
 
     image = QImage(size, size, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
@@ -46,11 +46,11 @@ def draw(size: int) -> QImage:
 
 def main() -> int:
     app = QGuiApplication.instance() or QGuiApplication(sys.argv)  # noqa: F841 - fonts need an application
-    png = ROOT / "src" / "riftkit_launcher" / "assets" / "brand" / "riftkit.png"
+    png = ROOT / "src" / "reefkit_launcher" / "assets" / "brand" / "reefkit.png"
     png.parent.mkdir(parents=True, exist_ok=True)
     if not draw(256).save(str(png)):
         raise SystemExit(f"cannot write {png}")
-    ico = ROOT / "packaging" / "riftkit.ico"
+    ico = ROOT / "packaging" / "reefkit.ico"
     # Qt's ICO writer stores one image per file; build the multi-size icon by hand (PNG-compressed entries).
     import struct
 

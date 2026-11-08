@@ -1,4 +1,4 @@
-﻿; Inno Setup script for the Windows installer of RiftKit Launcher.
+﻿; Inno Setup script for the Windows installer of ReefKit Launcher.
 ; Built by scripts/build_windows.ps1, which passes AppVersion, OutputBaseName, SourceDir and OutputDir.
 ; Saved as UTF-8 with BOM so that Inno Setup reads the French messages correctly.
 
@@ -9,8 +9,8 @@
   #error OutputBaseName must be defined: run scripts/build_windows.ps1
 #endif
 
-#define AppName "RiftKit"
-#define AppExe "RiftKit.exe"
+#define AppName "ReefKit"
+#define AppExe "ReefKit.exe"
 
 [Setup]
 ; Never change AppId: Windows uses it to recognise updates and the uninstaller.
@@ -20,7 +20,7 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=AoHane
 VersionInfoVersion={#AppVersion}
-DefaultDirName={autopf}\RiftKit
+DefaultDirName={autopf}\ReefKit
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 ; Current user, no administrator rights (same rule as every ReefKit application).
@@ -29,7 +29,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-SetupIconFile=riftkit.ico
+SetupIconFile=reefkit.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#OutputDir}
@@ -54,17 +54,17 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.RiftKit"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.RiftKit"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.ReefKit"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "BlueShrimp.ReefKit"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // Uninstalling removes the "start with Windows" entry the launcher may have created.
-// %LOCALAPPDATA%\RiftKit (settings, cache and the applications RiftKit installed) is kept on purpose.
+// %LOCALAPPDATA%\ReefKit (settings, cache and the applications ReefKit installed) is kept on purpose.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'RiftKit');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ReefKit');
 end;

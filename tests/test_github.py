@@ -1,7 +1,7 @@
 import pytest
 from tests.conftest import release_payload, response
 
-from riftkit_launcher.core.github import (
+from reefkit_launcher.core.github import (
     API,
     GitHubClient,
     InvalidResponse,
@@ -12,7 +12,7 @@ from riftkit_launcher.core.github import (
     parse_release,
     pick_release,
 )
-from riftkit_launcher.core.http import NetworkError
+from reefkit_launcher.core.http import NetworkError
 
 REPO = "AoHaneX/Shrimp-it"
 LATEST = f"{API}/repos/{REPO}/releases/latest"

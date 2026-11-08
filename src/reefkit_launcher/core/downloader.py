@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from riftkit_launcher.core.http import NetworkError, Transport, check_url
+from reefkit_launcher.core.http import NetworkError, Transport, check_url
 
 log = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-# Architecture de RiftKit Launcher (V1)
+# Architecture de ReefKit Launcher (V1)
 
 ## Vue d'ensemble
 
@@ -24,8 +24,8 @@ Deux couches strictement séparées :
 
 | Module | Rôle |
 | --- | --- |
-| `paths.py` | Emplacements : ressources (sources ou PyInstaller `_MEIPASS`), `%LOCALAPPDATA%\RiftKit` (surchargeable par `RIFTKIT_HOME`) |
-| `app.py` | Point d'entrée : options (`--minimized`, `--self-test`, `--version`), journalisation, instance unique (`QLocalServer`), AppUserModelID `BlueShrimp.RiftKit` |
+| `paths.py` | Emplacements : ressources (sources ou PyInstaller `_MEIPASS`), `%LOCALAPPDATA%\ReefKit` (surchargeable par `REEFKIT_HOME`) |
+| `app.py` | Point d'entrée : options (`--minimized`, `--self-test`, `--version`), journalisation, instance unique (`QLocalServer`), AppUserModelID `BlueShrimp.ReefKit` |
 | `core/catalog.py` | Modèle (`AppEntry`…), validation de sécurité, `CatalogStore` (embarqué → cache → distant validé) |
 | `core/versions.py` | Comparaison avec `packaging.version` (jamais alphabétique), tags `vX.Y.Z` |
 | `core/http.py` | Transport HTTPS `urllib`, hôtes GitHub uniquement, redirections contrôlées |
@@ -80,11 +80,11 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
 - Une nouvelle version : pastille sur l'icône, bouton « Mettre à jour », versions « 1.1.0 → 1.2.0 », notes,
   notification Windows **une seule fois par version**.
 - Avant toute mise à jour, les processus en cours dans le dossier de l'application sont recherchés : si elle est
-  ouverte, l'utilisateur choisit Réessayer ou Reporter ; RiftKit ne ferme jamais une application.
+  ouverte, l'utilisateur choisit Réessayer ou Reporter ; ReefKit ne ferme jamais une application.
 - Installation automatique (désactivée par défaut, confirmation à l'activation) : seulement les installations gérées
-  (portable RiftKit ou Inno Setup), vérifiées, non ouvertes, non reportées ; sinon notification « reportée ».
+  (portable ReefKit ou Inno Setup), vérifiées, non ouvertes, non reportées ; sinon notification « reportée ».
 - Une installation détectée ou choisie à la main n'est pas modifiée : la mise à jour installe une copie portable
-  gérée par RiftKit, après confirmation.
+  gérée par ReefKit, après confirmation.
 
 ## Sécurité
 
@@ -106,23 +106,23 @@ officiel (boutons destructifs, texte sombre du bouton principal, filet métal) s
 
 Ressources reprises (même auteur) : mascottes officielles réduites en 256 px (`assets/apps/`), fond océan de Narwhave,
 icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licence jointe).
-**Aucun logo RiftKit n'existe** : la barre latérale affiche « RiftKit » en Chakra Petch, et l'icône Windows est un
+**Aucun logo ReefKit n'existe** : la barre latérale affiche « ReefKit » en Chakra Petch, et l'icône Windows est un
 monogramme « RK » provisoire généré par `packaging/make_icon.py`, à remplacer par le logo officiel.
 
 ## Évolutions préparées
 
 - **Canal bêta** : `GitHubClient.fetch_latest(repo, "beta")` lit `/releases` et retient la plus haute version
   préversions comprises ; il suffira d'autoriser `beta` dans le schéma et d'ajouter un réglage.
-- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: riftkit`) une fois son
+- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: reefkit`) une fois son
   dépôt créé. Le remplacement d'un exécutable en cours d'exécution n'est volontairement pas implémenté : la voie
-  prévue est de télécharger et vérifier `RiftKit-vX.Y.Z-setup.exe` comme pour les autres applications, puis de le
+  prévue est de télécharger et vérifier `ReefKit-vX.Y.Z-setup.exe` comme pour les autres applications, puis de le
   lancer après fermeture du launcher (Inno Setup, `CloseApplications=yes`, même AppId).
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
 
 ## Limitations connues (V1)
 
 - Le catalogue distant est désactivé par défaut : il s'active dans Paramètres avec une adresse
-  `https://raw.githubusercontent.com/AoHaneX/…json`, par exemple le `catalog.json` du dépôt public `AoHaneX/riftkit`.
+  `https://raw.githubusercontent.com/AoHaneX/…json`, par exemple le `catalog.json` du dépôt public `AoHaneX/reefkit`.
 - Narwhave est masquée (`public: false`) tant que sa première release n'est pas publiée.
 - Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
   portable se supprime avec son dossier `Apps\<id>`).

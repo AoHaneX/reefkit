@@ -15,7 +15,7 @@ from PyInstaller.utils.win32.versioninfo import (
 )
 
 ROOT = Path(SPECPATH).parent
-SOURCE = ROOT / "src" / "riftkit_launcher"
+SOURCE = ROOT / "src" / "reefkit_launcher"
 VERSION = re.search(r'__version__ = "([^"]+)"', (SOURCE / "__init__.py").read_text(encoding="utf-8"))[1]
 NUMBERS = (*(int(part) for part in VERSION.split(".")), 0)
 
@@ -28,12 +28,12 @@ VERSION_INFO = VSVersionInfo(
                     "040C04B0",
                     [
                         StringStruct("CompanyName", "BlueShrimp"),
-                        StringStruct("FileDescription", "RiftKit"),
+                        StringStruct("FileDescription", "ReefKit"),
                         StringStruct("FileVersion", VERSION),
-                        StringStruct("InternalName", "RiftKit"),
+                        StringStruct("InternalName", "ReefKit"),
                         StringStruct("LegalCopyright", "AoHane"),
-                        StringStruct("OriginalFilename", "RiftKit.exe"),
-                        StringStruct("ProductName", "RiftKit"),
+                        StringStruct("OriginalFilename", "ReefKit.exe"),
+                        StringStruct("ProductName", "ReefKit"),
                         StringStruct("ProductVersion", VERSION),
                     ],
                 )
@@ -45,11 +45,11 @@ VERSION_INFO = VSVersionInfo(
 
 # Assets keep their package-relative layout; the catalogue sits next to them (see paths.resource_dir()).
 DATAS = [
-    (str(path), str(Path("riftkit_launcher") / path.parent.relative_to(SOURCE)))
+    (str(path), str(Path("reefkit_launcher") / path.parent.relative_to(SOURCE)))
     for path in (SOURCE / "assets").rglob("*")
     if path.is_file()
 ]
-DATAS.append((str(ROOT / "catalog.json"), "riftkit_launcher"))
+DATAS.append((str(ROOT / "catalog.json"), "reefkit_launcher"))
 
 analysis = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
@@ -74,10 +74,10 @@ exe = EXE(
     analysis.scripts,
     [],
     exclude_binaries=True,
-    name="RiftKit",
+    name="ReefKit",
     console=False,
-    icon=str(ROOT / "packaging" / "riftkit.ico"),
+    icon=str(ROOT / "packaging" / "reefkit.ico"),
     version=VERSION_INFO,
     upx=False,
 )
-COLLECT(exe, analysis.binaries, analysis.datas, name="RiftKit", upx=False)
+COLLECT(exe, analysis.binaries, analysis.datas, name="ReefKit", upx=False)

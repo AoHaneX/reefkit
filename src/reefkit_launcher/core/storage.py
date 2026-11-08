@@ -78,7 +78,7 @@ class PreviousVersion:
 class InstallRecord:
     """What the launcher knows about one application on this PC.
 
-    ``kind``: ``portable`` (extracted by RiftKit under Apps/), ``installer`` (Inno Setup, detected through
+    ``kind``: ``portable`` (extracted by ReefKit under Apps/), ``installer`` (Inno Setup, detected through
     the uninstall key) or ``manual`` (an executable chosen by the user). A record alone never proves an
     installation: :mod:`detection` always checks that ``executable`` exists.
     """
