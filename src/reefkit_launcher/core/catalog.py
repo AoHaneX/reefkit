@@ -31,6 +31,7 @@ _FILE_PATTERN = re.compile(r"^[A-Za-z0-9._ -]*\{version\}[A-Za-z0-9._ -]*$")
 _ICON = re.compile(r"^[a-z0-9-]+\.png$")
 _GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 INSTALL_TYPES = ("portable", "installer")
+SUPPORTED_CHANNELS = ("latest",)
 INTEGRITY_MODES = ("checksums-file", "release-notes", "none")
 # What a published application must describe: where its releases are and how to install them. An
 # application that is only planned or in development may omit the whole block, never part of it.
@@ -262,7 +263,9 @@ def _parse_publication(data: dict, status: AppStatus, where: str, problems: list
     if "public" in distribution or "privateReason" in distribution:
         problems.append(f"{where}.distribution.public : remplacé par status (available, in-development, planned)")
     channel = distribution.get("channel", "latest")
-    if channel not in ("latest", "beta"):
+    # Same rule as catalog.schema.json: "beta" is prepared in GitHubClient but not open in V1, so a remote
+    # catalogue cannot switch an application to prereleases.
+    if channel not in SUPPORTED_CHANNELS:
         problems.append(f"{where}.distribution.channel : latest attendu")
 
     available = data["availableVersion"]
@@ -437,8 +440,9 @@ def remote_url_allowed(url: str) -> bool:
 class CatalogStore:
     """Chooses the catalogue to use: a validated remote copy, its cache, or the bundled copy.
 
-    The remote catalogue is opt-in (``remote_url``) because the official ReefKit repository does not
-    exist yet. A remote copy is only adopted once it validates, and it is cached so that a later network
+    The remote catalogue is opt-in (``remote_url``): the launcher's own repository (``AoHaneX/reefkit``) is
+    private, so an anonymous client cannot read its raw files; a catalogue must be hosted in a public AoHaneX
+    repository. A remote copy is only adopted once it validates, and it is cached so that a later network
     failure falls back to the last valid copy rather than to an older bundled one.
     """
 

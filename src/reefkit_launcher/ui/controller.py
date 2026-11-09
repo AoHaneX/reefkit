@@ -88,6 +88,7 @@ class Controller(QObject):
         self._tasks: dict[str, Task] = {}
         self._checking = False
         self.offline = False
+        self._cleaning = False
         self._timer = QTimer(self)
         self._timer.setInterval(PERIODIC_CHECK_MS)
         self._timer.timeout.connect(lambda: self.check_updates(manual=False))
@@ -275,6 +276,10 @@ class Controller(QObject):
         view = self.views.get(app_id)
         if view is None or view.resolved is None or app_id in self._tasks:
             return
+        if self._cleaning:  # the cleaning task empties Downloads\, where this install would download
+            if not automatic:
+                self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
+            return
         current = view.installation
         if current is not None and current.managed and self.installer.running(current.directory):
             if automatic:
@@ -363,7 +368,19 @@ class Controller(QObject):
             self.message.emit("info", f"Mise à jour de {view.app.display_name} reportée.")
 
     def busy(self) -> bool:
-        return bool(self._tasks) or self._checking
+        return bool(self._tasks) or self._checking or self._cleaning
+
+    def installing(self) -> list[str]:
+        """Display names of the applications in the "install" stage, which cannot be interrupted.
+
+        A running Inno Setup installer (``subprocess.run``) ignores cancellation, and a portable install is
+        swapping folders: quitting then would leave the work running unseen or half done.
+        """
+        return [
+            view.app.display_name
+            for view in self.views.values()
+            if view.task is not None and view.task.stage == "install"
+        ]
 
     # --- developer access (test builds from private repositories) ----------------------------------------
 
@@ -542,10 +559,13 @@ class Controller(QObject):
         self.apply_periodic_setting()
 
     def clean_cache(self) -> None:
-        if self._tasks:
-            self.message.emit("error", "Nettoyage impossible pendant un téléchargement ou une installation.")
+        if self._tasks or self._checking or self._cleaning:
+            self.message.emit(
+                "error", "Nettoyage impossible pendant une vérification, un téléchargement ou une installation."
+            )
             return
         paths = self.paths
+        self._cleaning = True
 
         def work(report, cancelled):
             freed = Downloader(self.transport, paths.downloads).clean()
@@ -558,9 +578,14 @@ class Controller(QObject):
         def done(freed: int) -> None:
             from reefkit_launcher.core.library import human_size
 
+            self._cleaning = False
             self.message.emit("info", f"Cache nettoyé ({human_size(freed) if freed else '0 o'} libérés).")
 
-        self.runner.start(work, done, lambda error: self.message.emit("error", user_message(error)))
+        def failed(error: BaseException) -> None:
+            self._cleaning = False
+            self.message.emit("error", user_message(error))
+
+        self.runner.start(work, done, failed)
 
     def shutdown(self) -> None:
         self._timer.stop()

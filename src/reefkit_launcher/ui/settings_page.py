@@ -155,8 +155,8 @@ class SettingsPage(QWidget):
         frame, box = _section(
             "Catalogue",
             "Le catalogue livré avec ReefKit est utilisé par défaut. Une adresse de catalogue distant (fichier "
-            "catalog.json d'un dépôt AoHaneX sur raw.githubusercontent.com) peut être ajoutée : elle n'est adoptée "
-            "qu'après validation, sinon le dernier catalogue valide est conservé.",
+            "catalog.json d'un dépôt AoHaneX public sur raw.githubusercontent.com) peut être ajoutée : elle n'est "
+            "adoptée qu'après validation, sinon le dernier catalogue valide est conservé.",
         )
         row, self.catalog_info = _value_row("Catalogue utilisé")
         box.addLayout(row)

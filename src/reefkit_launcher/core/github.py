@@ -200,15 +200,17 @@ class GitHubClient:
             remaining = response.header("X-RateLimit-Remaining")
             retry_after = response.header("Retry-After")
             reset = response.header("X-RateLimit-Reset")
+            if not (status == 429 or remaining == "0" or retry_after):
+                # A plain 403 (forbidden repository...) concerns this request only: X-RateLimit-Reset is sent
+                # on every API response, so it must not pause the checks of the other repositories.
+                raise GitHubError(f"HTTP 403 for {url}")
             if retry_after and retry_after.isdigit():
                 self._blocked_until = self.clock() + int(retry_after)
             elif reset and reset.isdigit():
                 self._blocked_until = float(reset)
-            elif status == 429 or remaining == "0":
+            else:
                 self._blocked_until = self.clock() + 60
-            if status == 429 or remaining == "0" or retry_after:
-                raise RateLimited(self._blocked_until)
-            raise GitHubError(f"HTTP 403 for {url}")
+            raise RateLimited(self._blocked_until)
         if status >= 500:
             raise ServerError(f"HTTP {status}")
         return response

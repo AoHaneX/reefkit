@@ -60,6 +60,7 @@ def test_icons_exist_in_launcher_assets(catalog):
         (lambda a: a.update(icon="../../x.png"), "icon"),
         (lambda a: a["install"].update(preferred="msi"), "preferred"),
         (lambda a: a.update(id="Shrimp It"), "id"),
+        (lambda a: a["distribution"].update(channel="beta"), "channel"),
         (lambda a: a.pop("executable"), "champs manquants"),
     ],
 )
