@@ -22,7 +22,7 @@ from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, Dev
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
 from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, Offline, ReleaseInfo
 from reefkit_launcher.core.http import Transport, UrllibTransport
-from reefkit_launcher.core.installer import AppRunning, InstallError, InstallManager, Progress
+from reefkit_launcher.core.installer import AppRunning, InstallCancelled, InstallError, InstallManager, Progress
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
@@ -332,7 +332,8 @@ class Controller(QObject):
         view = self.views.get(app_id)
         if view is None:
             return
-        if isinstance(error, DownloadCancelled) or "annulée" in user_message(error):
+        # Only a real user cancellation is silent; installer failures (elevation, Inno exit codes) are errors.
+        if isinstance(error, DownloadCancelled | InstallCancelled):
             self._set(view.with_(task=None, error=None))
             self.message.emit("info", f"{view.app.display_name} : opération annulée.")
             return
