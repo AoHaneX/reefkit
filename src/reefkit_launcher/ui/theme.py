@@ -123,6 +123,9 @@ QFrame#tile[hover="true"] {{ background: {c["navigation.hover.background"]};
 QFrame#tile:focus {{ border: 1px solid {c["border.focus"]}; }}
 QLabel#tileName {{ font-family: "{title}"; font-size: 17px; }}
 QLabel#tileName[installed="false"] {{ color: {c["text.secondary"]}; }}
+QFrame#tile[greyed="true"] {{ border-style: dashed; }}
+QFrame#tile[greyed="true"][hover="true"] {{ background: {c["navigation.hover.background"]};
+    border: 1px dashed {c["button.hover.border"]}; }}
 
 QLabel#pageTitle {{ font-family: "{title}"; font-size: {TYPOGRAPHY["title"]["size"]}px; }}
 QLabel#heroTitle {{ font-family: "{title}"; font-size: 40px; }}
@@ -143,6 +146,8 @@ QLabel#chip[tone="new"] {{ background: {c["decor.metal.brass"]}; color: {c["butt
     border-color: {c["decor.metal.highlight"]}; }}
 QLabel#chip[tone="error"] {{ background: {c["danger.background"]}; color: {c["danger.text"]};
     border-color: {c["danger.border"]}; }}
+QLabel#chip[tone="dev"] {{ color: {c["text.secondary"]}; border-style: dashed; }}
+QLabel#chip[tone="test"] {{ color: {c["decor.metal.brass"]}; border-color: {c["decor.metal.brass"]}; }}
 QLabel#chip[tone="busy"] {{ color: {c["text.accent"]}; border-color: {c["progress.fill"]}; }}
 
 QPushButton {{ background: {c["button.default.background"]}; border: 1px solid {c["button.default.border"]};

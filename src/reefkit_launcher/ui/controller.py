@@ -18,14 +18,15 @@ from reefkit_launcher import APP_NAME
 from reefkit_launcher.core import versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
+from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
-from reefkit_launcher.core.github import FetchResult, GitHubClient, Offline
+from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, Offline, ReleaseInfo
 from reefkit_launcher.core.http import Transport, UrllibTransport
-from reefkit_launcher.core.installer import AppRunning, InstallManager, Progress
+from reefkit_launcher.core.installer import AppRunning, InstallError, InstallManager, Progress
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState
-from reefkit_launcher.core.resolver import resolve
-from reefkit_launcher.core.storage import InstallRecord, Settings, StateStore
+from reefkit_launcher.core.resolver import ResolvedRelease, resolve
+from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
 from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 
@@ -55,6 +56,7 @@ class Controller(QObject):
     notify = Signal(str, str)  # tray balloon: title, text
     message = Signal(str, str)  # in-app banner: level (info | error), text
     running_conflict = Signal(str)  # app id whose update needs the app closed
+    developer_changed = Signal()  # developer session or test builds refreshed
 
     def __init__(
         self,
@@ -63,6 +65,7 @@ class Controller(QObject):
         transport: Transport | None = None,
         probes: Probes | None = None,
         parent: QObject | None = None,
+        developer: DeveloperAccess | None = None,
     ) -> None:
         super().__init__(parent)
         self.paths = paths
@@ -75,6 +78,10 @@ class Controller(QObject):
             paths.apps, paths.downloads, paths.logs, self.transport, self.state, self.probes
         )
         self.runner = TaskRunner(self)
+        self.developer = developer or DeveloperAccess(GhCliProvider(), paths.developer_file, paths.downloads)
+        self.dev_snapshot: DevSnapshot | None = None
+        self.dev_refreshing = False
+        self._dev_attempts: set[str] = set()
         self.catalog_store = self._make_catalog_store()
         self.catalog: Catalog = self.catalog_store.load_offline()
         self.views: dict[str, AppView] = {}
@@ -103,7 +110,7 @@ class Controller(QObject):
         views = {}
         for app in self.catalog.visible:
             old = previous.get(app.id)
-            cached = self.github.cached(app.repository, app.channel)
+            cached = self.github.cached(app.repository, app.channel) if app.public_downloads else None
             release = cached.release if cached else None
             view = AppView(
                 app=app,
@@ -113,6 +120,7 @@ class Controller(QObject):
                 task=old.task if old else None,
                 error=old.error if old else None,
                 release_error=old.release_error if old else None,
+                dev=self._dev_state(app.id),
             )
             views[app.id] = self._with_detection(view)
         self.views = views
@@ -155,6 +163,9 @@ class Controller(QObject):
         """Called once the window exists: schedule the startup check and the periodic one."""
         if self.settings.check_updates_automatically:
             QTimer.singleShot(STARTUP_CHECK_DELAY_MS, lambda: self.check_updates(manual=False))
+        if self.developer.configured():
+            # Only a developer who created developer.json ever triggers GitHub CLI.
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self.refresh_developer)
         self.apply_periodic_setting()
 
     def apply_periodic_setting(self) -> None:
@@ -177,7 +188,8 @@ class Controller(QObject):
             for app in catalog.visible:
                 if cancelled():
                     break
-                results[app.id] = github.fetch_latest(app.repository, app.channel)
+                if app.public_downloads:  # planned and in-development apps have nothing public to check
+                    results[app.id] = github.fetch_latest(app.repository, app.channel)
             return catalog, results
 
         self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
@@ -242,6 +254,8 @@ class Controller(QObject):
         for view in list(self.views.values()):
             if not view.update_available or view.installation is None or not view.installation.managed:
                 continue
+            if view.installation.development:
+                continue  # a test build is only ever replaced by the developer's choice
             if view.task is not None or self.installer.is_busy(view.app.id):
                 continue
             if view.postponed_version == (view.resolved.version if view.resolved else None):
@@ -289,6 +303,7 @@ class Controller(QObject):
 
     def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool) -> None:
         self._tasks.pop(app_id, None)
+        self._dev_attempts.discard(app_id)
         view = self.views.get(app_id)
         if view is None:
             return
@@ -301,6 +316,8 @@ class Controller(QObject):
         self.views_changed.emit()
         verb = "mise à jour" if previous else "installée"
         text = f"{view.app.display_name} {record.version} {verb}."
+        if record.development:
+            text = f"{view.app.display_name} {record.version} installée (version de test)."
         self.message.emit("info", text)
         if automatic:
             self.notify.emit("Mise à jour installée", text)
@@ -331,7 +348,9 @@ class Controller(QObject):
         if view is None:
             return
         self._set(view.with_(error=None))
-        if view.resolved is None:
+        if app_id in self._dev_attempts:
+            self.install_dev(app_id)
+        elif view.resolved is None:
             self.check_updates(manual=True)
         elif view.installation is None or view.update_available:
             self.install(app_id)
@@ -345,6 +364,88 @@ class Controller(QObject):
 
     def busy(self) -> bool:
         return bool(self._tasks) or self._checking
+
+    # --- developer access (test builds from private repositories) ----------------------------------------
+
+    def _dev_state(self, app_id: str):
+        return self.dev_snapshot.granted(app_id) if self.dev_snapshot else None
+
+    def refresh_developer(self) -> None:
+        """Re-check the GitHub session and, per configured repository, the permission and the test build."""
+        if self.dev_refreshing:
+            return
+        self.dev_refreshing = True
+        self.developer_changed.emit()
+        developer, ids = self.developer, [app.id for app in self.catalog.visible]
+
+        def work(report, cancelled):
+            return developer.refresh(ids)
+
+        def done(snapshot: DevSnapshot) -> None:
+            self.dev_refreshing = False
+            self._apply_dev_snapshot(snapshot)
+
+        def failed(error: BaseException) -> None:
+            self.dev_refreshing = False
+            log.warning("developer.refresh_failed error=%s", type(error).__name__)
+            self._apply_dev_snapshot(None)
+            self.message.emit("error", "Vérification de l'accès développeur impossible.")
+
+        self.runner.start(work, done, failed)
+
+    def _apply_dev_snapshot(self, snapshot: DevSnapshot | None) -> None:
+        self.dev_snapshot = snapshot
+        for app_id, view in list(self.views.items()):
+            self.views[app_id] = view.with_(dev=self._dev_state(app_id))
+        self.developer_changed.emit()
+        self.views_changed.emit()
+
+    def connect_github(self) -> bool:
+        """Open ``gh auth login`` in its own window; the developer then clicks "Rafraîchir"."""
+        try:
+            return self.developer.provider.start_login()
+        except (DevAccessError, OSError) as error:
+            log.warning("developer.login_failed error=%s", type(error).__name__)
+            return False
+
+    def install_dev(self, app_id: str) -> None:
+        """Download and install the verified test build of ``app_id``.
+
+        The window has already asked the developer to confirm. Here, in the worker, the session, the
+        repository permission and the release are checked again with GitHub before anything is downloaded.
+        """
+        view = self.views.get(app_id)
+        if view is None or not view.test_build or app_id in self._tasks:
+            return
+        current = view.installation
+        if current is not None and current.managed and self.installer.running(current.directory):
+            self.running_conflict.emit(app_id)
+            return
+        app, installer, developer = view.app, self.installer, self.developer
+        self._dev_attempts.add(app_id)
+        self._set(view.with_(task=TaskState("verify"), error=None))
+
+        def work(report, cancelled):
+            config, release = developer.prepare(app_id)
+            resolved = _dev_resolved(app, release)
+            fetch = developer.fetcher(config, release)
+            if release.asset.kind == "installer":
+                if app.installer is None:
+                    raise InstallError("Le catalogue ne décrit pas l'installeur de cette application.")
+                return installer.install_with_installer(
+                    app, resolved, current, report, cancelled, fetch=fetch, channel=DEVELOPMENT
+                )
+            return installer.install_portable(
+                app, resolved, current, report, cancelled, fetch=fetch, channel=DEVELOPMENT
+            )
+
+        task = self.runner.start(
+            work,
+            lambda record: self._on_installed(app_id, record, False),
+            lambda error: self._on_install_failed(app_id, error),
+            lambda progress: self._on_progress(app_id, progress),
+        )
+        self._tasks[app_id] = task
 
     # --- other actions ------------------------------------------------------------------------------
 
@@ -465,6 +566,24 @@ class Controller(QObject):
         self._timer.stop()
         self.runner.cancel_all()
         self.runner.wait(8000)
+
+
+def _dev_resolved(app: AppEntry, release: DevRelease) -> ResolvedRelease:
+    """Describe a verified test build with the installer's own types (no URL: the fetcher downloads it)."""
+    asset = AssetInfo(release.asset.name, release.asset.size, "", release.asset.sha256)
+    info = ReleaseInfo(
+        tag=release.tag,
+        version=release.version,
+        name=release.name,
+        body=release.body,
+        published_at=release.published_at,
+        html_url=release.html_url,
+        prerelease=release.prerelease,
+        assets=(asset,),
+    )
+    portable = asset if release.asset.kind == "portable" else None
+    setup = asset if release.asset.kind == "installer" else None
+    return ResolvedRelease(info, portable, setup, None, app.executable_relative_path, "none", legacy=False)
 
 
 def _fetch_json(transport: Transport):

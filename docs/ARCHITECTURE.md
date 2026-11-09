@@ -36,7 +36,8 @@ Deux couches strictement séparées :
 | `core/installer.py` | Installation portable, mise à jour, restauration, installeur Inno Setup, verrou par application |
 | `core/detection.py` | Où est vraiment l'application : état du launcher vérifié sur disque, clé de désinstallation, dossier connu |
 | `core/launching.py` | Lancement détaché (`Popen` sans shell, dossier de l'exécutable) |
-| `core/library.py` | Statut, action principale, filtres et recherche de la bibliothèque |
+| `core/library.py` | Statut (installation et cycle de vie), action principale, action « version de test », filtres et recherche |
+| `core/devaccess.py` | Accès développeur : `developer.json`, `DevAccessProvider` (GitHub CLI aujourd'hui), session, droit de lecture par dépôt, choix de la release de test et de son fichier, téléchargement vérifié |
 | `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
 | `core/windows.py` | Registre (désinstallation, `Run`, `StartupApproved`), processus en cours, version de fichier, Explorateur |
 | `ui/theme.py` | Charte Reef v0.2 (`assets/design/reef_tokens.json`) → feuille de style Qt ; extensions documentées |
@@ -95,6 +96,22 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
 - Archives de code source jamais considérées (ce ne sont pas des assets de release) ; noms d'assets sans dossier.
 - Notes de version : Markdown GitHub **sans HTML**, aucune ressource distante chargée, seuls les liens `https` ouverts.
 - Aucun jeton, aucun droit d'administrateur, aucune exécution hors du dossier vérifié de l'application.
+- Versions de test (voir [DEVELOPPEUR.md](DEVELOPPEUR.md)) : authentification déléguée à GitHub CLI, jamais de
+  `gh auth token` ; droit `permissions.pull` demandé à GitHub par dépôt, à l'actualisation et avant chaque
+  téléchargement ; mêmes propriétaires autorisés que le public ; `developer.json` local, sans jeton, jamais embarqué ;
+  commandes `gh` en liste d'arguments (jamais de shell), sortie jamais affichée ni journalisée.
+
+## Statuts et versions de test
+
+- `AppEntry.status` (`available`, `in-development`, `planned`) vient du catalogue. Seules les applications
+  `available` sont interrogées sur GitHub et installables publiquement ; les autres affichent leur fiche.
+- Icônes : `widgets.desaturated()` calcule à l'affichage une version en niveaux de gris (alpha conservé, légère
+  transparence) de l'icône officielle ; les fichiers ne sont jamais modifiés.
+- `Controller.refresh_developer()` (au démarrage seulement si `developer.json` existe, sinon à la demande) produit un
+  `DevSnapshot` ; `AppView.dev` n'est rempli que pour un accès vérifié, sinon l'interface reste publique.
+- `Controller.install_dev()` revérifie tout dans le thread de travail, puis réutilise `InstallManager`
+  (`install_portable` / `install_with_installer`) avec un `PackageFetcher` qui télécharge par `gh api`.
+  L'installation est enregistrée avec `channel: development` et n'est jamais remplacée automatiquement.
 
 ## Charte graphique
 
@@ -124,7 +141,11 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
 
 - Le catalogue distant est désactivé par défaut : il s'active dans Paramètres avec une adresse
   `https://raw.githubusercontent.com/AoHaneX/…json`, par exemple le `catalog.json` du dépôt public `AoHaneX/reefkit`.
-- Narwhave est masquée (`public: false`) tant que sa première release n'est pas publiée.
+- Narwhave est affichée « En développement » (sans téléchargement public) tant que sa première release n'est pas
+  publiée ; Nautilink est « À venir ».
+- Versions de test : GitHub CLI est requis (pas encore de GitHub App) ; la confirmation précède le téléchargement
+  (l'installeur vérifié est ensuite lancé sans seconde question) ; pas de pause automatique entre deux appareils
+  partageant une session.
 - Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
   portable se supprime avec son dossier `Apps\<id>`).
 - Une installation sans clé de désinstallation ni information de version (`detected`, `manual`) n'affiche une mise à

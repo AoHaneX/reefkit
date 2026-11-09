@@ -4,9 +4,9 @@
     python validate_catalog.py --repos ../apps       + each application repository (release.json, AppId)
     python validate_catalog.py --online              + GitHub: the releases and their files exist
 
-Exit code 0 when the catalogue is valid, 1 otherwise. ``--online`` reads GITHUB_TOKEN (or GH_TOKEN) when
-set, which private repositories need; without it, they are skipped with a warning. When the optional
-``jsonschema`` package is installed, catalog.schema.json is applied as well.
+Exit code 0 when the catalogue is valid, 1 otherwise. ``--online`` only checks available applications
+(their repositories are public); GITHUB_TOKEN (or GH_TOKEN) is read when set, to raise GitHub's rate limit.
+When the optional ``jsonschema`` package is installed, catalog.schema.json is applied as well.
 """
 
 from __future__ import annotations
@@ -26,6 +26,19 @@ VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"]
+STATUSES = ("available", "in-development", "planned")
+PUBLICATION = (
+    "distribution",
+    "availableVersion",
+    "platform",
+    "tag",
+    "assets",
+    "executable",
+    "install",
+    "userData",
+    "requirements",
+    "compatibility",
+)
 
 
 def version_key(version: str) -> tuple[int, int, int]:
@@ -57,9 +70,7 @@ def relative_exe_ok(path: object) -> bool:
 
 def check_application(app: dict, report: Report) -> None:
     where = f"applications[{app.get('id', '?')}]"
-    required = ("id", "displayName", "distribution", "availableVersion", "platform", "tag", "assets")
-    required += ("executable", "install", "userData", "requirements", "compatibility")
-    missing = [key for key in required if key not in app]
+    missing = [key for key in ("id", "displayName", "status") if key not in app]
     if missing:
         report.error(where, f"champs manquants : {', '.join(missing)}")
         return
@@ -67,6 +78,19 @@ def check_application(app: dict, report: Report) -> None:
         report.error(where, "id : minuscules, chiffres et tirets (ex. manta-layers)")
     if not app["displayName"]:
         report.error(where, "displayName vide")
+    status = app["status"]
+    if status not in STATUSES:
+        report.error(where, f"status : {', '.join(STATUSES)}")
+        return
+    if not isinstance(app.get("developmentBuilds", False), bool):
+        report.error(where, "developmentBuilds : true ou false")
+    present = [key for key in PUBLICATION if key in app]
+    if not present and status != "available":
+        return  # planned or in development, without publication details yet
+    missing = [key for key in PUBLICATION if key not in app]
+    if missing:
+        report.error(where, f"bloc de publication incomplet, champs manquants : {', '.join(missing)}")
+        return
 
     distribution = app["distribution"]
     if distribution.get("provider") != "github-releases":
@@ -74,16 +98,16 @@ def check_application(app: dict, report: Report) -> None:
     for key in ("repository", "publicRepository"):
         if key in distribution and not REPOSITORY.match(str(distribution[key])):
             report.error(where, f"distribution.{key} doit être de la forme propriétaire/dépôt")
-    if not isinstance(distribution.get("public"), bool):
-        report.error(where, "distribution.public doit être true ou false")
-    elif not distribution["public"] and not distribution.get("privateReason"):
-        report.error(where, "une application non publique doit expliquer pourquoi (distribution.privateReason)")
+    if "public" in distribution or "privateReason" in distribution:
+        report.error(where, "distribution.public et privateReason sont remplacés par status")
 
     available = app["availableVersion"]
     if available is not None and not VERSION.match(str(available)):
         report.error(where, f"availableVersion {available!r} : MAJOR.MINOR.PATCH ou null")
-    if available is None and distribution.get("public"):
-        report.error(where, "une application publique doit avoir une availableVersion")
+    if available is None and status == "available":
+        report.error(where, "une application disponible doit avoir une availableVersion")
+    if available is not None and status != "available":
+        report.error(where, "availableVersion reste null tant que l'application n'est pas disponible")
     if app["platform"] != {**app["platform"], "os": "windows", "arch": "x64"}:
         report.error(where, "plateforme : windows x64 seulement (convention 1)")
     if app["tag"] != "v{version}":
@@ -218,6 +242,8 @@ def check_repositories(catalog: dict, root: Path, report: Report) -> None:
         found[data.get("id")] = (config.parents[1], data)
     for app in catalog.get("applications", []):
         where = f"dépôt de {app.get('id')}"
+        if "assets" not in app:
+            continue  # no publication details yet: nothing to compare
         if app.get("id") not in found:
             report.warn(where, f"aucun packaging/release.json avec cet id sous {root}")
             continue
@@ -280,13 +306,10 @@ def resolve_assets(app: dict, version: str, names: set[str]) -> tuple[dict, str]
 def check_online(catalog: dict, report: Report) -> None:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     for app in catalog.get("applications", []):
+        if app.get("status") != "available":
+            continue  # nothing public to download yet
         distribution, version = app["distribution"], app["availableVersion"]
         where = f"GitHub {distribution['repository']}"
-        if not distribution["public"] and not token:
-            report.warn(where, "dépôt non public ignoré (GITHUB_TOKEN absent)")
-            continue
-        if version is None:
-            continue
         release = github(f"repos/{distribution['repository']}/releases/tags/v{version}", token)
         if release is None:
             report.error(where, f"release v{version} introuvable")

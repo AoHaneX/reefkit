@@ -1,7 +1,6 @@
-from tests.conftest import release_payload
-
 from reefkit_launcher.core.github import parse_release
 from reefkit_launcher.core.resolver import hashes_from_release_notes, parse_checksums_file, resolve
+from tests.conftest import release_payload
 
 
 def names(*items):

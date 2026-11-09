@@ -15,7 +15,7 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 
 | # | Action | Résultat attendu |
 | --- | --- | --- |
-| 1 | Lancer ReefKit | La bibliothèque s'affiche ; les applications déjà installées par leur installeur sont en couleurs, les autres grisées |
+| 1 | Lancer ReefKit | La bibliothèque s'affiche ; les applications disponibles sont en couleurs (installées ou non) ; Narwhave « En développement » et Nautilink « À venir » sont grisées, cliquables, sans bouton d'installation |
 | 2 | Relancer ReefKit pendant qu'il tourne | Aucune 2ᵉ fenêtre : la fenêtre existante passe au premier plan |
 | 3 | Filtres Installées / Non installées, recherche « manta », « shrimpit » | Grille filtrée ; état vide explicite si rien ne correspond |
 | 4 | Ouvrir une fiche, Paramètres, puis Retour, Retour, Suivant (boutons, Alt+←/→, boutons de souris) | Historique respecté, sélection de la barre latérale à jour |
@@ -37,6 +37,18 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 20 | Fermer puis rouvrir ReefKit | Taille de fenêtre, réglages, applications installées et versions conservés |
 | 21 | Désinstaller ReefKit (Paramètres Windows) | Entrée `Run` supprimée ; `%LOCALAPPDATA%\ReefKit` et les applications installées conservés |
 
+### Accès développeur (voir [DEVELOPPEUR.md](DEVELOPPEUR.md))
+
+| # | Action | Résultat attendu |
+| --- | --- | --- |
+| 22 | Sans GitHub CLI ni `developer.json` : ouvrir Paramètres → Accès développeur | « GitHub CLI : non installé » et les instructions ; bibliothèque et fiches identiques au mode public |
+| 23 | GitHub CLI installé, `gh auth logout` puis « Rafraîchir la session » | « non connecté » ; aucune version de test ; « Connecter GitHub » ouvre `gh auth login --web` |
+| 24 | `developer.json` vers un dépôt privé AoHaneX auquel le compte n'a pas accès | « aucun accès avec ce compte » ; fiches identiques au mode public |
+| 25 | Dépôt privé accessible, pré-release `v0.x.y-beta.1` avec un `.zip` correspondant à `asset_pattern` | Badge « Version de test », panneau sur la fiche ; installation après confirmation, progression, « Version de test » installée, **Lancer** l'ouvre |
+| 26 | Même dépôt, pré-release sans fichier correspondant, ou aucune release | Message explicite dans le panneau ; aucun téléchargement ; jamais l'archive « Source code » |
+| 27 | Couper le réseau pendant le téléchargement d'une version de test | Erreur « GitHub est injoignable » ; aucun fichier `.part` restant dans `Downloads` ; **Réessayer** relance |
+| 28 | Installer une version de test `.exe` (application décrite avec `install.installer`) | Installeur Inno Setup lancé après vérification, sans droits d'administrateur ; journal `Logs\<id>-setup-<version>.log` |
+
 ## Vérifié pendant le développement (2026-11-08)
 
 - Vraies releases GitHub, sans rien exécuter : installation portable de Shrimp'It v1.1.0 (convention 1, SHA-256
@@ -48,3 +60,12 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 - `ReefKit.exe --self-test` sur la build PyInstaller depuis un autre dossier ; compilation de l'installeur Inno Setup.
 
 Non vérifiés automatiquement : les scénarios 2, 7, 13, 15 à 18 et 21 ci-dessus.
+
+## Vérifié pour l'accès développeur (2026-11-09)
+
+- Tests automatiques (`tests/test_devaccess.py`, `tests/test_app_status.py`) avec un GitHub CLI simulé : scénarios
+  du cahier des charges 1 à 12.
+- Vrai GitHub CLI 2.103.3 sur le PC de développement : session détectée, `permissions.pull` accordé sur un dépôt
+  AoHaneX et refusé pour un dépôt inexistant, liste des releases, choix de la release, téléchargement d'un asset par
+  `gh api` octet pour octet avec SHA-256 conforme à l'empreinte GitHub, téléchargement tronqué refusé sans `.part`.
+- Non vérifiés : scénarios 25 à 28 avec une vraie pré-release privée (aucune n'existe encore).

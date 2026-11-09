@@ -3,20 +3,46 @@
 from __future__ import annotations
 
 import copy
+import gc
 import hashlib
 import io
 import json
+import os
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
+from PySide6.QtWidgets import QApplication
+
 from reefkit_launcher.core.catalog import parse_catalog
 from reefkit_launcher.core.http import NetworkError, Response
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_DATA = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    app = QApplication.instance() or QApplication([])
+    from reefkit_launcher.ui import theme
+
+    app.setStyleSheet(theme.stylesheet())
+    yield app
+    pool = QThreadPool.globalInstance()
+    pool.clear()
+    pool.waitForDone(8000)
+    app.closeAllWindows()
+    gc.collect()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+    app.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
 
 
 class FakeTransport:

@@ -12,6 +12,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,32 @@ _ICON = re.compile(r"^[a-z0-9-]+\.png$")
 _GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 INSTALL_TYPES = ("portable", "installer")
 INTEGRITY_MODES = ("checksums-file", "release-notes", "none")
+# What a published application must describe: where its releases are and how to install them. An
+# application that is only planned or in development may omit the whole block, never part of it.
+PUBLICATION_KEYS = (
+    "distribution",
+    "availableVersion",
+    "platform",
+    "tag",
+    "assets",
+    "executable",
+    "install",
+    "userData",
+    "requirements",
+    "compatibility",
+)
+
+
+class AppStatus(Enum):
+    """Public lifecycle of an application, set by the catalogue only (never by a repository's visibility)."""
+
+    AVAILABLE = "available"
+    IN_DEVELOPMENT = "in-development"
+    PLANNED = "planned"
+
+    @property
+    def label(self) -> str:
+        return {"available": "Disponible", "in-development": "En développement", "planned": "À venir"}[self.value]
 
 
 class CatalogError(ValueError):
@@ -93,22 +120,33 @@ class AppEntry:
     id: str
     display_name: str
     description: str
-    repository: str
-    public: bool
-    channel: str
-    available_version: str | None
-    icon: str | None
-    tag_pattern: str
-    assets: AssetNames
-    executable_name: str
-    executable_relative_path: str
-    install_types: tuple[str, ...]
-    preferred_install: str
-    installer: InstallerInfo | None
-    user_data: tuple[UserDataLocation, ...]
-    legacy: tuple[LegacyRule, ...]
-    first_convention_version: str
-    private_reason: str = ""
+    status: AppStatus = AppStatus.AVAILABLE
+    development_builds: bool = False
+    icon: str | None = None
+    # Publication block: empty defaults when the catalogue does not describe it (see ``published``).
+    repository: str = ""
+    channel: str = "latest"
+    available_version: str | None = None
+    tag_pattern: str = "v{version}"
+    assets: AssetNames = AssetNames("", None, None)
+    executable_name: str = ""
+    executable_relative_path: str = ""
+    install_types: tuple[str, ...] = ()
+    preferred_install: str = ""
+    installer: InstallerInfo | None = None
+    user_data: tuple[UserDataLocation, ...] = ()
+    legacy: tuple[LegacyRule, ...] = ()
+    first_convention_version: str = "0.0.0"
+
+    @property
+    def published(self) -> bool:
+        """The catalogue describes a repository, its files and how to install them."""
+        return bool(self.repository and self.executable_name and self.install_types)
+
+    @property
+    def public_downloads(self) -> bool:
+        """Only an available application is ever downloaded through the public channel."""
+        return self.status is AppStatus.AVAILABLE and self.published
 
     @property
     def repository_url(self) -> str:
@@ -130,8 +168,8 @@ class Catalog:
 
     @property
     def visible(self) -> tuple[AppEntry, ...]:
-        """Applications shown in the library: the public ones."""
-        return tuple(app for app in self.applications if app.public)
+        """Applications shown in the library: every status (available, in development, planned)."""
+        return self.applications
 
     def get(self, app_id: str) -> AppEntry | None:
         return next((app for app in self.applications if app.id == app_id), None)
@@ -171,15 +209,47 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         problems.append("applications : objets attendus")
         return None
     where = f"applications[{data.get('id', '?')}]"
-    required = ("id", "displayName", "distribution", "availableVersion", "tag", "assets", "executable", "install")
-    required += ("userData", "compatibility")
-    if not _require(data, required, where, problems):
+    if not _require(data, ("id", "displayName", "status"), where, problems):
         return None
     count = len(problems)
 
     app_id = data["id"]
     if not isinstance(app_id, str) or not _ID.match(app_id):
         problems.append(f"{where}.id : minuscules, chiffres et tirets")
+    try:
+        status = AppStatus(data["status"])
+    except ValueError:
+        problems.append(f"{where}.status : available, in-development ou planned")
+        status = AppStatus.PLANNED
+    development_builds = data.get("developmentBuilds", False)
+    if not isinstance(development_builds, bool):
+        problems.append(f"{where}.developmentBuilds : booléen attendu")
+    icon = data.get("icon")
+    if icon is not None and not (isinstance(icon, str) and _ICON.match(icon)):
+        problems.append(f"{where}.icon : nom de fichier .png en minuscules")
+    identity: dict[str, Any] = {
+        "id": app_id,
+        "display_name": str(data["displayName"]),
+        "description": str(data.get("description", "")),
+        "status": status,
+        "development_builds": development_builds is True,
+        "icon": icon,
+    }
+
+    present = [key for key in PUBLICATION_KEYS if key in data]
+    publication: dict[str, Any] | None = {}
+    if status is AppStatus.AVAILABLE or present:
+        if not _require(data, PUBLICATION_KEYS, where, problems):
+            return None
+        publication = _parse_publication(data, status, where, problems)
+    if len(problems) != count or publication is None:
+        return None
+    return AppEntry(**identity, **publication)
+
+
+def _parse_publication(data: dict, status: AppStatus, where: str, problems: list[str]) -> dict[str, Any] | None:
+    """Repository, files and installation of an application; ``None`` when they are unusable."""
+    count = len(problems)
     distribution = data["distribution"] if isinstance(data["distribution"], dict) else {}
     if distribution.get("provider") != "github-releases":
         problems.append(f"{where}.distribution.provider : github-releases attendu")
@@ -189,8 +259,8 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         problems.append(f"{where}.distribution.repository : propriétaire/dépôt attendu")
     elif match.group(1) not in ALLOWED_OWNERS:
         problems.append(f"{where}.distribution.repository : propriétaire {match.group(1)!r} non autorisé")
-    if not isinstance(distribution.get("public"), bool):
-        problems.append(f"{where}.distribution.public : booléen attendu")
+    if "public" in distribution or "privateReason" in distribution:
+        problems.append(f"{where}.distribution.public : remplacé par status (available, in-development, planned)")
     channel = distribution.get("channel", "latest")
     if channel not in ("latest", "beta"):
         problems.append(f"{where}.distribution.channel : latest attendu")
@@ -198,11 +268,12 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
     available = data["availableVersion"]
     if available is not None and not (isinstance(available, str) and versions.is_strict(available)):
         problems.append(f"{where}.availableVersion : MAJOR.MINOR.PATCH ou null")
+    if status is AppStatus.AVAILABLE and available is None:
+        problems.append(f"{where}.availableVersion : obligatoire pour une application disponible")
+    if status is not AppStatus.AVAILABLE and available is not None:
+        problems.append(f"{where}.availableVersion : null tant que l'application n'est pas disponible")
     if data["tag"] != "v{version}":
         problems.append(f"{where}.tag : v{{version}} attendu")
-    icon = data.get("icon")
-    if icon is not None and not (isinstance(icon, str) and _ICON.match(icon)):
-        problems.append(f"{where}.icon : nom de fichier .png en minuscules")
 
     assets = _parse_assets(data["assets"], f"{where}.assets", problems, convention=True)
     executable = data["executable"] if isinstance(data["executable"], dict) else {}
@@ -292,27 +363,21 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
 
     if len(problems) != count or assets is None:
         return None
-    return AppEntry(
-        id=app_id,
-        display_name=str(data["displayName"]),
-        description=str(data.get("description", "")),
-        repository=repository,
-        public=bool(distribution.get("public")),
-        channel=str(channel),
-        available_version=available,
-        icon=icon,
-        tag_pattern=data["tag"],
-        assets=assets,
-        executable_name=exe_name,
-        executable_relative_path=exe_path,
-        install_types=types,
-        preferred_install=str(preferred),
-        installer=installer,
-        user_data=tuple(user_data),
-        legacy=tuple(legacy),
-        first_convention_version=first,
-        private_reason=str(distribution.get("privateReason", "")),
-    )
+    return {
+        "repository": repository,
+        "channel": str(channel),
+        "available_version": available,
+        "tag_pattern": data["tag"],
+        "assets": assets,
+        "executable_name": exe_name,
+        "executable_relative_path": exe_path,
+        "install_types": types,
+        "preferred_install": str(preferred),
+        "installer": installer,
+        "user_data": tuple(user_data),
+        "legacy": tuple(legacy),
+        "first_convention_version": first,
+    }
 
 
 def parse_catalog(data: Any, source: str = "bundled") -> Catalog:

@@ -2,18 +2,19 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-11-07",
+  "updated": "2026-11-09",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
       "id": "shrimpit",
       "displayName": "Shrimp'It",
       "description": "Compression, conversion et agrandissement locaux d'images.",
+      "status": "available",
+      "developmentBuilds": false,
       "icon": "shrimpit.png",
       "distribution": {
         "provider": "github-releases",
         "repository": "AoHaneX/Shrimp-it",
-        "public": true,
         "channel": "latest"
       },
       "availableVersion": "1.1.1",
@@ -86,11 +87,12 @@
       "id": "manta-layers",
       "displayName": "Manta Layers",
       "description": "Éditeur d'images à calques local, non destructif.",
+      "status": "available",
+      "developmentBuilds": false,
       "icon": "manta-layers.png",
       "distribution": {
         "provider": "github-releases",
         "repository": "AoHaneX/manta-layers",
-        "public": true,
         "channel": "latest"
       },
       "availableVersion": "1.0.1",
@@ -163,12 +165,12 @@
       "id": "narwhave",
       "displayName": "Narwhave",
       "description": "Éditeur audio local, léger et non destructif.",
+      "status": "in-development",
+      "developmentBuilds": false,
       "icon": "narwhave.png",
       "distribution": {
         "provider": "github-releases",
         "repository": "AoHaneX/narwhave",
-        "public": false,
-        "privateReason": "Aucune release publiée pour l'instant (dépôt public, licence MIT pour le code). Passer public à true avec availableVersion après la première release.",
         "channel": "latest"
       },
       "availableVersion": null,
@@ -237,6 +239,13 @@
         "firstConventionVersion": "0.3.0",
         "legacy": []
       }
+    },
+    {
+      "id": "nautilink",
+      "displayName": "Nautilink",
+      "description": "Synchronisation de fichiers et de dossiers entre le PC et un disque externe, avec un aperçu des ajouts, remplacements et retraits avant de les appliquer. Nom de travail.",
+      "status": "planned",
+      "developmentBuilds": false
     }
   ]
 }

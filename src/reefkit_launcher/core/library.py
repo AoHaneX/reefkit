@@ -8,8 +8,9 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from reefkit_launcher.core import versions
-from reefkit_launcher.core.catalog import AppEntry
+from reefkit_launcher.core.catalog import AppEntry, AppStatus
 from reefkit_launcher.core.detection import Installation
+from reefkit_launcher.core.devaccess import DevAppState
 from reefkit_launcher.core.github import ReleaseInfo
 from reefkit_launcher.core.resolver import ResolvedRelease
 
@@ -21,6 +22,9 @@ class Status(Enum):
     DOWNLOADING = "Téléchargement…"
     INSTALLING = "Installation…"
     ERROR = "Erreur"
+    IN_DEVELOPMENT = "En développement"
+    PLANNED = "À venir"
+    TEST_INSTALLED = "Version de test"
 
 
 class Filter(Enum):
@@ -52,9 +56,33 @@ class AppView:
     error: str | None = None
     notes_unseen: bool = False
     postponed_version: str | None = None
+    # Developer test builds: only ever set when GitHub confirmed the signed-in account can read the
+    # private repository. ``None`` means the public view, identical for everyone else.
+    dev: DevAppState | None = None
 
     def with_(self, **changes: object) -> AppView:
         return replace(self, **changes)
+
+    @property
+    def available(self) -> bool:
+        return self.app.status is AppStatus.AVAILABLE
+
+    @property
+    def greyed(self) -> bool:
+        """Future applications: desaturated icon, still clickable to open their details."""
+        return not self.available
+
+    @property
+    def test_build(self) -> bool:
+        """A test build can be installed (developer access verified, an installable file exists)."""
+        return bool(self.dev and self.dev.release and self.app.published)
+
+    @property
+    def test_update_available(self) -> bool:
+        installation = self.installation
+        if not self.test_build or installation is None or not installation.development:
+            return False
+        return versions.is_newer(self.dev.release.version, installation.version)
 
     @property
     def installed(self) -> bool:
@@ -79,9 +107,15 @@ class AppView:
         if self.error:
             return Status.ERROR
         if self.installation is None:
+            if self.app.status is AppStatus.PLANNED:
+                return Status.PLANNED
+            if self.app.status is AppStatus.IN_DEVELOPMENT:
+                return Status.IN_DEVELOPMENT
             return Status.NOT_INSTALLED
         if self.update_available:
             return Status.UPDATE_AVAILABLE
+        if self.installation.development:
+            return Status.TEST_INSTALLED
         return Status.UP_TO_DATE
 
     @property
@@ -97,7 +131,7 @@ class AppView:
 
 @dataclass(frozen=True)
 class Action:
-    key: str  # install | launch | update | cancel | busy | retry | unavailable
+    key: str  # install | launch | update | cancel | busy | retry | unavailable | none
     label: str
     enabled: bool = True
 
@@ -110,13 +144,29 @@ def primary_action(view: AppView) -> Action:
         return Action("busy", "Installation en cours", enabled=False)
     if status is Status.ERROR:
         return Action("retry", "Réessayer")
+    if status in (Status.IN_DEVELOPMENT, Status.PLANNED):
+        return Action("none", "", enabled=False)  # details only; test builds have their own panel
     if status is Status.NOT_INSTALLED:
         if view.resolved is None:
             return Action("unavailable", "Indisponible", enabled=False)
         return Action("install", "Installer")
-    if status is Status.UPDATE_AVAILABLE:
+    if status is Status.UPDATE_AVAILABLE and view.available:
         return Action("update", "Mettre à jour")
     return Action("launch", "Lancer")
+
+
+def dev_build_action(view: AppView) -> Action | None:
+    """The developer panel's button; ``None`` when no verified test build can be installed."""
+    if not view.test_build:
+        return None
+    if view.task is not None:
+        return Action("busy", "Opération en cours", enabled=False)
+    installation = view.installation
+    if installation is not None and installation.development:
+        if view.test_update_available:
+            return Action("install-test", "Mettre à jour la version de test")
+        return Action("install-test", "Réinstaller la version de test")
+    return Action("install-test", "Installer la version de développement")
 
 
 def secondary_actions(view: AppView) -> list[Action]:
