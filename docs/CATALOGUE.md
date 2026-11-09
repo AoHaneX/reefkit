@@ -1,7 +1,7 @@
 # Catalogue ReefKit Launcher
 
-`catalog.json` décrit les applications ReefKit que **ReefKit Launcher** sait télécharger, installer et
-mettre à jour depuis GitHub Releases. Les règles de nommage sont celles de la
+`catalog.json` décrit les applications ReefKit : celles que **ReefKit Launcher** sait télécharger, installer et
+mettre à jour depuis GitHub Releases, et celles qui sont en développement ou prévues. Les règles de nommage sont celles de la
 [convention de release ReefKit](../../docs/conventions-releases.md). Le launcher embarque ce fichier ; ajouter une
 application ne demande **aucune modification du code**.
 
@@ -12,18 +12,39 @@ application ne demande **aucune modification du code**.
 | `validate_catalog.py` | Validation : structure, règles de cohérence, dépôts locaux, releases GitHub |
 | `tests/test_validate_catalog.py` | Tests du validateur (`python -m pytest tests`) |
 
+## Statuts
+
+| `status` | Bibliothèque | Fiche | Téléchargement public |
+| --- | --- | --- | --- |
+| `available` | Icône en couleur, statut d'installation | Installer, Lancer, Mettre à jour, notes de version | Oui |
+| `in-development` | Icône désaturée, badge « En développement » | Description et message « en cours de développement » | Non |
+| `planned` | Icône désaturée, badge « À venir » | Description et message « prévue » | Non |
+
+Le statut est fixé **par le catalogue uniquement**, jamais par la visibilité d'un dépôt GitHub. Les cartes grisées
+restent cliquables et ouvrent leur fiche. Seules les applications `available` sont interrogées sur GitHub. Les
+versions de test d'un testeur autorisé passent par un fichier local séparé (voir [DEVELOPPEUR.md](DEVELOPPEUR.md)) ;
+le catalogue ne contient jamais de dépôt privé.
+
 ## Champs d'une application
 
 | Champ | Sens |
 | --- | --- |
-| `id` | Identifiant unique et stable, en minuscules avec tirets (`manta-layers`). Ne jamais le changer. |
+| `id` | Identifiant unique et stable, en minuscules avec tirets (`manta-layers`). Ne jamais le changer, y compris en changeant de statut. |
 | `displayName`, `description` | Nom et description affichés |
-| `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée |
+| `status` | `available`, `in-development` ou `planned` (voir ci-dessus) |
+| `developmentBuilds` | Facultatif (`false`) : des versions de test existent pour des testeurs autorisés. La fiche publique le mentionne ; aucun dépôt n'est indiqué. |
+| `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée. La version grisée est calculée à l'affichage, le fichier n'est jamais modifié. |
+
+**Bloc de publication** : les champs suivants sont obligatoires pour une application `available`. Pour une
+application `in-development` ou `planned`, ils sont facultatifs mais vont **ensemble** (tous ou aucun) : les garder
+permet de passer à `available` sans rien perdre, et d'installer une version de test.
+
+| Champ | Sens |
+| --- | --- |
 | `distribution.repository` | Dépôt GitHub dont les releases sont lues |
-| `distribution.public` | `false` : le launcher n'affiche pas l'application ; `privateReason` dit pourquoi |
 | `distribution.publicRepository` | Facultatif : dépôt public qui porterait les binaires d'un code resté privé |
 | `distribution.channel` | `latest` : la dernière release publiée (ni brouillon, ni préversion). Le launcher sait aussi lire un futur canal `beta` (préversions comprises), non autorisé par le schéma en V1 |
-| `availableVersion` | Dernière version publiée connue, ou `null`. Le launcher interroge GitHub pour trouver plus récent. |
+| `availableVersion` | Dernière version publiée connue : obligatoire pour `available`, `null` sinon. Le launcher interroge GitHub pour trouver plus récent. |
 | `platform` | `windows` / `x64`, Windows 10 minimum |
 | `tag` | `v{version}` |
 | `assets` | Noms selon la convention ; `{version}` est remplacé par `MAJOR.MINOR.PATCH` |
@@ -60,15 +81,38 @@ python reefkit\validate_catalog.py --repos apps
 $env:GITHUB_TOKEN = gh auth token; python reefkit\validate_catalog.py --repos apps --online
 ```
 
-- sans option : structure et règles (identifiants, exécutables et AppId uniques, noms conformes, exécutable à la
-  racine, intervalles `legacy` cohérents, application privée justifiée…) ; le schéma est aussi appliqué si le
+- sans option : structure et règles (identifiants, exécutables et AppId uniques, statut, bloc de publication complet,
+  noms conformes, exécutable à la racine, intervalles `legacy` cohérents…) ; le schéma est aussi appliqué si le
   paquet `jsonschema` est installé ;
 - `--repos apps` : chaque dépôt sous `apps/` décrit la même application dans `packaging/release.json` et garde le
   même AppId dans son script Inno Setup ;
-- `--online` : `availableVersion` existe sur GitHub, est publiée, ses fichiers se résolvent (convention ou
-  `legacy`), et signale une release plus récente. Un dépôt privé est ignoré sans `GITHUB_TOKEN`.
+- `--online` : pour chaque application `available`, `availableVersion` existe sur GitHub, est publiée, ses
+  fichiers se résolvent (convention ou `legacy`), et signale une release plus récente.
 
 ## Ajouter une application
+
+Une application suit trois étapes, **sans changer d'`id`** :
+
+1. **Prévue** : `id`, `displayName`, `description`, `status: "planned"` (et `icon` si la mascotte officielle
+   existe déjà). Elle apparaît grisée, badge « À venir ».
+2. **En développement** : `status: "in-development"` ; ajouter le bloc de publication dès que le dépôt, l'exécutable et
+   l'installeur sont connus, avec `availableVersion: null` (nécessaire pour installer une version de test).
+3. **Disponible** : après la première release publiée, `status: "available"` et `availableVersion`.
+
+Exemple d'application prévue (Nautilink, nom de travail de la fiche
+[specifications-synchronisation.md](../../docs/specifications-synchronisation.md)) :
+
+```json
+{
+  "id": "nautilink",
+  "displayName": "Nautilink",
+  "description": "Synchronisation de fichiers et de dossiers entre le PC et un disque externe…",
+  "status": "planned",
+  "developmentBuilds": false
+}
+```
+
+Pour publier :
 
 1. Dans le dépôt de l'application :
    - copier `packaging/reefkit_release.py` et `tests/test_reefkit_release.py` depuis un dépôt existant, sans les
@@ -83,9 +127,10 @@ $env:GITHUB_TOKEN = gh auth token; python reefkit\validate_catalog.py --repos ap
    - dans le script de build, appeler `reefkit_release.py version --tag`, puis `finalize` et `smoke` ;
    - copier un workflow existant (`release.yml`) et adapter les noms ;
    - tenir un `CHANGELOG.md` avec des sections `## X.Y.Z`.
-2. Dans `catalog.json`, ajouter l'entrée (copier une application existante), avec `availableVersion: null` et
-   `public: false` tant qu'aucune release n'est publiée, et `compatibility.legacy: []` pour une nouvelle application.
+2. Dans `catalog.json`, compléter l'entrée (copier le bloc de publication d'une application existante), avec
+   `availableVersion: null` et `status: "in-development"` tant qu'aucune release n'est publiée, et
+   `compatibility.legacy: []` pour une nouvelle application.
    Copier la mascotte officielle en PNG 256 px dans `src/reefkit_launcher/assets/apps/<id>.png` et renseigner `icon`.
    Le dépôt doit appartenir à un compte de `ALLOWED_OWNERS` (`core/catalog.py`, aujourd'hui `AoHaneX`).
 3. Lancer `python reefkit\validate_catalog.py --repos apps` et les tests du validateur.
-4. Après la première release publiée : `availableVersion`, `public: true`, puis `--online`.
+4. Après la première release publiée : `availableVersion`, `status: "available"`, puis `--online`.

@@ -1,0 +1,11 @@
+{
+  "$comment": "Exemple anonymisé (voir docs/DEVELOPPEUR.md). Copier vers %LOCALAPPDATA%\\ReefKit\\developer.json, puis remplacer OWNER/PRIVATE_REPO par le vrai dépôt. Aucun jeton ici : l'authentification passe par GitHub CLI.",
+  "version": 1,
+  "private_apps": {
+    "narwhave": {
+      "repository": "OWNER/PRIVATE_REPO",
+      "channel": "prerelease",
+      "asset_pattern": "Narwhave-v*-win64.zip"
+    }
+  }
+}

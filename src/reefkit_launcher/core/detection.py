@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from reefkit_launcher.core import versions, windows
 from reefkit_launcher.core.catalog import AppEntry
-from reefkit_launcher.core.storage import InstallRecord
+from reefkit_launcher.core.storage import STABLE, InstallRecord
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +21,11 @@ class Installation:
     version: str | None
     directory: Path
     source: str  # human-readable origin, for the details page and logs
+    channel: str = STABLE  # stable | development (test build installed from a developer repository)
+
+    @property
+    def development(self) -> bool:
+        return self.channel != STABLE
 
     @property
     def managed(self) -> bool:
@@ -54,18 +59,20 @@ def _file_version(path: Path, probes: Probes) -> str | None:
 def detect(app: AppEntry, record: InstallRecord | None, probes: Probes | None = None) -> Installation | None:
     """Order: the launcher's own record (verified on disk), the Inno Setup uninstall entry, the default folder."""
     probes = probes or Probes()
+    if not app.executable_name:
+        return None  # planned or in development without publication details: nothing can be installed
     if record is not None:
         exe = Path(record.executable)
         if _exe_ok(exe, app.executable_name):
             if record.kind == "installer":
                 installed = _from_uninstall(app, probes)
                 if installed is not None:
-                    return installed
+                    return replace(installed, channel=record.channel)
             version = record.version
             if record.kind == "manual":
                 version = _file_version(exe, probes) or record.version
             directory = Path(record.directory) if record.directory else exe.parent
-            return Installation(record.kind, exe, version, directory, _source(record.kind))
+            return Installation(record.kind, exe, version, directory, _source(record.kind), record.channel)
         log.info("detect.record_stale app=%s exe=%s", app.id, exe)
 
     installed = _from_uninstall(app, probes)

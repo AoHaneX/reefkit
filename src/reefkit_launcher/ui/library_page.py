@@ -18,11 +18,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from reefkit_launcher.core.library import AppView, Filter, apply_filter
+from reefkit_launcher.core.library import AppView, Filter, Status, apply_filter
 from reefkit_launcher.ui.controller import Controller
-from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, FlowLayout, app_pixmap, badge_dot, status_text
+from reefkit_launcher.ui.widgets import (
+    STATUS_TONES,
+    TEST_BUILD_LABEL,
+    Chip,
+    FlowLayout,
+    app_pixmap,
+    badge_dot,
+    status_text,
+)
 
-TILE_WIDTH, TILE_HEIGHT, ICON = 196, 232, 112
+TILE_WIDTH, TILE_HEIGHT, ICON = 196, 246, 112
 
 
 class AppTile(QFrame):
@@ -51,18 +59,28 @@ class AppTile(QFrame):
         chips.addWidget(self.chip)
         chips.addWidget(self.new_chip)
         chips.addStretch()
+        # Developer mode only: a verified test build exists (second row, the tile is narrow).
+        test_row = QHBoxLayout()
+        test_row.addStretch()
+        self.test_chip = Chip(TEST_BUILD_LABEL, "test")
+        test_row.addWidget(self.test_chip)
+        test_row.addStretch()
         layout.addWidget(self.icon)
         layout.addWidget(self.name)
         layout.addStretch()
         layout.addLayout(chips)
+        layout.addLayout(test_row)
         self.app_id = view.app.id
         self.update_view(view)
 
     def update_view(self, view: AppView) -> None:
-        pixmap = app_pixmap(view.app, ICON, installed=view.installed)
+        pixmap = app_pixmap(view.app, ICON, greyed=view.greyed)
         if view.update_available:
             pixmap = badge_dot(pixmap)
         self.icon.setPixmap(pixmap)
+        self.setProperty("greyed", "true" if view.greyed else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
         self.name.setText(view.app.display_name)
         self.name.setProperty("installed", "true" if view.installed else "false")
         self.name.style().unpolish(self.name)
@@ -70,7 +88,10 @@ class AppTile(QFrame):
         self.chip.setText(status_text(view))
         self.chip.set_tone(STATUS_TONES[view.status])
         self.new_chip.setVisible(view.notes_unseen)
+        self.test_chip.setVisible(view.test_build and view.task is None and view.status is not Status.TEST_INSTALLED)
         tip = f"{view.app.display_name} — {view.status.value}"
+        if view.greyed:
+            tip += "\nCliquez pour voir la fiche."
         if view.installation and view.installation.version:
             tip += f"\nVersion installée : {view.installation.version}"
         if view.latest_version:

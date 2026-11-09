@@ -4,6 +4,7 @@ import pytest
 from tests.conftest import ROOT
 
 from reefkit_launcher.core.catalog import (
+    AppStatus,
     CatalogError,
     CatalogStore,
     parse_catalog,
@@ -17,21 +18,33 @@ def app(data, app_id):
 
 
 def test_shipped_catalogue_is_valid(catalog):
-    assert {entry.id for entry in catalog.applications} == {"shrimpit", "manta-layers", "narwhave"}
+    statuses = {entry.id: entry.status for entry in catalog.applications}
+    assert statuses == {
+        "shrimpit": AppStatus.AVAILABLE,
+        "manta-layers": AppStatus.AVAILABLE,
+        "narwhave": AppStatus.IN_DEVELOPMENT,
+        "nautilink": AppStatus.PLANNED,
+    }
     shrimpit = catalog.get("shrimpit")
     assert shrimpit.repository == "AoHaneX/Shrimp-it"
     assert shrimpit.assets.format("1.2.0").portable == "ShrimpIt-v1.2.0-win64.zip"
     assert shrimpit.installer.silent_arguments == ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER")
 
 
-def test_private_applications_are_hidden(catalog):
-    assert "narwhave" not in {entry.id for entry in catalog.visible}
+def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog):
+    assert {entry.id for entry in catalog.visible} == {"shrimpit", "manta-layers", "narwhave", "nautilink"}
+    assert {entry.id for entry in catalog.visible if entry.public_downloads} == {"shrimpit", "manta-layers"}
+    narwhave, nautilink = catalog.get("narwhave"), catalog.get("nautilink")
+    assert narwhave.published and not narwhave.public_downloads  # install details kept for later
+    assert not nautilink.published and nautilink.repository == "" and nautilink.icon is None
 
 
 def test_icons_exist_in_launcher_assets(catalog):
     for entry in catalog.applications:
-        assert entry.icon is not None
-        assert (ROOT / "src" / "reefkit_launcher" / "assets" / "apps" / entry.icon).is_file()
+        if entry.published:
+            assert entry.icon is not None  # published apps show their official mascot
+        if entry.icon is not None:
+            assert (ROOT / "src" / "reefkit_launcher" / "assets" / "apps" / entry.icon).is_file()
 
 
 @pytest.mark.parametrize(

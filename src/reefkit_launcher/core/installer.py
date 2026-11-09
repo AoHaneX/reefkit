@@ -33,7 +33,7 @@ from reefkit_launcher.core.downloader import (
 from reefkit_launcher.core.github import AssetInfo
 from reefkit_launcher.core.http import NetworkError, Transport
 from reefkit_launcher.core.resolver import ResolvedRelease, hashes_from_release_notes, parse_checksums_file
-from reefkit_launcher.core.storage import InstallRecord, PreviousVersion, StateStore
+from reefkit_launcher.core.storage import STABLE, InstallRecord, PreviousVersion, StateStore
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +76,9 @@ class Progress:
 
 
 ProgressCallback = Callable[[Progress], None]
+# Supplies the verified package of an asset (path of a file the installer may delete afterwards). The public
+# channel downloads from github.com; developer builds are fetched through GitHub CLI (see devaccess).
+PackageFetcher = Callable[[AssetInfo, ProgressCallback, Callable[[], bool]], Path]
 
 
 class InstallManager:
@@ -189,6 +192,8 @@ class InstallManager:
         current: Installation | None,
         progress: ProgressCallback = lambda _p: None,
         cancelled: Callable[[], bool] = lambda: False,
+        fetch: PackageFetcher | None = None,
+        channel: str = STABLE,
     ) -> InstallRecord:
         asset = resolved.portable
         if asset is None:
@@ -201,7 +206,10 @@ class InstallManager:
                 self.ensure_not_running(current)
             root = self.versions_dir(app.id)
             ensure_free_space(self.apps_root, asset.size * 3)
-            package = self._download(resolved, asset, progress, cancelled)
+            if fetch is not None:
+                package = fetch(asset, progress, cancelled)
+            else:
+                package = self._download(resolved, asset, progress, cancelled)
 
             progress(Progress("extract"))
             root.mkdir(parents=True, exist_ok=True)
@@ -235,7 +243,8 @@ class InstallManager:
 
             previous = None
             if current is not None and current.kind == "portable" and current.directory.resolve() != target.resolve():
-                previous = PreviousVersion(current.version, str(current.directory))
+                old = self.state.record(app.id)
+                previous = PreviousVersion(current.version, str(current.directory), old.channel if old else STABLE)
             record = InstallRecord(
                 kind="portable",
                 executable=str(target / resolved.executable_relative_path),
@@ -243,13 +252,20 @@ class InstallManager:
                 directory=str(target),
                 installed_at=datetime.now().isoformat(timespec="seconds"),
                 previous=previous,
+                channel=channel,
             )
             self.state.set_record(app.id, record)
             if displaced is not None:
                 shutil.rmtree(displaced, ignore_errors=True)
             self._prune(app.id, record)
             progress(Progress("done"))
-            log.info("install.portable app=%s version=%s legacy=%s", app.id, resolved.version, resolved.legacy)
+            log.info(
+                "install.portable app=%s version=%s legacy=%s channel=%s",
+                app.id,
+                resolved.version,
+                resolved.legacy,
+                channel,
+            )
             return record
         except PermissionError as error:
             raise InstallError(f"Accès refusé : {error.filename or error}") from error
@@ -293,7 +309,8 @@ class InstallManager:
                 version=record.previous.version,
                 directory=str(previous_dir),
                 installed_at=datetime.now().isoformat(timespec="seconds"),
-                previous=PreviousVersion(record.version, record.directory),
+                previous=PreviousVersion(record.version, record.directory, record.channel),
+                channel=record.previous.channel,
             )
             self.state.set_record(app.id, restored)
             log.info("install.rollback app=%s from=%s to=%s", app.id, record.version, restored.version)
@@ -310,6 +327,8 @@ class InstallManager:
         current: Installation | None,
         progress: ProgressCallback = lambda _p: None,
         cancelled: Callable[[], bool] = lambda: False,
+        fetch: PackageFetcher | None = None,
+        channel: str = STABLE,
     ) -> InstallRecord:
         """Run a verified Inno Setup installer with the catalogue's arguments, then detect the result."""
         if app.installer is None or app.installer.technology != "inno-setup" or resolved.installer is None:
@@ -318,7 +337,10 @@ class InstallManager:
         package: Path | None = None
         try:
             self.ensure_not_running(current)
-            package = self._download(resolved, resolved.installer, progress, cancelled)
+            if fetch is not None:
+                package = fetch(resolved.installer, progress, cancelled)
+            else:
+                package = self._download(resolved, resolved.installer, progress, cancelled)
             if cancelled():
                 raise InstallError("Installation annulée.")
             progress(Progress("install"))
@@ -345,9 +367,10 @@ class InstallManager:
             record = InstallRecord(
                 kind="installer",
                 executable=str(found.executable),
-                version=found.version or resolved.version,
+                version=resolved.version if channel != STABLE else found.version or resolved.version,
                 directory=str(found.directory),
                 installed_at=datetime.now().isoformat(timespec="seconds"),
+                channel=channel,
             )
             self.state.set_record(app.id, record)
             progress(Progress("done"))

@@ -133,7 +133,7 @@ class Sidebar(QFrame):
         button = self.app_buttons.get(view.app.id)
         if button is None:
             return
-        pixmap = app_pixmap(view.app, ICON_SIZE * 2, installed=view.installed)
+        pixmap = app_pixmap(view.app, ICON_SIZE * 2, greyed=view.greyed)
         if view.update_available:
             pixmap = badge_dot(pixmap)
         elif view.notes_unseen:
@@ -142,6 +142,8 @@ class Sidebar(QFrame):
         tip = view.app.display_name
         if view.update_available and view.resolved:
             tip += f" — mise à jour {view.resolved.version} disponible"
+        elif view.greyed and not view.installed:
+            tip += f" — {view.app.status.label.lower()}"
         elif not view.installed:
             tip += " — non installée"
         button.setToolTip(tip)
