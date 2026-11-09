@@ -1,7 +1,8 @@
 """ReefKit visual charter for the launcher.
 
-Source of truth: ``assets/design/reef_tokens.json``, a verbatim copy of ``design-tokens.json`` from
-*Reef-Design-System-2026-10-13-v0.2* (the same copy Narwhave ships). Values the official file does not
+Source of truth: ``assets/design/reef_tokens.json``, a verbatim copy of
+``Reefkit/reef-design/design-tokens.json`` (Reef Design System v0.2, formerly
+*Reef-Design-System-2026-10-13-v0.2*; the same copy Narwhave ships). Values the official file does not
 define come from Shrimp'It / Narwhave code and are listed in ``EXTENSIONS`` with their provenance.
 Never edit the JSON copy by hand: replace it with a newer official export.
 """

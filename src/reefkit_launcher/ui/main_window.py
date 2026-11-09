@@ -171,6 +171,12 @@ class MainWindow(QMainWindow):
                 self.controller.save_settings()
                 self.tray.notify(APP_NAME, "ReefKit reste disponible dans la zone de notification.")
             return
+        installing = self.controller.installing()
+        if installing:
+            self._refuse_quit_while_installing(installing)
+            event.ignore()
+            self._quitting = False
+            return
         if self.controller.busy() and not self._confirm_quit_while_busy():
             event.ignore()
             self._quitting = False
@@ -179,6 +185,16 @@ class MainWindow(QMainWindow):
         self.controller.shutdown()
         event.accept()
         QApplication.quit()
+
+    def _refuse_quit_while_installing(self, names: list[str]) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        QMessageBox.information(
+            self,
+            "Quitter ReefKit",
+            f"Installation en cours ({', '.join(names)}) : cette étape ne peut pas être interrompue. "
+            "ReefKit pourra être fermé dès qu'elle sera terminée.",
+        )
 
     def _confirm_quit_while_busy(self) -> bool:
         from PySide6.QtWidgets import QMessageBox

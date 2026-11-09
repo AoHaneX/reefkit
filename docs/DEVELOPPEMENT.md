@@ -51,6 +51,9 @@ réinstalle le package si l'installation éditable pointe ailleurs (dossier reno
 
 ## Vérifications
 
+Les mêmes contrôles (sauf `--repos`) tournent sur GitHub Actions à chaque pull request et sur `main`
+(`.github/workflows/checks.yml`, Windows, Python 3.13).
+
 ```powershell
 $env:QT_QPA_PLATFORM = "offscreen"     # tests d'interface sans fenêtre
 .venv\Scripts\python -m pytest
