@@ -3,9 +3,9 @@ import stat
 import zipfile
 
 import pytest
-from tests.conftest import make_zip
 
 from reefkit_launcher.core import archive
+from tests.conftest import make_zip
 
 
 def write(tmp_path, data: bytes):

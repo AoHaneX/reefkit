@@ -170,6 +170,35 @@ class SettingsPage(QWidget):
         box.addLayout(remote_row)
         root.addWidget(frame)
 
+        # Developer access (optional, for authorised testers only).
+        frame, box = _section(
+            "Accès développeur",
+            "Facultatif, réservé aux testeurs autorisés : installe des versions de test depuis des dépôts GitHub "
+            "privés en réutilisant la connexion de GitHub CLI. ReefKit n'enregistre aucun jeton ; l'accès à chaque "
+            "dépôt est vérifié auprès de GitHub.",
+        )
+        row, self.gh_state = _value_row("GitHub CLI")
+        box.addLayout(row)
+        row, self.gh_session = _value_row("Session GitHub")
+        box.addLayout(row)
+        row, self.dev_config = _value_row("Configuration locale")
+        box.addLayout(row)
+        row, self.dev_apps = _value_row("Versions de test")
+        box.addLayout(row)
+        dev_buttons = QHBoxLayout()
+        self.gh_connect = QPushButton("Connecter GitHub")
+        self.gh_connect.clicked.connect(self._connect_github)
+        self.gh_refresh = QPushButton("Rafraîchir la session")
+        self.gh_refresh.clicked.connect(controller.refresh_developer)
+        open_config = QPushButton("Ouvrir le dossier de configuration")
+        open_config.clicked.connect(lambda: self._open(controller.paths.home))
+        for button in (self.gh_connect, self.gh_refresh, open_config):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            dev_buttons.addWidget(button)
+        dev_buttons.addStretch()
+        box.addLayout(dev_buttons)
+        root.addWidget(frame)
+
         # General.
         frame, box = _section("Général")
         row, version = _value_row("Version de ReefKit")
@@ -197,6 +226,7 @@ class SettingsPage(QWidget):
         root.addWidget(self.tokens, 0, Qt.AlignmentFlag.AlignLeft)
 
         controller.checking_changed.connect(self._checking)
+        controller.developer_changed.connect(self._show_developer)
         self.refresh()
 
     def refresh(self) -> None:
@@ -231,6 +261,75 @@ class SettingsPage(QWidget):
         sources = {"bundled": "livré avec ReefKit", "cache": "distant (copie en cache)", "remote": "distant"}
         self.catalog_info.setText(f"{sources.get(catalog.source, catalog.source)}, mis à jour le {catalog.updated}")
         self._show_last_check()
+        self._show_developer()
+
+    def _show_developer(self) -> None:
+        """GitHub CLI, session, local configuration and the verified test builds; never a token or CLI output."""
+        controller = self.controller
+        installed = controller.developer.provider.available()
+        self.gh_state.setText(
+            "installé"
+            if installed
+            else "non installé — installez-le avec « winget install --id GitHub.cli » ou depuis "
+            "https://cli.github.com, puis cliquez sur « Connecter GitHub »."
+        )
+        snapshot = controller.dev_snapshot
+        session = snapshot.session if snapshot else None
+        if controller.dev_refreshing:
+            session_text = "vérification…"
+        elif session is None:
+            session_text = "non vérifiée — cliquez sur « Rafraîchir la session »."
+        elif session.signed_in:
+            session_text = f"connecté en tant que {session.login}"
+        elif session.state == "signed-out":
+            session_text = "non connecté — cliquez sur « Connecter GitHub »."
+        else:
+            session_text = session.message or "indisponible"
+        self.gh_session.setText(session_text)
+        config = controller.paths.developer_file
+        if snapshot and snapshot.config_error:
+            config_text = f"{config} — {snapshot.config_error}"
+        elif config.is_file():
+            count = len(snapshot.apps) if snapshot else 0
+            config_text = f"{config}" + (f" — {count} application(s) du catalogue configurée(s)" if snapshot else "")
+        else:
+            config_text = f"absente (facultative) : {config} — voir la documentation développeur."
+        self.dev_config.setText(config_text)
+        lines = []
+        if snapshot and session and session.signed_in:
+            names = {app.id: app.display_name for app in controller.catalog.visible}
+            for app_id, state in sorted(snapshot.apps.items()):
+                name = names.get(app_id, app_id)
+                if state.granted and state.release:
+                    lines.append(f"{name} : accès vérifié, version de test {state.release.version}")
+                elif state.granted:
+                    lines.append(f"{name} : accès vérifié — {state.problem or 'aucune version de test'}")
+                elif state.access == "denied":
+                    lines.append(f"{name} : aucun accès avec ce compte")
+                else:
+                    lines.append(f"{name} : {state.problem or 'non vérifié'}")
+        self.dev_apps.setText("\n".join(lines) or "—")
+        self.gh_connect.setEnabled(not controller.dev_refreshing)
+        self.gh_refresh.setEnabled(installed and not controller.dev_refreshing)
+
+    def _connect_github(self) -> None:
+        if not self.controller.developer.provider.available():
+            QMessageBox.information(
+                self,
+                "GitHub CLI",
+                "GitHub CLI n'est pas installé. Installez-le avec « winget install --id GitHub.cli » "
+                "(ou depuis https://cli.github.com), puis revenez ici.",
+            )
+            return
+        if self.controller.connect_github():
+            QMessageBox.information(
+                self,
+                "Connecter GitHub",
+                "Une fenêtre GitHub CLI s'est ouverte : suivez la connexion dans votre navigateur, puis cliquez sur "
+                "« Rafraîchir la session ».",
+            )
+        else:
+            QMessageBox.warning(self, "Connecter GitHub", "Impossible de lancer GitHub CLI.")
 
     def _show_last_check(self) -> None:
         last = self.controller.settings.last_check

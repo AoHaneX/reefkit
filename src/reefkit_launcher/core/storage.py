@@ -68,10 +68,16 @@ class Settings:
         return cls()
 
 
+# Release channel of an installation: the public releases, or a test build from a developer repository.
+STABLE = "stable"
+DEVELOPMENT = "development"
+
+
 @dataclass
 class PreviousVersion:
     version: str | None
     directory: str
+    channel: str = STABLE
 
 
 @dataclass
@@ -89,6 +95,11 @@ class InstallRecord:
     directory: str = ""
     installed_at: str = ""
     previous: PreviousVersion | None = None
+    channel: str = STABLE
+
+    @property
+    def development(self) -> bool:
+        return self.channel == DEVELOPMENT
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InstallRecord | None:
@@ -101,6 +112,7 @@ class InstallRecord:
                 directory=str(data.get("directory", "")),
                 installed_at=str(data.get("installed_at", "")),
                 previous=PreviousVersion(**previous) if isinstance(previous, dict) else None,
+                channel=DEVELOPMENT if data.get("channel") == DEVELOPMENT else STABLE,
             )
         except (KeyError, TypeError):
             return None

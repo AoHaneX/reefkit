@@ -61,9 +61,24 @@ def test_rule_violations_are_reported(catalog, change, message):
     assert any(message in error for error in errors(catalog)), errors(catalog)
 
 
-def test_private_application_must_say_why(catalog):
-    del app(catalog, "narwhave")["distribution"]["privateReason"]
-    assert any("privateReason" in error for error in errors(catalog))
+def test_status_replaces_the_old_public_flag(catalog):
+    app(catalog, "narwhave")["distribution"]["public"] = False
+    assert any("remplacés par status" in error for error in errors(catalog))
+
+
+@pytest.mark.parametrize(
+    ("app_id", "change", "message"),
+    [
+        ("nautilink", lambda a: a.update(status="soon"), "status"),
+        ("nautilink", lambda a: a.update(install={"types": ["portable"], "preferred": "portable"}), "incomplet"),
+        ("narwhave", lambda a: a.update(availableVersion="0.3.0"), "null tant que"),
+        ("shrimpit", lambda a: a.update(availableVersion=None), "disponible doit avoir"),
+        ("nautilink", lambda a: a.update(developmentBuilds="yes"), "developmentBuilds"),
+    ],
+)
+def test_status_rules(catalog, app_id, change, message):
+    change(app(catalog, app_id))
+    assert any(message in error for error in errors(catalog)), errors(catalog)
 
 
 def test_overlapping_legacy_rules_are_reported(catalog):

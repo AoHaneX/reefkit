@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
 )
 
 from reefkit_launcher.core import windows
-from reefkit_launcher.core.library import Status, human_size, primary_action, secondary_actions
+from reefkit_launcher.core.catalog import AppStatus
+from reefkit_launcher.core.library import Status, dev_build_action, human_size, primary_action, secondary_actions
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
@@ -135,9 +136,14 @@ class AppPage(QWidget):
         self.error = QLabel()
         self.error.setObjectName("warning")
         self.error.setWordWrap(True)
+        # Planned / in development: what the details page says instead of a download button.
+        self.lifecycle = QLabel()
+        self.lifecycle.setObjectName("accent")
+        self.lifecycle.setWordWrap(True)
         info.addWidget(self.name)
         info.addWidget(self.description)
         info.addLayout(chips)
+        info.addWidget(self.lifecycle)
         info.addSpacing(4)
         info.addLayout(actions)
         info.addWidget(self.progress)
@@ -146,6 +152,40 @@ class AppPage(QWidget):
         info.addStretch()
         self.header.addLayout(info, 1)
         root.addWidget(header_frame)
+
+        # Developer test build: only built when GitHub confirmed access to the private repository.
+        self.dev_frame, dev_box = panel()
+        dev_header = QHBoxLayout()
+        dev_title = QLabel("Version de test")
+        dev_title.setObjectName("section")
+        self.dev_chip = Chip("Accès développeur vérifié", "test")
+        dev_header.addWidget(dev_title)
+        dev_header.addWidget(self.dev_chip)
+        dev_header.addStretch()
+        self.dev_link = QPushButton("Voir la release de test sur GitHub")
+        self.dev_link.setObjectName("link")
+        self.dev_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dev_link.clicked.connect(self._open_dev_release)
+        dev_header.addWidget(self.dev_link)
+        dev_box.addLayout(dev_header)
+        self.dev_info = QLabel()
+        self.dev_info.setObjectName("fieldValue")
+        self.dev_info.setWordWrap(True)
+        self.dev_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.dev_hint = QLabel()
+        self.dev_hint.setObjectName("muted")
+        self.dev_hint.setWordWrap(True)
+        self.dev_problem = QLabel()
+        self.dev_problem.setObjectName("warning")
+        self.dev_problem.setWordWrap(True)
+        self.dev_button = QPushButton()
+        self.dev_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dev_button.clicked.connect(self._dev_clicked)
+        dev_box.addWidget(self.dev_info)
+        dev_box.addWidget(self.dev_hint)
+        dev_box.addWidget(self.dev_problem)
+        dev_box.addWidget(self.dev_button, 0, Qt.AlignmentFlag.AlignLeft)
+        root.addWidget(self.dev_frame)
 
         # Details grid.
         details_frame, details_box = panel()
@@ -232,6 +272,9 @@ class AppPage(QWidget):
         notes_box.addWidget(self.notes, 1)
         notes_box.addWidget(self.notes_empty)
         root.addWidget(notes_frame, 1)
+        self.notes_frame = notes_frame
+        self.bottom_stretch = QWidget()
+        root.addWidget(self.bottom_stretch, 1)
 
         controller.view_changed.connect(self._maybe_refresh)
         controller.views_changed.connect(self.refresh)
@@ -260,7 +303,7 @@ class AppPage(QWidget):
                 self.back_to_library.emit()
             return
         app, installation, release = view.app, view.installation, view.release
-        self.icon.setPixmap(app_pixmap(app, 160, installed=view.installed))
+        self.icon.setPixmap(app_pixmap(app, 160, greyed=view.greyed))
         self.name.setText(app.display_name)
         self.description.setText(app.description or "Aucune description.")
         self.status_chip.setText(status_text(view))
@@ -275,6 +318,17 @@ class AppPage(QWidget):
         self.primary.setText(action.label)
         self.primary.setEnabled(action.enabled)
         self.primary.setProperty("action", action.key)
+        self.primary.setVisible(action.key != "none")
+        lifecycle = ""
+        if app.status is AppStatus.IN_DEVELOPMENT:
+            lifecycle = "Cette application est en cours de développement. Aucune version publique n'est disponible."
+        elif app.status is AppStatus.PLANNED:
+            lifecycle = "Cette application est prévue dans la suite ReefKit. Elle n'est pas encore téléchargeable."
+        if lifecycle and app.development_builds:
+            lifecycle += " Des versions de test sont réservées aux testeurs autorisés."
+        self.lifecycle.setText(lifecycle)
+        self.lifecycle.setVisible(bool(lifecycle))
+        self._refresh_dev(view)
         secondary = secondary_actions(view)
         self.secondary.setVisible(bool(secondary))
         if secondary:
@@ -305,9 +359,13 @@ class AppPage(QWidget):
         f["published"].setText(format_date(release.published_at) if release else "—")
         f["size"].setText(human_size(view.download_size))
         f["status"].setText((view.release_error and f"{view.status.value} — {view.release_error}") or view.status.value)
-        f["source"].setText(installation.source if installation else "—")
+        source = installation.source if installation else "—"
+        if installation is not None and installation.development:
+            source += " · version de test"
+        f["source"].setText(source)
         f["location"].setText(str(installation.directory) if installation else "—")
         self.repo_link.setText(f"Dépôt GitHub : {app.repository}")
+        self.repo_link.setVisible(app.public_downloads)
 
         notes = []
         if release is not None and view.resolved is None:
@@ -333,12 +391,14 @@ class AppPage(QWidget):
         self.rollback.setVisible(bool(previous) and not busy)
         self.rollback.setText(f"Restaurer la version {previous}" if previous else "")
         manual = installation is not None and installation.kind == "manual"
-        self.pick_exe.setVisible(installation is None and not busy)
+        self.pick_exe.setVisible(installation is None and not busy and app.published)
         self.forget.setVisible(manual and not busy)
         self.postpone.setVisible(
             view.update_available and not busy and view.postponed_version != (view.resolved and view.resolved.version)
         )
 
+        self.notes_frame.setVisible(view.available)
+        self.bottom_stretch.setVisible(not view.available)
         self.release_link.setVisible(release is not None)
         if release is None:
             self.notes_meta.setText("")
@@ -358,6 +418,79 @@ class AppPage(QWidget):
                 self.notes.hide()
                 self.notes_empty.show()
                 self.notes_empty.setText("Cette release ne contient pas de notes de version.")
+
+    def _refresh_dev(self, view) -> None:
+        """The test-build panel exists only for a verified developer; everyone else sees the public page."""
+        dev = view.dev
+        self.dev_frame.setVisible(dev is not None)
+        if dev is None:
+            return
+        release = dev.release
+        self.dev_link.setVisible(bool(release and release.html_url.startswith("https://github.com/")))
+        if release is not None:
+            kind = "installeur Windows" if release.asset.kind == "installer" else "archive portable"
+            channel = "pré-release" if release.prerelease else "release"
+            self.dev_info.setText(
+                f"Version {release.version} ({channel}) · publiée le {format_date(release.published_at)}\n"
+                f"{release.asset.name} · {kind} · {human_size(release.asset.size)}"
+            )
+            hints = [
+                "Empreinte SHA-256 fournie par GitHub : le fichier sera vérifié."
+                if release.asset.sha256 or release.checksums
+                else "Aucune empreinte SHA-256 fournie : seule la taille du fichier sera vérifiée."
+            ]
+            if view.installation is not None and view.installation.development:
+                hints.append(f"Version de test installée : {view.installation.version or 'inconnue'}.")
+            if not view.app.published:
+                hints.append(
+                    "Le catalogue ne décrit pas encore l'exécutable de cette application : installation impossible."
+                )
+            self.dev_hint.setText("\n".join(hints))
+        else:
+            self.dev_info.setText("Aucune version de test installable.")
+            self.dev_hint.setText("")
+        self.dev_hint.setVisible(bool(self.dev_hint.text()))
+        self.dev_problem.setText(dev.problem or "")
+        self.dev_problem.setVisible(bool(dev.problem))
+        action = dev_build_action(view)
+        self.dev_button.setVisible(action is not None)
+        if action is not None:
+            self.dev_button.setText(action.label)
+            self.dev_button.setEnabled(action.enabled)
+
+    def _dev_clicked(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view is None or not view.test_build:
+            return
+        release = view.dev.release
+        integrity = (
+            "Son empreinte SHA-256 sera vérifiée."
+            if release.asset.sha256 or release.checksums
+            else "Aucune empreinte n'est fournie : seule sa taille sera vérifiée."
+        )
+        if release.asset.kind == "installer":
+            consequence = (
+                "Après vérification, l'installeur sera exécuté avec les options du catalogue "
+                "(installation pour votre compte, sans droits d'administrateur)."
+            )
+        else:
+            consequence = (
+                "L'archive sera extraite dans le dossier de ReefKit ; rien n'est exécuté avant que vous lanciez."
+            )
+        answer = QMessageBox.question(
+            self,
+            "Installer une version de test",
+            f"Télécharger {release.asset.name} ({human_size(release.asset.size)}), version de test "
+            f"{release.version} de {view.app.display_name} ?\n\n{integrity}\n{consequence}\n\n"
+            "Une version de test peut être instable. Vos données sont conservées.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.controller.install_dev(view.app.id)
+
+    def _open_dev_release(self) -> None:
+        view = self.controller.view(self.app_id) if self.app_id else None
+        if view and view.dev and view.dev.release and view.dev.release.html_url.startswith("https://github.com/"):
+            QDesktopServices.openUrl(QUrl(view.dev.release.html_url))
 
     # --- actions --------------------------------------------------------------------------------------
 

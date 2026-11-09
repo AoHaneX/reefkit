@@ -9,6 +9,10 @@
 - Charte : `assets/design/reef_tokens.json` est une copie exacte du Reef Design System ; ne pas la modifier à la main,
   ajouter les valeurs manquantes dans `ui/theme.py:EXTENSIONS` avec leur provenance. Ne jamais inventer de mascotte.
 - Ne jamais changer l'AppId Inno Setup de `packaging/reefkit.iss`.
+- Accès développeur (`core/devaccess.py`) : jamais de `gh auth token`, de jeton dans le code, le catalogue, les
+  journaux ou `developer.json` ; toujours vérifier les droits auprès de GitHub ; `developer.json` n'est jamais
+  embarqué ni versionné avec de vrais dépôts. Le statut d'une application vient du catalogue, jamais de la
+  visibilité de son dépôt.
 - Commentaires en anglais, interface en français. Lancer `pytest`, `ruff check` et `validate_catalog.py` avant de
   livrer ; signaler toute vérification non faite.
 - Pas de chemins absolus propres à un PC dans le code distribué.

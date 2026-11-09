@@ -1,5 +1,6 @@
 """Controller and main window, offscreen, with a scripted transport: check -> install -> update -> rollback."""
 
+import gc
 import os
 from pathlib import Path
 
@@ -7,11 +8,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
-from tests.conftest import response, serve_release
-from tests.test_installer import build_release
 
 from reefkit_launcher.core.detection import Probes
 from reefkit_launcher.core.github import API
@@ -21,18 +19,21 @@ from reefkit_launcher.paths import AppPaths
 from reefkit_launcher.ui import controller as controller_module
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.navigation import Route
+from tests.conftest import response, serve_release
+from tests.test_installer import build_release
 
 LATEST = f"{API}/repos/AoHaneX/Shrimp-it/releases/latest"
 MANTA = f"{API}/repos/AoHaneX/manta-layers/releases/latest"
 
 
-@pytest.fixture(scope="module")
-def qapp():
-    app = QApplication.instance() or QApplication([])
-    from reefkit_launcher.ui import theme
+@pytest.fixture(autouse=True)
+def cleanup_qt_objects(qapp):
+    """Destroy unparented test widgets while QApplication is still alive on Windows."""
 
-    app.setStyleSheet(theme.stylesheet())
-    return app
+    yield
+    gc.collect()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    qapp.processEvents()
 
 
 def wait_until(predicate, timeout_ms=10000) -> None:
@@ -57,6 +58,9 @@ def ctl(qapp, tmp_path, transport, monkeypatch):
     controller.installer.downloader.sleep = lambda s: None
     yield controller
     controller.shutdown()
+    controller.runner._graveyard.clear()
+    controller.deleteLater()
+    qapp.processEvents()
 
 
 def publish(transport, version):
@@ -180,7 +184,7 @@ def test_main_window_navigation(ctl, transport):
     window = MainWindow(ctl, QIcon())
     window.show()
     assert window.stack.currentWidget() is window.library
-    assert set(window.library.tiles) == {"shrimpit", "manta-layers"}
+    assert set(window.library.tiles) == {"shrimpit", "manta-layers", "narwhave", "nautilink"}
     window.library.open_app.emit("shrimpit")
     assert window.stack.currentWidget() is window.app_page and window.app_page.app_id == "shrimpit"
     window.sidebar.settings.click()

@@ -1,5 +1,4 @@
 import pytest
-from tests.conftest import release_payload, response
 
 from reefkit_launcher.core.github import (
     API,
@@ -13,6 +12,7 @@ from reefkit_launcher.core.github import (
     pick_release,
 )
 from reefkit_launcher.core.http import NetworkError
+from tests.conftest import release_payload, response
 
 REPO = "AoHaneX/Shrimp-it"
 LATEST = f"{API}/repos/{REPO}/releases/latest"

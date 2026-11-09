@@ -30,6 +30,10 @@ py -3.13 -m venv .venv
 
 **Lancer ReefKit** (vrai profil `%LOCALAPPDATA%\ReefKit`, sans console) : double-cliquer sur `Lancer-ReefKit.bat`.
 
+**Applications à venir et versions de test** : la bibliothèque montre aussi les applications en développement et
+prévues (grisées, fiche consultable). Un testeur autorisé peut installer des versions de test depuis un dépôt GitHub
+privé, via GitHub CLI et un `developer.json` local : voir [docs/DEVELOPPEUR.md](docs/DEVELOPPEUR.md).
+
 **Tester sans toucher au vrai profil** : double-cliquer sur `Tester-ReefKit.bat` (ou `.\scripts\run_local.ps1`).
 ReefKit démarre dans un bac à sable isolé (`.sandbox\`) qui ignore les applications déjà installées sur le PC ;
 options `-Fresh`, `-SimulateUpdate <id>`, `-Exe`, `-WithSystemApps` : voir

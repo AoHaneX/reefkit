@@ -90,6 +90,11 @@ class AppPaths:
     def state_file(self) -> Path:
         return self.home / "state.json"
 
+    @property
+    def developer_file(self) -> Path:
+        """Optional developer configuration (private test-build repositories). Never bundled, never a token."""
+        return self.home / "developer.json"
+
     def app_dir(self, app_id: str) -> Path:
         return self.apps / app_id
 

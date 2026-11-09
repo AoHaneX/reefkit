@@ -122,7 +122,29 @@ def _icon_image(icon: str | None) -> QImage | None:
     return None if image.isNull() else image
 
 
-def app_pixmap(app: AppEntry, size: int, installed: bool = True) -> QPixmap:
+GREYED_OPACITY = 0.7
+
+
+def desaturated(pixmap: QPixmap, opacity: float = GREYED_OPACITY) -> QPixmap:
+    """Grey copy of an icon, computed at display time from the original (the source file is never changed).
+
+    The luminance keeps every detail of the pixel art; the alpha channel is kept as is, so outlines stay
+    clean on the ocean background; a slight fade tells the application is not available yet.
+    """
+    source = pixmap.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    grey = source.convertToFormat(QImage.Format.Format_Grayscale8).convertToFormat(QImage.Format.Format_ARGB32)
+    grey.setAlphaChannel(source.convertToFormat(QImage.Format.Format_Alpha8))
+    result = QPixmap(pixmap.size())
+    result.setDevicePixelRatio(pixmap.devicePixelRatio())
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setOpacity(opacity)
+    painter.drawImage(0, 0, grey)
+    painter.end()
+    return result
+
+
+def app_pixmap(app: AppEntry, size: int, greyed: bool = False) -> QPixmap:
     image = _icon_image(app.icon)
     if image is None:
         pixmap = monogram(app, size)
@@ -130,13 +152,11 @@ def app_pixmap(app: AppEntry, size: int, installed: bool = True) -> QPixmap:
         pixmap = QPixmap.fromImage(
             image.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         )
-    if installed:
-        return pixmap
-    return QIcon(pixmap).pixmap(QSize(size, size), QIcon.Mode.Disabled)
+    return desaturated(pixmap) if greyed else pixmap
 
 
-def app_icon(app: AppEntry) -> QIcon:
-    return QIcon(app_pixmap(app, 64))
+def app_icon(app: AppEntry, greyed: bool = False) -> QIcon:
+    return QIcon(app_pixmap(app, 64, greyed))
 
 
 def badge_dot(pixmap: QPixmap, tone: str = "update") -> QPixmap:
@@ -164,7 +184,11 @@ STATUS_TONES = {
     Status.DOWNLOADING: "busy",
     Status.INSTALLING: "busy",
     Status.ERROR: "error",
+    Status.IN_DEVELOPMENT: "dev",
+    Status.PLANNED: "dev",
+    Status.TEST_INSTALLED: "test",
 }
+TEST_BUILD_LABEL = "Version de test"
 
 
 class Chip(QLabel):

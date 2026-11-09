@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-from tests.conftest import release_payload
-
 from reefkit_launcher.core.detection import Installation
 from reefkit_launcher.core.github import parse_release
 from reefkit_launcher.core.library import (
@@ -18,6 +16,7 @@ from reefkit_launcher.core.library import (
 from reefkit_launcher.core.resolver import resolve
 from reefkit_launcher.core.storage import InstallRecord, PreviousVersion, Settings, StateStore
 from reefkit_launcher.ui.navigation import History, Route
+from tests.conftest import release_payload
 
 # --- settings and state persistence ---------------------------------------------------------------
 
