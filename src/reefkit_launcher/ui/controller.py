@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 
 PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
+MAX_CATALOG_SIZE = 2 * 1024 * 1024
 RUN_VALUE_NAME = APP_NAME
 
 
@@ -261,7 +262,7 @@ class Controller(QObject):
                 continue
             if view.postponed_version == (view.resolved.version if view.resolved else None):
                 continue
-            if self.installer.running(view.installation.directory):
+            if self.installer.is_running(view.installation.directory):
                 self.notify.emit(
                     "Mise à jour reportée",
                     f"{view.app.display_name} est ouverte : la mise à jour sera proposée plus tard.",
@@ -281,7 +282,7 @@ class Controller(QObject):
                 self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
             return
         current = view.installation
-        if current is not None and current.managed and self.installer.running(current.directory):
+        if current is not None and current.managed and self.installer.is_running(current.directory):
             if automatic:
                 return
             self.running_conflict.emit(app_id)
@@ -436,7 +437,7 @@ class Controller(QObject):
         if view is None or not view.test_build or app_id in self._tasks:
             return
         current = view.installation
-        if current is not None and current.managed and self.installer.running(current.directory):
+        if current is not None and current.managed and self.installer.is_running(current.directory):
             self.running_conflict.emit(app_id)
             return
         app, installer, developer = view.app, self.installer, self.developer
@@ -478,17 +479,32 @@ class Controller(QObject):
             self._set(self._with_detection(view))
 
     def rollback(self, app_id: str) -> None:
+        """Restore the previous portable version in a worker (process check and state write are blocking)."""
         view = self.views.get(app_id)
-        if view is None:
+        if view is None or app_id in self._tasks:
             return
-        try:
-            record = self.installer.rollback(view.app, view.installation)
-        except Exception as error:
+        app, current, installer = view.app, view.installation, self.installer
+
+        def work(report, cancelled):
+            return installer.rollback(app, current)
+
+        def done(record: InstallRecord) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(self._with_detection(latest.with_(error=None, task=None)))
+            self.views_changed.emit()
+            self.message.emit("info", f"{app.display_name} restaurée en version {record.version}.")
+
+        def failed(error: BaseException) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(latest.with_(task=None))
             self.message.emit("error", user_message(error))
-            return
-        self._set(self._with_detection(view.with_(error=None)))
-        self.views_changed.emit()
-        self.message.emit("info", f"{view.app.display_name} restaurée en version {record.version}.")
+
+        self._set(view.with_(task=TaskState("install"), error=None))
+        self._tasks[app_id] = self.runner.start(work, done, failed)
 
     def previous_version(self, app_id: str) -> str | None:
         record = self.state.record(app_id)
@@ -504,7 +520,9 @@ class Controller(QObject):
         if problem:
             return problem
         version = versions.normalize(self.probes.file_version(path))
-        record = InstallRecord("manual", str(path), version, str(path.parent), datetime.now().isoformat("seconds"))
+        record = InstallRecord(
+            "manual", str(path), version, str(path.parent), datetime.now().isoformat(timespec="seconds")
+        )
         self.state.set_record(app_id, record)
         self.state.mark("seen_notes", app_id, version)
         self._set(self._with_detection(view.with_(error=None)))
@@ -620,8 +638,8 @@ def _fetch_json(transport: Transport):
         try:
             if response.status != 200:
                 raise ValueError(f"HTTP {response.status}")
-            body = response.read()
-            if len(body) > 2 * 1024 * 1024:
+            body = response.read(limit=MAX_CATALOG_SIZE)
+            if len(body) > MAX_CATALOG_SIZE:
                 raise ValueError("catalogue trop volumineux")
             return json.loads(body.decode("utf-8"))
         finally:

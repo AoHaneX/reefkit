@@ -100,7 +100,8 @@ def test_check_install_update_rollback_through_the_controller(ctl, transport):
     assert not ctl.view("shrimpit").notes_unseen
 
     assert ctl.previous_version("shrimpit") == "1.1.0"
-    ctl.rollback("shrimpit")
+    ctl.rollback("shrimpit")  # runs in a worker
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
     assert ctl.view("shrimpit").installation.version == "1.1.0"
 
 

@@ -82,7 +82,7 @@ même pour un développeur.
    « Version de test » (version, date, fichier, taille, empreinte).
 3. **Installer la version de développement** → confirmation → téléchargement par `gh api` (progression affichée,
    annulable) → vérification de la taille et du SHA-256 (empreinte GitHub et `SHA256SUMS.txt` s'il existe, qui doivent
-   concorder) → installation :
+   concorder ; au moins une est exigée, sinon la version de test n'est pas proposée) → installation :
    - `.zip` : extraction vérifiée dans `Apps\<id>\versions\<version>` (version précédente conservée, « Restaurer »
      possible) ;
    - `.exe` : installeur Inno Setup lancé avec les arguments du catalogue (utilisateur courant, sans droits

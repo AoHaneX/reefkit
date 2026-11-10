@@ -133,7 +133,7 @@ def running_executables() -> list[Path]:
         pids = (wintypes.DWORD * size)()
         needed = wintypes.DWORD()
         if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(needed)):
-            return []
+            raise ProcessListUnavailable("EnumProcesses failed")
         if needed.value < ctypes.sizeof(pids):
             break
         size *= 2
@@ -153,6 +153,10 @@ def running_executables() -> list[Path]:
         finally:
             kernel32.CloseHandle(handle)
     return paths
+
+
+class ProcessListUnavailable(OSError):
+    """Windows could not list the running processes: callers must assume an application may be open."""
 
 
 def processes_in(folder: Path, executables: list[Path] | None = None) -> list[Path]:
