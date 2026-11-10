@@ -26,6 +26,7 @@ VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"]
+ALLOWED_OWNERS = ("AoHaneX",)  # mirror of core/catalog.py ALLOWED_OWNERS; tests check they match
 STATUSES = ("available", "in-development", "planned")
 PUBLICATION = (
     "distribution",
@@ -98,6 +99,14 @@ def check_application(app: dict, report: Report) -> None:
     for key in ("repository", "publicRepository"):
         if key in distribution and not REPOSITORY.match(str(distribution[key])):
             report.error(where, f"distribution.{key} doit être de la forme propriétaire/dépôt")
+    # Same rules as the launcher (core/catalog.py): otherwise a catalogue passing CI could not be loaded.
+    owner = str(distribution.get("repository", "")).split("/")[0]
+    if owner not in ALLOWED_OWNERS:
+        report.error(
+            where, f"distribution.repository : propriétaire {owner!r} non autorisé ({', '.join(ALLOWED_OWNERS)})"
+        )
+    if distribution.get("channel", "latest") != "latest":
+        report.error(where, "distribution.channel doit valoir latest")
     if "public" in distribution or "privateReason" in distribution:
         report.error(where, "distribution.public et privateReason sont remplacés par status")
 

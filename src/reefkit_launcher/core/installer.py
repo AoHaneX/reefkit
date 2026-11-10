@@ -10,6 +10,7 @@ User data never lives in these folders (release convention 1), so replacing a ve
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ from reefkit_launcher.core.storage import STABLE, InstallRecord, PreviousVersion
 log = logging.getLogger(__name__)
 
 INSTALLER_TIMEOUT = 30 * 60
+MAX_TEXT_ASSET = 1024 * 1024
 # Inno Setup exit codes (https://jrsoftware.org/ishelp/topic_setupexitcodes.htm)
 INNO_EXIT_CODES = {
     1: "l'installeur n'a pas pu démarrer",
@@ -134,9 +136,23 @@ class InstallManager:
     def ensure_not_running(self, installation: Installation | None) -> None:
         if installation is None:
             return
-        busy = self.running(installation.directory)
+        try:
+            busy = self.running(installation.directory)
+        except windows.ProcessListUnavailable as error:
+            # Unknown is treated as "open": never replace files an application may be using.
+            raise InstallError(
+                "Impossible de vérifier si l'application est ouverte : opération reportée. Réessayez."
+            ) from error
         if busy:
             raise AppRunning(busy)
+
+    def is_running(self, directory: Path) -> bool:
+        """``True`` when an executable of ``directory`` runs, or when Windows cannot tell (fail closed)."""
+        try:
+            return bool(self.running(directory))
+        except windows.ProcessListUnavailable:
+            log.warning("install.process_check_failed folder=%s", directory.name)
+            return True
 
     def _fetch_text(self, asset: AssetInfo) -> str:
         """Small text asset (SHA256SUMS.txt), verified against GitHub's digest when present."""
@@ -147,16 +163,13 @@ class InstallManager:
         try:
             if response.status != 200:
                 raise DownloadError(f"{asset.name} : HTTP {response.status}")
-            body = response.read()
+            body = response.read(limit=MAX_TEXT_ASSET)
         finally:
             response.close()
-        if len(body) > 1024 * 1024:
+        if len(body) > MAX_TEXT_ASSET:
             raise IntegrityError(f"{asset.name} anormalement volumineux")
-        if asset.sha256:
-            import hashlib
-
-            if hashlib.sha256(body).hexdigest() != asset.sha256:
-                raise IntegrityError(f"{asset.name} ne correspond pas à son empreinte GitHub")
+        if asset.sha256 and hashlib.sha256(body).hexdigest() != asset.sha256:
+            raise IntegrityError(f"{asset.name} ne correspond pas à son empreinte GitHub")
         return body.decode("utf-8", errors="replace")
 
     def expected_sha256(self, resolved: ResolvedRelease, asset: AssetInfo) -> str:
@@ -307,7 +320,7 @@ class InstallManager:
         root = self.versions_dir(app_id)
         for folder in root.iterdir() if root.is_dir() else []:
             if folder.is_dir() and folder.resolve() not in keep:
-                if self.running(folder):
+                if self.is_running(folder):
                     continue
                 shutil.rmtree(folder, ignore_errors=True)
                 log.info("install.pruned app=%s folder=%s", app_id, folder.name)

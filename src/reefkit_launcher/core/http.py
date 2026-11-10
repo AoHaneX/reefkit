@@ -54,10 +54,16 @@ class Response:
         lowered = name.lower()
         return next((value for key, value in self.headers.items() if key.lower() == lowered), None)
 
-    def read(self) -> bytes:
+    def read(self, limit: int | None = None) -> bytes:
+        """The whole body, or at most ``limit + 1`` bytes so callers can detect an oversized answer cheaply."""
         if self._body is None:
-            self._body = self._stream.read() if self._stream is not None else b""  # type: ignore[attr-defined]
-        return self._body
+            if self._stream is None:
+                self._body = b""
+            elif limit is None:
+                self._body = self._stream.read()  # type: ignore[attr-defined]
+            else:
+                self._body = self._stream.read(limit + 1)  # type: ignore[attr-defined]
+        return self._body if limit is None else self._body[: limit + 1]
 
     def iter_chunks(self, size: int = 256 * 1024) -> Iterator[bytes]:
         if self._stream is None:

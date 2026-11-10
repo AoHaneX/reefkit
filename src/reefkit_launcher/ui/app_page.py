@@ -434,11 +434,7 @@ class AppPage(QWidget):
                 f"Version {release.version} ({channel}) · publiée le {format_date(release.published_at)}\n"
                 f"{release.asset.name} · {kind} · {human_size(release.asset.size)}"
             )
-            hints = [
-                "Empreinte SHA-256 fournie par GitHub : le fichier sera vérifié."
-                if release.asset.sha256 or release.checksums
-                else "Aucune empreinte SHA-256 fournie : seule la taille du fichier sera vérifiée."
-            ]
+            hints = ["Empreinte SHA-256 fournie : le fichier sera vérifié avant l'installation."]
             if view.installation is not None and view.installation.development:
                 hints.append(f"Version de test installée : {view.installation.version or 'inconnue'}.")
             if not view.app.published:
@@ -463,11 +459,7 @@ class AppPage(QWidget):
         if view is None or not view.test_build:
             return
         release = view.dev.release
-        integrity = (
-            "Son empreinte SHA-256 sera vérifiée."
-            if release.asset.sha256 or release.checksums
-            else "Aucune empreinte n'est fournie : seule sa taille sera vérifiée."
-        )
+        integrity = "Sa taille et son empreinte SHA-256 seront vérifiées."
         if release.asset.kind == "installer":
             consequence = (
                 "Après vérification, l'installeur sera exécuté avec les options du catalogue "

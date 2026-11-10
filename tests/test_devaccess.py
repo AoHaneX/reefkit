@@ -165,12 +165,17 @@ def config(**changes) -> PrivateApp:
     return PrivateApp("narwhave", REPO, changes.get("channel", "prerelease"), changes.get("pattern", "*.zip"))
 
 
+FAKE_DIGEST = "sha256:" + "a" * 64
+
+
 def raw(tag, names, prerelease=True, draft=False):
     return {
         "tag_name": tag,
         "draft": draft,
         "prerelease": prerelease,
-        "assets": [{"id": index + 1, "name": name, "size": 10} for index, name in enumerate(names)],
+        "assets": [
+            {"id": index + 1, "name": name, "size": 10, "digest": FAKE_DIGEST} for index, name in enumerate(names)
+        ],
     }
 
 
