@@ -167,6 +167,14 @@ QPushButton#primary:hover {{ background: {c["button.primary.hover"]}; }}
 QPushButton#primary:pressed {{ background: {c["button.primary.end"]}; }}
 QPushButton#primary:disabled {{ background: {c["button.disabled.background"]}; color: {c["text.disabled"]};
     border-color: {c["button.disabled.border"]}; }}
+QPushButton#accent {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {c["button.primary.start"]},
+    stop:1 {c["button.primary.end"]}); border: 1px solid {c["button.primary.border"]};
+    color: {c["button.primary.text"]}; font-weight: 700; }}
+QPushButton#accent:hover {{ background: {c["button.primary.hover"]}; }}
+QPushButton#accent:pressed {{ background: {c["button.primary.end"]}; }}
+QPushButton#accent:focus {{ border: 2px solid {c["border.focus"]}; }}
+QPushButton#accent:disabled {{ background: {c["button.disabled.background"]}; color: {c["text.disabled"]};
+    border-color: {c["button.disabled.border"]}; }}
 QPushButton#danger {{ background: {c["danger.background"]}; border: 1px solid {c["danger.border"]};
     color: {c["danger.text"]}; }}
 QPushButton#danger:hover {{ background: {c["danger.hover.background"]}; border-color: {c["danger.hover.border"]}; }}
