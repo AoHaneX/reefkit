@@ -47,7 +47,7 @@ def _value_row(label: str) -> tuple[QHBoxLayout, QLabel]:
     row = QHBoxLayout()
     name = QLabel(label)
     name.setObjectName("fieldLabel")
-    name.setMinimumWidth(190)
+    name.setMinimumWidth(230)
     value = QLabel()
     value.setObjectName("fieldValue")
     value.setWordWrap(True)
@@ -225,6 +225,11 @@ class SettingsPage(QWidget):
         self.tokens = Chip(f"Charte Reef {theme.TOKENS_VERSION}")
         root.addWidget(self.tokens, 0, Qt.AlignmentFlag.AlignLeft)
 
+        # Every settings action uses the cyan style of « Lancer » so it reads as a button on the dark panels;
+        # the destructive reset keeps its danger style.
+        for button in body.findChildren(QPushButton):
+            if not button.objectName():
+                button.setObjectName("accent")
         controller.checking_changed.connect(self._checking)
         controller.developer_changed.connect(self._show_developer)
         self.refresh()
