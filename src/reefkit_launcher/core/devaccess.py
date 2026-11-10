@@ -289,6 +289,11 @@ def select_release(data: Any, config: PrivateApp) -> DevRelease:
     if matching[0].size <= 0:
         raise NoInstallableAsset(f"Le fichier {matching[0].name} est vide.")
     checksums = next((asset for asset in assets if asset.name == CHECKSUMS_NAME), None)
+    if matching[0].sha256 is None and checksums is None:
+        raise NoInstallableAsset(
+            f"La version de test {version} ne fournit aucune empreinte SHA-256 (ni empreinte GitHub, ni "
+            f"{CHECKSUMS_NAME}) : installation refusée."
+        )
     tag = str(item["tag_name"])
     return DevRelease(
         tag=tag,
@@ -676,8 +681,8 @@ class DeveloperAccess:
             raise DevDownloadError("Nom de fichier refusé.")
         return destination
 
-    def _expected_sha256(self, config: PrivateApp, release: DevRelease, cancelled: Callable[[], bool]) -> str | None:
-        """Every available hash source must agree: GitHub's digest and SHA256SUMS.txt. ``None`` when none exists."""
+    def _expected_sha256(self, config: PrivateApp, release: DevRelease, cancelled: Callable[[], bool]) -> str:
+        """Every available hash source must agree (GitHub's digest, SHA256SUMS.txt); at least one is required."""
         sources = {}
         if release.asset.sha256:
             sources["GitHub"] = release.asset.sha256
@@ -695,7 +700,9 @@ class DeveloperAccess:
                 sources[CHECKSUMS_NAME] = sums[release.asset.name]
         if len(set(sources.values())) > 1:
             raise IntegrityError(f"Empreintes contradictoires ({', '.join(sources)}) : installation refusée.")
-        return next(iter(sources.values()), None)
+        if not sources:
+            raise IntegrityError("Aucune empreinte SHA-256 de confiance : installation refusée.")
+        return next(iter(sources.values()))
 
 
 def _sha256(path: Path) -> str:
