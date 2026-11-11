@@ -394,3 +394,43 @@ def test_source_never_asks_github_cli_for_a_token():
     for path in (ROOT / "src").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "--show-token" not in text and '"auth", "token"' not in text.replace('("auth", "token")', "")
+
+
+def test_open_app_dialog_retries_the_test_build_not_the_public_install(dev, gh, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    publish_test_build(gh)
+    write_config(tmp_path / "home", CONFIG)
+    refresh(dev)
+    dev.install_dev("narwhave")
+    wait_until(lambda: "narwhave" not in dev._tasks)
+    _, app_page, _ = pages(dev)
+    app_page.show_app("narwhave")
+
+    calls, buttons = [], []
+
+    def fake_exec(box):
+        buttons.extend(button.text() for button in box.buttons())
+        monkeypatch.setattr(dev, "install", lambda app_id, automatic=False: calls.append(("install", app_id)))
+        monkeypatch.setattr(dev, "install_dev", lambda app_id: calls.append(("install_dev", app_id)))
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: box.defaultButton())
+    dev.installer.running = lambda folder: [Path(folder) / "Narwhave.exe"]
+    dev.install_dev("narwhave")  # the test build is open: the dialog shows, then "Réessayer" is clicked
+    assert calls == [("install_dev", "narwhave")]
+    assert "Annuler" in buttons and "Reporter" not in buttons
+
+
+def test_test_build_install_waits_for_the_cache_cleaning(dev, gh, tmp_path):
+    publish_test_build(gh)
+    write_config(tmp_path / "home", CONFIG)
+    refresh(dev)
+    messages = []
+    dev.message.connect(lambda level, text: messages.append(level))
+    dev._cleaning = True
+    dev.install_dev("narwhave")
+    assert "narwhave" not in dev._tasks and dev.view("narwhave").task is None
+    assert messages[-1] == "error"
+    dev._cleaning = False

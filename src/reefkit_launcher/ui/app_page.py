@@ -513,18 +513,25 @@ class AppPage(QWidget):
         view = self.controller.view(app_id)
         if view is None:
             return
+        # A test build has no public update to postpone: its dialog offers "Annuler" instead of "Reporter".
+        test_build = self.controller.last_action(app_id) == "dev"
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle("Application ouverte")
         box.setText(f"{view.app.display_name} est en cours d'utilisation.")
-        box.setInformativeText("Fermez-la puis réessayez, ou reportez la mise à jour. ReefKit ne la fermera pas.")
+        if test_build:
+            box.setInformativeText(
+                "Fermez-la puis réessayez pour installer la version de test. ReefKit ne la fermera pas."
+            )
+        else:
+            box.setInformativeText("Fermez-la puis réessayez, ou reportez la mise à jour. ReefKit ne la fermera pas.")
         retry = box.addButton("Réessayer", QMessageBox.ButtonRole.AcceptRole)
-        later = box.addButton("Reporter", QMessageBox.ButtonRole.RejectRole)
+        later = box.addButton("Annuler" if test_build else "Reporter", QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(retry)
         box.exec()
         if box.clickedButton() is retry:
-            self.controller.install(app_id)
-        elif box.clickedButton() is later:
+            self.controller.retry_after_conflict(app_id)
+        elif box.clickedButton() is later and not test_build:
             self.controller.postpone(app_id)
 
     def _open_repository(self) -> None:
