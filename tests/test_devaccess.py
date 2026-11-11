@@ -348,3 +348,50 @@ def test_bad_credentials_during_refresh_end_the_session(gh, tmp_path):
     gh.run = run
     snapshot = gh.access(tmp_path).refresh(["narwhave"])
     assert snapshot.session.state == "expired" and snapshot.granted("narwhave") is None
+
+
+def test_scenario_8_cancel_stops_a_stalled_github_cli(gh, tmp_path):
+    """gh sends nothing (stalled network): cancelling must kill it instead of waiting for data forever."""
+    import threading
+    import time
+
+    fetch, data = prepared(gh, tmp_path)
+
+    class StalledStream:
+        def __init__(self) -> None:
+            self.killed = threading.Event()
+
+        def read1(self, size: int) -> bytes:
+            self.killed.wait(10)  # blocks like a silent pipe until the process dies
+            return b""
+
+        def close(self) -> None:
+            pass
+
+    class StalledProcess:
+        def __init__(self) -> None:
+            self.stdout = StalledStream()
+            self.returncode = None
+
+        def kill(self) -> None:
+            self.returncode = -9
+            self.stdout.killed.set()
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+    process = StalledProcess()
+    gh.popen = lambda command, **kwargs: process
+    access_fetch = gh.access(tmp_path)
+    app_config, release = access_fetch.prepare("narwhave")
+    fetch = access_fetch.fetcher(app_config, release)
+    cancel_at = time.monotonic() + 0.3
+    started = time.monotonic()
+    with pytest.raises(DownloadCancelled):
+        fetch(_asset(data), lambda p: None, lambda: time.monotonic() > cancel_at)
+    assert time.monotonic() - started < 3
+    assert process.returncode == -9
+    assert not list((tmp_path / "Downloads").glob("*"))

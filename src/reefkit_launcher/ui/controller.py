@@ -36,6 +36,9 @@ PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
 MAX_CATALOG_SIZE = 2 * 1024 * 1024
 RUN_VALUE_NAME = APP_NAME
+# What an install request was, so "Réessayer" runs the same one again.
+PUBLIC = "public"
+DEV = "dev"
 
 
 def user_message(error: BaseException) -> str:
@@ -82,7 +85,8 @@ class Controller(QObject):
         self.developer = developer or DeveloperAccess(GhCliProvider(), paths.developer_file, paths.downloads)
         self.dev_snapshot: DevSnapshot | None = None
         self.dev_refreshing = False
-        self._dev_attempts: set[str] = set()
+        # Last install requested per application ("public" or "dev"): what "Réessayer" must run again.
+        self._last_action: dict[str, str] = {}
         self.catalog_store = self._make_catalog_store()
         self.catalog: Catalog = self.catalog_store.load_offline()
         self.views: dict[str, AppView] = {}
@@ -281,6 +285,7 @@ class Controller(QObject):
             if not automatic:
                 self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
             return
+        self._last_action[app_id] = PUBLIC
         current = view.installation
         if current is not None and current.managed and self.installer.is_running(current.directory):
             if automatic:
@@ -309,7 +314,6 @@ class Controller(QObject):
 
     def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool) -> None:
         self._tasks.pop(app_id, None)
-        self._dev_attempts.discard(app_id)
         view = self.views.get(app_id)
         if view is None:
             return
@@ -355,11 +359,22 @@ class Controller(QObject):
         if view is None:
             return
         self._set(view.with_(error=None))
-        if app_id in self._dev_attempts:
+        if self._last_action.get(app_id) == DEV:
             self.install_dev(app_id)
         elif view.resolved is None:
             self.check_updates(manual=True)
         elif view.installation is None or view.update_available:
+            self.install(app_id)
+
+    def last_action(self, app_id: str) -> str | None:
+        """``"public"`` or ``"dev"``: the last install requested for ``app_id`` (``None`` when there was none)."""
+        return self._last_action.get(app_id)
+
+    def retry_after_conflict(self, app_id: str) -> None:
+        """The application was open; run again the install that found it open (public update or test build)."""
+        if self._last_action.get(app_id) == DEV:
+            self.install_dev(app_id)
+        else:
             self.install(app_id)
 
     def postpone(self, app_id: str) -> None:
@@ -436,12 +451,15 @@ class Controller(QObject):
         view = self.views.get(app_id)
         if view is None or not view.test_build or app_id in self._tasks:
             return
+        if self._cleaning:  # the cleaning task empties Downloads\, where the test build would be downloaded
+            self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
+            return
+        self._last_action[app_id] = DEV
         current = view.installation
         if current is not None and current.managed and self.installer.is_running(current.directory):
             self.running_conflict.emit(app_id)
             return
         app, installer, developer = view.app, self.installer, self.developer
-        self._dev_attempts.add(app_id)
         self._set(view.with_(task=TaskState("verify"), error=None))
 
         def work(report, cancelled):
@@ -490,6 +508,11 @@ class Controller(QObject):
 
         def done(record: InstallRecord) -> None:
             self._tasks.pop(app_id, None)
+            # The version the user just stepped back from is deferred, so the automatic install does not put it
+            # back at the next check; a newer release is still offered and installed as usual.
+            replaced = record.previous.version if record.previous else None
+            if replaced:
+                self.state.mark("postponed", app_id, replaced)
             latest = self.views.get(app_id)
             if latest is not None:
                 self._set(self._with_detection(latest.with_(error=None, task=None)))

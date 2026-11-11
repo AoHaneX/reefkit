@@ -12,6 +12,7 @@ catalogue, the configuration file and :class:`DeveloperAccess` do not depend on 
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -21,6 +22,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +40,8 @@ CONFIG_VERSION = 1
 CHANNELS = ("prerelease", "any")
 HOST = "github.com"
 CHUNK = 1024 * 1024
+# How often a download checks the cancel flag while GitHub CLI is silent (slow or stalled network).
+CANCEL_POLL_SECONDS = 0.2
 CHECKSUMS_NAME = "SHA256SUMS.txt"
 MAX_CHECKSUMS_SIZE = 1024 * 1024
 
@@ -516,13 +520,24 @@ class GhCliProvider:
                 )
             except OSError as error:
                 raise CliMissing() from error
+            # Reading the pipe blocks while gh is silent: a watcher kills gh as soon as the user cancels (or the
+            # launcher quits), which ends the read with EOF instead of leaving the worker and gh.exe running.
+            finished = threading.Event()
+            watcher = threading.Thread(
+                target=_kill_on_cancel, args=(process, cancelled, finished), name="gh-download-cancel", daemon=True
+            )
+            watcher.start()
+            # read1() returns whatever is available instead of waiting for a full chunk.
+            read = getattr(process.stdout, "read1", None) or process.stdout.read
             try:
                 with part.open("wb") as handle:
                     while True:
                         if cancelled():
                             raise DownloadCancelled("Installation annulée.")
-                        chunk = process.stdout.read(CHUNK)
+                        chunk = read(CHUNK)
                         if not chunk:
+                            if cancelled():  # EOF caused by the watcher killing gh
+                                raise DownloadCancelled("Installation annulée.")
                             break
                         done += len(chunk)
                         if done > asset.size:
@@ -545,6 +560,8 @@ class GhCliProvider:
                 part.unlink(missing_ok=True)
                 raise
             finally:
+                finished.set()
+                watcher.join(timeout=2)
                 if process.stdout is not None:
                     process.stdout.close()
 
@@ -703,6 +720,16 @@ class DeveloperAccess:
         if not sources:
             raise IntegrityError("Aucune empreinte SHA-256 de confiance : installation refusée.")
         return next(iter(sources.values()))
+
+
+def _kill_on_cancel(process: Any, cancelled: Callable[[], bool], finished: threading.Event) -> None:
+    """Kill ``process`` once ``cancelled()`` turns true; stop watching when ``finished`` is set."""
+    while not finished.wait(CANCEL_POLL_SECONDS):
+        if cancelled():
+            if process.poll() is None:
+                with contextlib.suppress(OSError):  # already gone
+                    process.kill()
+            return
 
 
 def _sha256(path: Path) -> str:
