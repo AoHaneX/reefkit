@@ -84,6 +84,10 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
   ouverte, l'utilisateur choisit Réessayer ou Reporter ; ReefKit ne ferme jamais une application.
 - Installation automatique (désactivée par défaut, confirmation à l'activation) : seulement les installations gérées
   (portable ReefKit ou Inno Setup), vérifiées, non ouvertes, non reportées ; sinon notification « reportée ».
+  **Restaurer** reporte la version écartée : l'installation automatique ne la remet pas en place ; une version
+  plus récente est installée normalement.
+- « Réessayer » (après une erreur ou quand l'application était ouverte) relance la dernière opération demandée :
+  la mise à jour publique ou la version de test.
 - Une installation détectée ou choisie à la main n'est pas modifiée : la mise à jour installe une copie portable
   gérée par ReefKit, après confirmation.
 

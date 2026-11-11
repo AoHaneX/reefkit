@@ -268,3 +268,51 @@ def test_quitting_is_refused_during_the_install_stage(ctl, monkeypatch):
     window._quitting = True
     window.hide()
     window.deleteLater()
+
+
+def test_rollback_is_not_undone_by_the_automatic_install(ctl, transport):
+    publish(transport, "1.1.0")
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    ctl.install("shrimpit")
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    publish(transport, "1.2.0")
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    ctl.install("shrimpit")
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    ctl.rollback("shrimpit")
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    assert ctl.view("shrimpit").postponed_version == "1.2.0"
+
+    ctl.settings.install_updates_automatically = True
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    assert ctl.view("shrimpit").installation.version == "1.1.0"  # the restored version stays
+
+    publish(transport, "1.3.0")  # a newer release is installed as usual
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    assert ctl.view("shrimpit").installation.version == "1.3.0"
+
+
+def test_retry_runs_the_last_requested_install(ctl, transport, monkeypatch):
+    payload, _assets = build_release("1.1.0")
+    transport.routes[LATEST] = response(200, payload)
+    for item in payload["assets"]:
+        transport.routes[item["browser_download_url"]] = response(404)
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    ctl._last_action["shrimpit"] = "dev"  # an earlier test-build attempt failed
+    ctl.install("shrimpit")  # then a public install fails too
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    assert ctl.view("shrimpit").error
+
+    calls = []
+    monkeypatch.setattr(ctl, "install", lambda app_id, automatic=False: calls.append(("install", app_id)))
+    monkeypatch.setattr(ctl, "install_dev", lambda app_id: calls.append(("install_dev", app_id)))
+    ctl.retry("shrimpit")
+    ctl.retry_after_conflict("shrimpit")
+    assert calls == [("install", "shrimpit"), ("install", "shrimpit")]
