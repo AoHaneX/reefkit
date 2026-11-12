@@ -100,7 +100,8 @@ Une application suit trois étapes, **sans changer d'`id`** :
 3. **Disponible** : après la première release publiée, `status: "available"` et `availableVersion`.
 
 Exemple d'application prévue (Nautilink, nom de travail de la fiche
-[specifications-synchronisation.md](../../docs/specifications-synchronisation.md)) :
+[specifications-synchronisation.md](../../docs/specifications-synchronisation.md), devenue SquidLink, aujourd'hui
+« En développement ») :
 
 ```json
 {

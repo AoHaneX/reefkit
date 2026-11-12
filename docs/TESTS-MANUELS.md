@@ -15,7 +15,7 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 
 | # | Action | Résultat attendu |
 | --- | --- | --- |
-| 1 | Lancer ReefKit | La bibliothèque s'affiche ; les applications disponibles sont en couleurs (installées ou non) ; Narwhave « En développement » et Nautilink « À venir » sont grisées, cliquables, sans bouton d'installation |
+| 1 | Lancer ReefKit | La bibliothèque s'affiche ; les applications disponibles sont en couleurs (installées ou non) ; Narwhave et SquidLink « En développement » sont grisées, cliquables, sans bouton d'installation |
 | 2 | Relancer ReefKit pendant qu'il tourne | Aucune 2ᵉ fenêtre : la fenêtre existante passe au premier plan |
 | 3 | Filtres Installées / Non installées, recherche « manta », « shrimpit » | Grille filtrée ; état vide explicite si rien ne correspond |
 | 4 | Ouvrir une fiche, Paramètres, puis Retour, Retour, Suivant (boutons, Alt+←/→, boutons de souris) | Historique respecté, sélection de la barre latérale à jour |

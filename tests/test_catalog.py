@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -10,21 +11,25 @@ from reefkit_launcher.core.catalog import (
     remote_url_allowed,
     safe_relative_exe,
 )
-from tests.conftest import ROOT
+from tests.conftest import ROOT, SHIPPED_CATALOG_DATA
 
 
 def app(data, app_id):
     return next(item for item in data["applications"] if item["id"] == app_id)
 
 
-def test_shipped_catalogue_is_valid(catalog):
+def test_shipped_catalogue_is_valid():
+    catalog = parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA))
     statuses = {entry.id: entry.status for entry in catalog.applications}
     assert statuses == {
         "shrimpit": AppStatus.AVAILABLE,
         "manta-layers": AppStatus.AVAILABLE,
         "narwhave": AppStatus.IN_DEVELOPMENT,
-        "nautilink": AppStatus.PLANNED,
+        "squidlink": AppStatus.IN_DEVELOPMENT,
     }
+    squidlink = catalog.get("squidlink")
+    assert squidlink.published and not squidlink.public_downloads and squidlink.icon == "squidlink.png"
+    assert squidlink.repository == "AoHaneX/squidlink"
     shrimpit = catalog.get("shrimpit")
     assert shrimpit.repository == "AoHaneX/Shrimp-it"
     assert shrimpit.assets.format("1.2.0").portable == "ShrimpIt-v1.2.0-win64.zip"
@@ -32,15 +37,21 @@ def test_shipped_catalogue_is_valid(catalog):
 
 
 def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog):
-    assert {entry.id for entry in catalog.visible} == {"shrimpit", "manta-layers", "narwhave", "nautilink"}
+    assert {entry.id for entry in catalog.visible} == {
+        "shrimpit",
+        "manta-layers",
+        "narwhave",
+        "squidlink",
+        "future-app",
+    }
     assert {entry.id for entry in catalog.visible if entry.public_downloads} == {"shrimpit", "manta-layers"}
-    narwhave, nautilink = catalog.get("narwhave"), catalog.get("nautilink")
+    narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
     assert narwhave.published and not narwhave.public_downloads  # install details kept for later
-    assert not nautilink.published and nautilink.repository == "" and nautilink.icon is None
+    assert not planned.published and planned.repository == "" and planned.icon is None
 
 
-def test_icons_exist_in_launcher_assets(catalog):
-    for entry in catalog.applications:
+def test_icons_exist_in_launcher_assets():
+    for entry in parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)).applications:
         if entry.published:
             assert entry.icon is not None  # published apps show their official mascot
         if entry.icon is not None:

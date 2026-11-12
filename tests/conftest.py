@@ -23,7 +23,28 @@ from reefkit_launcher.core.catalog import parse_catalog
 from reefkit_launcher.core.http import NetworkError, Response
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG_DATA = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+SHIPPED_CATALOG_DATA = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+# No shipped application is "planned" any more: the tests add a synthetic one to keep that status covered.
+PLANNED_APP = {
+    "id": "future-app",
+    "displayName": "Future App",
+    "description": "Application prévue, fictive, réservée aux tests.",
+    "status": "planned",
+    "developmentBuilds": False,
+}
+CATALOG_DATA = {**SHIPPED_CATALOG_DATA, "applications": [*SHIPPED_CATALOG_DATA["applications"], PLANNED_APP]}
+
+
+@pytest.fixture(autouse=True)
+def test_catalogue(tmp_path_factory, monkeypatch):
+    """Controllers read CATALOG_DATA (shipped catalogue + PLANNED_APP) instead of the bundled file."""
+    path = tmp_path_factory.getbasetemp() / "catalog.test.json"
+    if not path.is_file():
+        path.write_text(json.dumps(CATALOG_DATA, ensure_ascii=False), encoding="utf-8")
+    from reefkit_launcher.ui import controller
+
+    monkeypatch.setattr(controller, "bundled_catalog", lambda: path)
+    return path
 
 
 @pytest.fixture(scope="session")

@@ -241,11 +241,67 @@
       }
     },
     {
-      "id": "nautilink",
-      "displayName": "Nautilink",
-      "description": "Synchronisation de fichiers et de dossiers entre le PC et un disque externe, avec un aperçu des ajouts, remplacements et retraits avant de les appliquer. Nom de travail.",
-      "status": "planned",
-      "developmentBuilds": false
+      "id": "squidlink",
+      "displayName": "SquidLink",
+      "description": "Comparaison, synchronisation et sauvegarde de dossiers, avec un aperçu des copies, remplacements et suppressions avant de les appliquer.",
+      "status": "in-development",
+      "developmentBuilds": false,
+      "icon": "squidlink.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/squidlink",
+        "channel": "latest"
+      },
+      "availableVersion": null,
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "SquidLink-v{version}-win64.zip",
+        "installer": "SquidLink-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "SquidLink.exe",
+        "relativePath": "SquidLink.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{98B17B69-4516-4468-A131-1F4C2B4FA211}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{98B17B69-4516-4468-A131-1F4C2B4FA211}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\SquidLink"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\SquidLink",
+          "content": "Links, historique, résultats d'analyse et journaux"
+        },
+        {
+          "path": "<racine de chaque côté>\\.squidlink",
+          "content": "Quarantaine et versions protégées, sur vos disques"
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "0.1.0",
+        "legacy": []
+      }
     }
   ]
 }
