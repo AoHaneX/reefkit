@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-11-09",
+  "updated": "2026-11-12",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -17,7 +17,7 @@
         "repository": "AoHaneX/Shrimp-it",
         "channel": "latest"
       },
-      "availableVersion": "1.1.1",
+      "availableVersion": "1.3.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
