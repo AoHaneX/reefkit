@@ -156,7 +156,8 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
   `https://raw.githubusercontent.com/AoHaneX/…json` d'un dépôt **public**. Le dépôt `AoHaneX/reefkit` est privé :
   son `catalog.json` n'est pas lisible sans jeton et ne peut donc pas servir de catalogue distant.
 - Narwhave est affichée « En développement » (sans téléchargement public) tant que sa première release n'est pas
-  publiée ; Nautilink est « À venir ».
+  publiée ; de même pour SquidLink (dépôt privé, aucune release). Aucune application du catalogue n'est
+  « À venir » pour l'instant ; les tests en ajoutent une fictive (`future-app`) pour couvrir ce statut.
 - Versions de test : GitHub CLI est requis (pas encore de GitHub App) ; la confirmation précède le téléchargement
   (l'installeur vérifié est ensuite lancé sans seconde question) ; pas de pause automatique entre deux appareils
   partageant une session.

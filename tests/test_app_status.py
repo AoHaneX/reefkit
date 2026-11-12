@@ -136,15 +136,15 @@ def test_scenario_1_public_user_without_github_cli(public):
     wait_until(lambda: not public.checking, 5000)
     assert public.dev_snapshot is None  # no developer.json: GitHub CLI was never asked anything
     library, app_page, settings = pages(public)
-    narwhave, nautilink, shrimpit = (public.view(i) for i in ("narwhave", "nautilink", "shrimpit"))
+    narwhave, planned, shrimpit = (public.view(i) for i in ("narwhave", "future-app", "shrimpit"))
     assert narwhave.status is Status.IN_DEVELOPMENT and primary_action(narwhave).key == "none"
-    assert nautilink.status is Status.PLANNED and nautilink.greyed and not nautilink.app.published
+    assert planned.status is Status.PLANNED and planned.greyed and not planned.app.published
     assert shrimpit.status is Status.NOT_INSTALLED and not shrimpit.greyed
     assert library.tiles["narwhave"].property("greyed") == "true"
     assert not library.tiles["narwhave"].test_chip.isVisibleTo(library.tiles["narwhave"])
     assert library.tiles["narwhave"].chip.text() == "En développement"
-    assert library.tiles["nautilink"].chip.text() == "À venir"
-    visible, lifecycle, dev_panel, chip = public_snapshot(app_page, "nautilink")
+    assert library.tiles["future-app"].chip.text() == "À venir"
+    visible, lifecycle, dev_panel, chip = public_snapshot(app_page, "future-app")
     assert not visible and "prévue" in lifecycle and not dev_panel and chip == "À venir"
     assert not app_page.notes_frame.isVisibleTo(app_page) and not app_page.repo_link.isVisibleTo(app_page)
     assert not app_page.pick_exe.isVisibleTo(app_page)  # no executable known for a planned app
@@ -159,11 +159,11 @@ def test_scenario_12_available_apps_are_unchanged(public, transport):
     assert visible and lifecycle == "" and not dev_panel
     assert app_page.notes_frame.isVisibleTo(app_page) and app_page.repo_link.isVisibleTo(app_page)
     assert library.tiles["shrimpit"].property("greyed") == "false"
-    # Only available applications are checked on GitHub: no request for narwhave or nautilink.
+    # Only available applications are checked on GitHub: no request for narwhave or future-app.
     public.check_updates(manual=True)
     wait_until(lambda: not public.checking)
     urls = {url for url, _ in transport.calls}
-    assert not any("narwhave" in url or "nautilink" in url for url in urls)
+    assert not any("narwhave" in url or "future-app" in url for url in urls)
 
 
 # --- scenarios 3, 4 and 7 through the window ----------------------------------------------------------------
@@ -248,7 +248,7 @@ def test_install_refused_when_access_was_revoked_meanwhile(dev, gh, tmp_path):
 
 def test_planned_app_is_never_installable_without_configuration(dev, gh, tmp_path):
     refresh(dev)  # no developer.json at all
-    view = dev.view("nautilink")
+    view = dev.view("future-app")
     assert not view.test_build and dev_build_action(view) is None and primary_action(view).key == "none"
 
 
@@ -323,7 +323,7 @@ def test_scenario_10_offline(dev, gh, transport, tmp_path):
     assert dev.offline
     assert dev.dev_snapshot.session.state == "error" and dev.view("narwhave").dev is None
     assert dev.view("shrimpit").installation.executable == exe  # installed apps stay launchable
-    assert dev.view("nautilink").status is Status.PLANNED
+    assert dev.view("future-app").status is Status.PLANNED
 
 
 # --- icons: dynamic desaturation ------------------------------------------------------------------------------

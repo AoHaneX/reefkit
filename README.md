@@ -1,6 +1,6 @@
 # ReefKit Launcher
 
-Bibliothèque Windows des applications **ReefKit** (Shrimp'It, Manta Layers, Narwhave…) : découverte, installation,
+Bibliothèque Windows des applications **ReefKit** (Shrimp'It, Manta Layers, Narwhave, SquidLink…) : découverte, installation,
 lancement et mises à jour depuis les **GitHub Releases** publiques, sans serveur, sans compte et sans jeton GitHub.
 
 - Grille d'applications façon bibliothèque de jeux, avec filtres **Toutes / Installées / Non installées** et

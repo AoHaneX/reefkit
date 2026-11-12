@@ -10,7 +10,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import validate_catalog as validator
 
+from tests.conftest import PLANNED_APP
+
 CATALOG = json.loads((Path(validator.__file__).parent / "catalog.json").read_text(encoding="utf-8"))
+CATALOG["applications"].append(PLANNED_APP)  # synthetic planned app (no shipped one any more)
 
 
 def errors(catalog) -> list[str]:
@@ -69,11 +72,11 @@ def test_status_replaces_the_old_public_flag(catalog):
 @pytest.mark.parametrize(
     ("app_id", "change", "message"),
     [
-        ("nautilink", lambda a: a.update(status="soon"), "status"),
-        ("nautilink", lambda a: a.update(install={"types": ["portable"], "preferred": "portable"}), "incomplet"),
+        ("future-app", lambda a: a.update(status="soon"), "status"),
+        ("future-app", lambda a: a.update(install={"types": ["portable"], "preferred": "portable"}), "incomplet"),
         ("narwhave", lambda a: a.update(availableVersion="0.3.0"), "null tant que"),
         ("shrimpit", lambda a: a.update(availableVersion=None), "disponible doit avoir"),
-        ("nautilink", lambda a: a.update(developmentBuilds="yes"), "developmentBuilds"),
+        ("future-app", lambda a: a.update(developmentBuilds="yes"), "developmentBuilds"),
     ],
 )
 def test_status_rules(catalog, app_id, change, message):
