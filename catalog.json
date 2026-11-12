@@ -95,7 +95,7 @@
         "repository": "AoHaneX/manta-layers",
         "channel": "latest"
       },
-      "availableVersion": "1.0.1",
+      "availableVersion": "1.1.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
