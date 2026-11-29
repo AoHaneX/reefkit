@@ -1,14 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    Build ReefKit Launcher for Windows: checks, PyInstaller (one folder), self-test, portable ZIP, Inno Setup installer.
+    Build ReefKit Launcher for Windows: checks, PyInstaller (one folder), licences, self-test, portable ZIP,
+    Inno Setup installer, SHA256SUMS.txt and release notes, named after the ReefKit release convention
+    (packaging\reefkit_release.py): ReefKit-vX.Y.Z-win64.zip and ReefKit-vX.Y.Z-setup.exe.
 .EXAMPLE
     .\scripts\build_windows.ps1                 # uses .venv\Scripts\python.exe
     .\scripts\build_windows.ps1 -SkipInstaller  # no Inno Setup
+    .\scripts\build_windows.ps1 -Tag v1.0.0     # also checks the tag against the version of the code
 #>
 param(
     [string]$Python = "",
     [switch]$SkipTests,
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [string]$Tag = ""
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -16,7 +20,11 @@ Set-Location $Root
 if (-not $Python) { $Python = Join-Path $Root ".venv\Scripts\python.exe" }
 if (-not (Test-Path $Python)) { throw "Python introuvable : $Python (voir docs\DEVELOPPEMENT.md)" }
 
-$Version = (& $Python -c "import sys; sys.path.insert(0, 'src'); import reefkit_launcher as r; print(r.__version__)").Trim()
+$ReleaseTool = Join-Path $Root "packaging\reefkit_release.py"
+$TagArguments = if ($Tag) { @("--tag", $Tag) } else { @() }
+$Version = & $Python $ReleaseTool version @TagArguments
+if ($LASTEXITCODE) { throw "version (le tag doit correspondre à la version du code)" }
+$Version = "$Version".Trim()
 $Dist = Join-Path $Root "dist"
 $Work = Join-Path $Root "build\pyinstaller"
 Write-Host "ReefKit $Version"
@@ -32,6 +40,7 @@ if (-not $SkipTests) {
 & $Python -m PyInstaller --noconfirm --clean --distpath $Dist --workpath $Work packaging\reefkit.spec
 if ($LASTEXITCODE) { throw "PyInstaller" }
 $App = Join-Path $Dist "ReefKit"
+& $Python packaging\collect_licenses.py (Join-Path $App "licenses"); if ($LASTEXITCODE) { throw "licences" }
 
 # Self-test from an unrelated folder with Python removed from PATH: proves the build is standalone.
 $Saved = $env:PATH
@@ -43,6 +52,8 @@ try {
 } finally { Pop-Location; $env:PATH = $Saved }
 
 $Release = Join-Path $Root "release"
+# Only this version's deliverables: an older build left in release\ must not reach SHA256SUMS.txt.
+if (Test-Path $Release) { Remove-Item -Recurse -Force $Release }
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $Zip = Join-Path $Release "ReefKit-v$Version-win64"
 & $Python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2])" $Zip $App
@@ -59,9 +70,11 @@ if (-not $SkipInstaller) {
     if ($LASTEXITCODE) { throw "Inno Setup" }
 }
 
-# Same format as the ReefKit release convention: "<sha256 lowercase>  <name>", LF line endings.
-$Lines = Get-ChildItem -Path $Release -File -Filter "ReefKit-v$Version-*" | Sort-Object Name | ForEach-Object {
-    "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
-}
-[IO.File]::WriteAllText((Join-Path $Release "SHA256SUMS.txt"), (($Lines -join "`n") + "`n"))
+# SHA256SUMS.txt and release-notes.md (from the CHANGELOG section), then the checks of the release workflow:
+# checksums, and the portable copy extracted to a temporary folder passes its self-test.
+$FinalizeArguments = @($ReleaseTool, "finalize", "--dir", $Release) + $TagArguments
+if ($SkipInstaller) { $FinalizeArguments += "--allow-missing-installer" }
+& $Python @FinalizeArguments; if ($LASTEXITCODE) { throw "finalize" }
+& $Python $ReleaseTool verify --dir $Release; if ($LASTEXITCODE) { throw "verify" }
+& $Python $ReleaseTool smoke --dir $Release "--arg=--self-test"; if ($LASTEXITCODE) { throw "smoke" }
 Write-Host "Terminé : $Release"
