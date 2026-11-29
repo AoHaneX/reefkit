@@ -34,7 +34,7 @@ class ProcessProbe:
     """System access, injectable for tests (fake processes, never real user programs)."""
 
     snapshot: Callable[[], list[tuple[int, Path, int]]] = windows.process_snapshot
-    post_close: Callable[[int], int] = windows.post_close
+    post_close: Callable[[int, Path, int], int] = windows.post_close
     terminate: Callable[[int, Path, int], bool] = windows.terminate
     sleep: Callable[[float], None] = time.sleep
 
@@ -80,21 +80,29 @@ def close_gracefully(
     """Ask every target to close (``WM_CLOSE``), then wait up to ``timeout`` seconds.
 
     An application with unsaved work may show its own "save?" question: it then stays in ``remaining`` and
-    the user decides. Processes that ended meanwhile simply count as closed.
+    the user decides. Processes that ended meanwhile simply count as closed. A process without a window
+    cannot be asked: it goes straight to ``remaining`` (and ``no_window``), without waiting for it.
     """
     current = still_running(targets, probe)
     result = CloseResult(closed=[t for t in targets if t not in current])
+    asked = []
     for target in current:
-        if probe.post_close(target.pid) == 0:
+        if probe.post_close(target.pid, target.executable, target.created) == 0:
             result.no_window.append(target)
+        else:
+            asked.append(target)
     waited = 0.0
-    pending = current
+    pending = asked
     while pending and waited < timeout:
         probe.sleep(interval)
         waited += interval
         pending = still_running(pending, probe)
-    result.closed += [t for t in current if t not in pending]
-    result.remaining = pending
+    result.closed += [t for t in asked if t not in pending]
+    # A "windowless" target may also be one that just ended or is no longer the expected process.
+    windowless = still_running(result.no_window, probe)
+    result.closed += [t for t in result.no_window if t not in windowless]
+    result.no_window = windowless
+    result.remaining = pending + windowless
     log.info("processes.close requested=%d closed=%d remaining=%d", len(current), len(result.closed), len(pending))
     return result
 
