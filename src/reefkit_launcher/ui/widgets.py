@@ -188,7 +188,16 @@ STATUS_TONES = {
 TEST_BUILD_LABEL = "Version de test"
 
 
-class Chip(QLabel):
+class Label(QLabel):
+    """A label that always shows plain text: names coming from GitHub are never interpreted as HTML."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None, **properties) -> None:
+        super().__init__(parent, **properties)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+
+class Chip(Label):
     def __init__(self, text: str = "", tone: str = "", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setObjectName("chip")
@@ -218,7 +227,7 @@ class Banner(QFrame):
         self.setObjectName("panel")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 8, 8, 8)
-        self.label = QLabel()
+        self.label = Label()
         self.label.setWordWrap(True)
         close = QPushButton("×")
         close.setObjectName("link")

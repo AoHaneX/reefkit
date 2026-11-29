@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
-    QLabel,
     QScrollArea,
     QToolButton,
     QVBoxLayout,
@@ -21,7 +20,7 @@ from reefkit_launcher.core.library import AppView
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.navigation import Route
-from reefkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot
+from reefkit_launcher.ui.widgets import Label, app_pixmap, asset_icon, badge_dot
 
 ICON_SIZE = 40
 DRAG_MIME = "application/x-reefkit-app"
@@ -143,7 +142,7 @@ class Sidebar(QFrame):
         layout.setSpacing(8)
 
         # Official ReefKit logo (assets/brand/reefkit-logo.png), scaled once for the screen's pixel ratio.
-        brand = QLabel()
+        brand = Label()
         brand.setObjectName("brandLogo")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.setToolTip("ReefKit")

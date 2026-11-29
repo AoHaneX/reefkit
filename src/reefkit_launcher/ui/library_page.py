@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QProgressBar,
     QPushButton,
@@ -25,6 +24,7 @@ from reefkit_launcher.ui.widgets import (
     TEST_BUILD_LABEL,
     Chip,
     FlowLayout,
+    Label,
     app_pixmap,
     badge_dot,
     status_text,
@@ -47,9 +47,9 @@ class AppTile(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 16, 14, 14)
         layout.setSpacing(8)
-        self.icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.icon = Label(alignment=Qt.AlignmentFlag.AlignCenter)
         self.icon.setFixedHeight(ICON + 4)
-        self.name = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.name = Label(alignment=Qt.AlignmentFlag.AlignCenter)
         self.name.setObjectName("tileName")
         self.name.setWordWrap(True)
         chips = QHBoxLayout()
@@ -139,9 +139,9 @@ class LibraryPage(QWidget):
         header = QHBoxLayout()
         titles = QVBoxLayout()
         titles.setSpacing(2)
-        title = QLabel("Bibliothèque")
+        title = Label("Bibliothèque")
         title.setObjectName("pageTitle")
-        self.subtitle = QLabel()
+        self.subtitle = Label()
         self.subtitle.setObjectName("muted")
         titles.addWidget(title)
         titles.addWidget(self.subtitle)
@@ -177,7 +177,7 @@ class LibraryPage(QWidget):
         self.loading = QProgressBar()
         self.loading.setRange(0, 0)
         self.loading.setFixedWidth(220)
-        self.loading_label = QLabel("Vérification des mises à jour…")
+        self.loading_label = Label("Vérification des mises à jour…")
         self.loading_label.setObjectName("muted")
         loading_row = QHBoxLayout()
         loading_row.addWidget(self.loading_label)
@@ -200,7 +200,7 @@ class LibraryPage(QWidget):
         self.empty.setObjectName("panel")
         empty_layout = QVBoxLayout(self.empty)
         empty_layout.setContentsMargins(*([24] * 4))
-        self.empty_label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.empty_label = Label(alignment=Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setWordWrap(True)
         self.empty_label.setObjectName("muted")
         reset = QPushButton("Afficher toutes les applications")

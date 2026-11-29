@@ -23,7 +23,7 @@ from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import windows
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
-from reefkit_launcher.ui.widgets import Chip
+from reefkit_launcher.ui.widgets import Chip, Label
 
 
 def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -32,11 +32,11 @@ def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
     layout = QVBoxLayout(frame)
     layout.setContentsMargins(*theme.PANEL_MARGINS)
     layout.setSpacing(theme.PANEL_SPACING)
-    label = QLabel(title)
+    label = Label(title)
     label.setObjectName("section")
     layout.addWidget(label)
     if subtitle:
-        hint = QLabel(subtitle)
+        hint = Label(subtitle)
         hint.setObjectName("muted")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -45,10 +45,10 @@ def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
 
 def _value_row(label: str) -> tuple[QHBoxLayout, QLabel]:
     row = QHBoxLayout()
-    name = QLabel(label)
+    name = Label(label)
     name.setObjectName("fieldLabel")
     name.setMinimumWidth(230)
-    value = QLabel()
+    value = Label()
     value.setObjectName("fieldValue")
     value.setWordWrap(True)
     value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -75,7 +75,7 @@ class SettingsPage(QWidget):
         root = QVBoxLayout(body)
         root.setContentsMargins(32, 28, 32, 28)
         root.setSpacing(18)
-        title = QLabel("Paramètres")
+        title = Label("Paramètres")
         title.setObjectName("pageTitle")
         root.addWidget(title)
 
@@ -91,7 +91,7 @@ class SettingsPage(QWidget):
         )
         self.close_to_tray.setChecked(settings.close_to_tray)
         self.close_to_tray.toggled.connect(lambda on: self._save("close_to_tray", on))
-        self.startup_note = QLabel()
+        self.startup_note = Label()
         self.startup_note.setObjectName("muted")
         self.startup_note.setWordWrap(True)
         for widget in (self.startup, self.minimized, self.close_to_tray, self.startup_note):
@@ -106,7 +106,7 @@ class SettingsPage(QWidget):
         self.auto_install = QCheckBox("Installer automatiquement les mises à jour")
         self.auto_install.setChecked(settings.install_updates_automatically)
         self.auto_install.toggled.connect(self._set_auto_install)
-        auto_hint = QLabel(
+        auto_hint = Label(
             "Seules les mises à jour vérifiées des applications installées par ReefKit sont installées, et jamais "
             "pendant leur utilisation. En cas de doute, la mise à jour est reportée et vous êtes prévenu."
         )
@@ -116,7 +116,7 @@ class SettingsPage(QWidget):
         self.check_now = QPushButton("Vérifier maintenant")
         self.check_now.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_now.clicked.connect(lambda: controller.check_updates(manual=True))
-        self.last_check = QLabel()
+        self.last_check = Label()
         self.last_check.setObjectName("muted")
         check_row.addWidget(self.check_now)
         check_row.addWidget(self.last_check, 1)
@@ -142,7 +142,7 @@ class SettingsPage(QWidget):
             storage_buttons.addWidget(button)
         storage_buttons.addStretch()
         box.addLayout(storage_buttons)
-        storage_hint = QLabel(
+        storage_hint = Label(
             "Les applications déjà installées restent à leur emplacement. Les données des applications (projets, "
             "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par ReefKit."
         )

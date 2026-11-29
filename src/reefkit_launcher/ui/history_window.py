@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
-    QLabel,
     QListWidget,
     QListWidgetItem,
     QSplitter,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 from reefkit_launcher.core import versions
 from reefkit_launcher.core.github import HistoryEntry, HistoryResult
 from reefkit_launcher.ui.markdown_view import MarkdownView
+from reefkit_launcher.ui.widgets import Label
 
 EMPTY = "Aucun historique de versions disponible."
 VERSION_ROLE = Qt.ItemDataRole.UserRole
@@ -43,7 +43,7 @@ class HistoryWindow(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(10)
-        self.status = QLabel()
+        self.status = Label()
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
         root.addWidget(self.status)
@@ -58,10 +58,10 @@ class HistoryWindow(QDialog):
         pane_layout = QVBoxLayout(pane)
         pane_layout.setContentsMargins(12, 0, 0, 0)
         pane_layout.setSpacing(6)
-        self.title = QLabel()
+        self.title = Label()
         self.title.setObjectName("section")
         self.title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.meta = QLabel()
+        self.meta = Label()
         self.meta.setObjectName("muted")
         self.meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.notes = MarkdownView()  # GitHub Markdown without HTML, no remote resources, https links only

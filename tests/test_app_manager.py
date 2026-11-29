@@ -829,3 +829,16 @@ def test_desktop_shortcut_never_overwrites_a_shortcut_to_something_else(tmp_path
     link = create_desktop_shortcut("Shrimp'It", exe, folder=tmp_path, run=run)
     assert tried == ["Shrimp'It.lnk", "Shrimp'It (2).lnk", "Shrimp'It (3).lnk"]
     assert link == tmp_path / "Shrimp'It (3).lnk"
+
+
+def test_names_from_github_are_never_rendered_as_html(qapp):
+    from PySide6.QtCore import Qt
+
+    from reefkit_launcher.ui import dialogs
+    from reefkit_launcher.ui.widgets import Chip, Label
+
+    label = Label('<img src="https://evil.example/x.png"><b>v1.0</b>')
+    assert label.textFormat() == Qt.TextFormat.PlainText
+    assert Chip("<b>x</b>").textFormat() == Qt.TextFormat.PlainText
+    box = dialogs.message_box(None, "t", "<a href='x'>release</a>", "<b>details</b>")
+    assert box.textFormat() == Qt.TextFormat.PlainText
