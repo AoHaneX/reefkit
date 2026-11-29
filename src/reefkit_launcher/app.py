@@ -53,6 +53,9 @@ def self_test() -> int:
         asset("design", "reef_tokens.json"),
         asset("fonts", "chakra-petch-bold.ttf"),
         asset("icons", "home.png"),
+        asset("icons", "settings.png"),
+        asset("brand", "reefkit.png"),
+        asset("brand", "reefkit-logo.png"),
     ]
     required += [asset("apps", app.icon) for app in catalog.applications if app.icon]
     missing = [str(path) for path in required if not path.is_file()]
