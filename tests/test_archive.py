@@ -74,3 +74,24 @@ def test_corrupted_zip_raises(tmp_path):
     with pytest.raises(zipfile.BadZipFile):
         archive.extract(write(tmp_path, b"not a zip"), tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["App.exe.", "App.exe ", "docs./readme.txt", "lib/data.bin:stream", "NUL", "con.txt", "sub/COM1.dll", "a?b", "a|b"],
+)
+def test_names_windows_would_alias_are_refused(tmp_path, name):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as handle:
+        handle.writestr("App.exe", b"MZ")
+        handle.writestr(name, b"evil")
+    target = tmp_path / "out"
+    with pytest.raises(archive.UnsafeArchive):
+        archive.extract(write(tmp_path, buffer.getvalue()), target)
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("name", ["console.exe", "nullable/lib.dll", "com10.txt", "app.v2.exe"])
+def test_names_close_to_reserved_ones_are_accepted(tmp_path, name):
+    archive.extract(write(tmp_path, make_zip({name: b"ok"})), tmp_path / "out")
+    assert (tmp_path / "out" / name).read_bytes() == b"ok"
