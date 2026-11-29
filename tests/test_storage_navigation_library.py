@@ -205,3 +205,13 @@ def test_human_size():
     assert human_size(None) == "—"
     assert human_size(512) == "512 o"
     assert human_size(57276101) == "54,6 Mo"
+
+
+def test_self_test_checks_the_brand_logos(monkeypatch, capsys):
+    from reefkit_launcher import app
+
+    assert app.self_test() == 0
+    real_asset = app.asset
+    monkeypatch.setattr(app, "asset", lambda *parts: real_asset(*parts[:-1], "missing-" + parts[-1]))
+    assert app.self_test() == 1
+    assert "reefkit-logo.png" in capsys.readouterr().out
