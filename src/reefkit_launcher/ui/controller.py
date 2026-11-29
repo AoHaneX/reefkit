@@ -190,11 +190,6 @@ class Controller(QObject):
         self.views[view.app.id] = view
         self.view_changed.emit(view.app.id)
 
-    def refresh_detection(self) -> None:
-        for app_id, view in list(self.views.items()):
-            self.views[app_id] = self._with_detection(view)
-        self.views_changed.emit()
-
     def update_count(self) -> int:
         return sum(1 for view in self.views.values() if view.update_available)
 

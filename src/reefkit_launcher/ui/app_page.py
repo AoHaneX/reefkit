@@ -282,7 +282,6 @@ class AppPage(QWidget):
         self.release_link.setObjectName("link")
         self.release_link.setCursor(Qt.CursorShape.PointingHandCursor)
         self.release_link.clicked.connect(self._open_release)
-        self.notes_header_layout = notes_header
         notes_header.addWidget(self.notes_title)
         notes_header.addStretch()
         notes_header.addWidget(self.release_link)
@@ -360,11 +359,9 @@ class AppPage(QWidget):
         self.primary.setProperty("action", action.key)
         self.primary.setVisible(action.key != "none")
         busy_now = view.task is not None
-        reason = self.controller.uninstall_reason(app.id) if installation else None
         has_menu = installation is not None or bool(app.repository)
         self.manage_button.setVisible(has_menu)
         self.manage_button.setEnabled(not busy_now or installation is None)
-        del reason
         running = self.controller.running_count(app.id)
         self.close_button.setVisible(running > 0)
         plural = "s" if running > 1 else ""

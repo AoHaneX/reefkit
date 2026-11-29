@@ -153,10 +153,6 @@ class AppEntry:
     def repository_url(self) -> str:
         return f"https://github.com/{self.repository}"
 
-    @property
-    def releases_url(self) -> str:
-        return f"{self.repository_url}/releases"
-
 
 @dataclass(frozen=True)
 class Catalog:

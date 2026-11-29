@@ -59,7 +59,6 @@ PANEL_MARGINS: tuple[int, int, int, int] = tuple(DIMENSIONS["panel.padding"])  #
 PANEL_SPACING = int(DIMENSIONS["panel.spacing"])
 NAV_HEIGHT = int(DIMENSIONS["navigation.height"])
 SIDEBAR_WIDTH = int(DIMENSIONS["sidebar.collapsed"]) + 28  # icon rail: collapsed width + room for the badge
-SPACING = {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24}
 
 
 def color(name: str) -> QColor:
