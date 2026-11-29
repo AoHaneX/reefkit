@@ -1,12 +1,14 @@
 import pytest
 
 from reefkit_launcher.core.downloader import (
+    OWNER_MARKER,
     DownloadCancelled,
     Downloader,
     DownloadError,
     DownloadRequest,
     IntegrityError,
     NotEnoughSpace,
+    claim_folder,
 )
 from reefkit_launcher.core.http import ForbiddenHost, NetworkError
 from tests.conftest import response, sha
@@ -104,8 +106,27 @@ def test_disk_space_is_checked(tmp_path, transport, no_sleep):
 
 
 def test_clean_removes_leftovers(tmp_path, transport):
+    claim_folder(tmp_path, trusted=False)  # new, empty folder: ReefKit's
     (tmp_path / "a.part").write_bytes(b"123")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "b").write_bytes(b"45")
     assert Downloader(transport, tmp_path).clean() == 5
-    assert list(tmp_path.iterdir()) == []
+    assert [p.name for p in tmp_path.iterdir()] == [OWNER_MARKER]
+
+
+def test_clean_never_empties_a_folder_reefkit_does_not_own(tmp_path, transport):
+    user_downloads = tmp_path / "Downloads"  # e.g. REEFKIT_HOME pointing at the user's profile
+    user_downloads.mkdir()
+    (user_downloads / "photos.zip").write_bytes(b"precious")
+    claim_folder(user_downloads, trusted=False)
+    assert Downloader(transport, user_downloads).clean() == 0
+    assert (user_downloads / "photos.zip").read_bytes() == b"precious"
+    assert not (user_downloads / OWNER_MARKER).exists()
+
+
+def test_the_real_profile_folder_is_claimed_even_with_leftovers(tmp_path, transport):
+    folder = tmp_path / "Downloads"
+    folder.mkdir()
+    (folder / "old.zip.part").write_bytes(b"12")  # left by a version without the marker
+    claim_folder(folder, trusted=True)
+    assert Downloader(transport, folder).clean() == 2

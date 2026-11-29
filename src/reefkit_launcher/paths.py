@@ -102,5 +102,10 @@ class AppPaths:
         return self.app_dir(app_id) / "versions"
 
     def ensure(self) -> None:
-        for folder in (self.home, self.apps, self.cache, self.downloads, self.logs):
+        from reefkit_launcher.core.downloader import claim_folder
+
+        for folder in (self.home, self.apps, self.cache, self.logs):
             folder.mkdir(parents=True, exist_ok=True)
+        # The real profile (%LOCALAPPDATA%\ReefKit) is ReefKit's own; a REEFKIT_HOME folder is only trusted if
+        # its Downloads folder is new or empty.
+        claim_folder(self.downloads, trusted=not is_sandbox())
