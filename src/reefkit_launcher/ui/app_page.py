@@ -553,25 +553,12 @@ class AppPage(QWidget):
         if not self.app_id:
             return
         action = self.primary.property("action")
-        view = self.controller.view(self.app_id)
         if action == "launch":
             self.controller.launch(self.app_id)
-        elif action in ("install", "update") and self.actions is not None:
-            self.actions.install(self.app_id)  # same confirmations as the context menu
         elif action in ("install", "update"):
-            unmanaged_update = bool(view and view.installation and not view.installation.managed)
-            if (
-                unmanaged_update
-                and action == "update"
-                and not dialogs.ask(
-                    self,
-                    "Installer avec ReefKit",
-                    "Cette installation n'est pas gérée par ReefKit. La nouvelle version sera installée dans "
-                    "le dossier de ReefKit ; l'ancienne reste en place et vos données sont conservées.\n\nContinuer ?",
-                )
-            ):
-                return
-            self.controller.install(self.app_id)
+            # One path for every install: the same confirmations as the context menu (set by the main window).
+            if self.actions is not None:
+                self.actions.install(self.app_id)
         elif action == "cancel":
             self.controller.cancel(self.app_id)
         elif action == "retry":
@@ -582,7 +569,7 @@ class AppPage(QWidget):
         if view is None:
             return
         # A test build has no public update to postpone: its dialog offers "Annuler" instead of "Reporter".
-        test_build = self.controller.last_action(app_id) == "dev"
+        test_build = self.controller.last_was_test_build(app_id)
         box = dialogs.message_box(self, "Application ouverte", f"{view.app.display_name} est en cours d'utilisation.")
         box.setIcon(QMessageBox.Icon.Information)
         if test_build:

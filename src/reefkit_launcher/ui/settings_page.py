@@ -250,7 +250,7 @@ class SettingsPage(QWidget):
             box.blockSignals(False)
         self.startup.setEnabled(windows.IS_WINDOWS)
         self.minimized.setEnabled(True)
-        disabled_by_user = windows.get_run_entry("ReefKit") and windows.startup_disabled_by_user("ReefKit")
+        disabled_by_user = self.controller.startup_disabled_by_user()
         self.startup_note.setText(
             "Le démarrage automatique a été désactivé dans le Gestionnaire des tâches de Windows."
             if disabled_by_user
