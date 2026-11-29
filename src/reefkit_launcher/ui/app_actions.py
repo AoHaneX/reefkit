@@ -50,6 +50,7 @@ class AppActions(QObject):
         self.history_windows: dict[str, HistoryWindow] = {}
         self._uninstall_after_close: set[str] = set()
         controller.close_finished.connect(self._close_finished)
+        controller.close_failed.connect(self._close_failed)
         controller.uninstall_blocked.connect(self._uninstall_blocked)
         controller.history_loaded.connect(self._history_loaded)
 
@@ -240,9 +241,9 @@ class AppActions(QObject):
                 self._uninstall_after_close.discard(app_id)
                 self.controller.uninstall(app_id)
             return
-        self._uninstall_after_close.discard(app_id)
         remaining = len(result.remaining)
         if forced:
+            self._uninstall_after_close.discard(app_id)
             dialogs.inform(
                 self.window,
                 f"Fermer {name}",
@@ -250,15 +251,22 @@ class AppActions(QObject):
                 "Le processus est peut-être protégé ou appartient à une autre session.",
             )
             return
-        if dialogs.confirm(
+        uninstall_next = app_id in self._uninstall_after_close
+        then = " La désinstallation se poursuivra ensuite." if uninstall_next else ""
+        forced_now = dialogs.confirm(
             self.window,
             f"Fermer {name}",
             f"{_instances(remaining)} de {name} {'ne se sont' if remaining > 1 else 'ne s’est'} pas fermée(s).",
             "Forcer la fermeture",
             details="L'application attend peut-être une réponse (« Enregistrer ? »). Forcer la fermeture arrête "
-            "immédiatement le programme : tout travail non enregistré sera perdu.",
-        ):
-            self.controller.close_instances(app_id, force=True, targets=result.remaining)
+            "immédiatement le programme : tout travail non enregistré sera perdu." + then,
+        ) and self.controller.close_instances(app_id, force=True, targets=result.remaining)
+        if not forced_now:
+            # « Fermer et désinstaller » keeps its promise only through the forced close: otherwise it stops here.
+            self._uninstall_after_close.discard(app_id)
+
+    def _close_failed(self, app_id: str) -> None:
+        self._uninstall_after_close.discard(app_id)  # never uninstall later on an unrelated close
 
     # --- uninstall -----------------------------------------------------------------------------------------
 

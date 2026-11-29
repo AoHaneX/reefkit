@@ -67,6 +67,7 @@ class Controller(QObject):
     developer_changed = Signal()  # developer session or test builds refreshed
     instances_changed = Signal()  # running instances detected per application changed
     close_finished = Signal(str, object, bool)  # app id, CloseResult, forced
+    close_failed = Signal(str)  # app id: the close task itself failed (process list unavailable…)
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
@@ -596,6 +597,7 @@ class Controller(QObject):
         def failed(error: BaseException) -> None:
             self._closing.discard(app_id)
             self.message.emit("error", f"Fermeture impossible : {user_message(error)}")
+            self.close_failed.emit(app_id)
             self.scan_processes()
 
         self.runner.start(work, done, failed)
