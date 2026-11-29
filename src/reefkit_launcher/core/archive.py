@@ -65,11 +65,6 @@ def inspect(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     return entries
 
 
-def uncompressed_size(zip_path: Path) -> int:
-    with zipfile.ZipFile(zip_path) as archive:
-        return sum(info.file_size for info in archive.infolist())
-
-
 def extract(
     zip_path: Path,
     destination: Path,

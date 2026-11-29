@@ -155,10 +155,6 @@ def app_pixmap(app: AppEntry, size: int, greyed: bool = False) -> QPixmap:
     return desaturated(pixmap) if greyed else pixmap
 
 
-def app_icon(app: AppEntry, greyed: bool = False) -> QIcon:
-    return QIcon(app_pixmap(app, 64, greyed))
-
-
 def badge_dot(pixmap: QPixmap, tone: str = "update") -> QPixmap:
     """Draw the small "update available" dot in the top-right corner of an icon."""
     result = QPixmap(pixmap)

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from reefkit_launcher.core import archive, versions, windows
+from reefkit_launcher.core import archive, windows
 from reefkit_launcher.core.catalog import AppEntry
 from reefkit_launcher.core.detection import Installation, Probes, detect
 from reefkit_launcher.core.downloader import (
@@ -446,7 +446,3 @@ class InstallManager:
         if method == "installer":
             return self.install_with_installer(app, resolved, current, progress, cancelled)
         return self.install_portable(app, resolved, current, progress, cancelled)
-
-
-def is_update(installation: Installation | None, resolved: ResolvedRelease | None) -> bool:
-    return bool(installation and resolved and versions.is_newer(resolved.version, installation.version))
