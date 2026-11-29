@@ -146,3 +146,24 @@ def test_beta_channel_picks_the_highest_version():
         release_payload(REPO, "2.0.0", {}, draft=True),
     ]
     assert pick_release(releases, REPO).version == "1.10.0"
+
+
+def test_a_cache_that_cannot_be_written_does_not_fail_the_check(tmp_path, transport, monkeypatch):
+    from reefkit_launcher.core import storage
+
+    def locked(path, data):
+        raise PermissionError("cache locked")
+
+    monkeypatch.setattr(storage, "write_json_atomic", locked)
+    payload = release_payload(REPO, "1.1.0", {"ShrimpIt-v1.1.0-win64.zip": b"zip"})
+    transport.routes[LATEST] = response(200, payload)
+    result = client(tmp_path, transport).fetch_latest(REPO)
+    assert result.error is None and result.release.version == "1.1.0"
+
+
+def test_an_oversized_api_answer_is_refused(tmp_path, transport, monkeypatch):
+    from reefkit_launcher.core import github
+
+    monkeypatch.setattr(github, "MAX_API_RESPONSE", 10)
+    transport.routes[LATEST] = response(200, b'{"tag_name": "v1.1.0", "padding": "' + b"x" * 50 + b'"}')
+    assert isinstance(client(tmp_path, transport).fetch_latest(REPO).error, InvalidResponse)
