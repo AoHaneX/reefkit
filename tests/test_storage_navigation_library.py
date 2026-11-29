@@ -215,3 +215,21 @@ def test_self_test_checks_the_brand_logos(monkeypatch, capsys):
     monkeypatch.setattr(app, "asset", lambda *parts: real_asset(*parts[:-1], "missing-" + parts[-1]))
     assert app.self_test() == 1
     assert "reefkit-logo.png" in capsys.readouterr().out
+
+
+def test_atomic_write_retries_a_briefly_locked_target(tmp_path, monkeypatch):
+    target = tmp_path / "state.json"
+    real_replace = Path.replace
+    calls = []
+
+    def flaky(self, other):
+        calls.append(self)
+        if len(calls) < 3:
+            raise PermissionError("locked by a scanner")
+        return real_replace(self, other)
+
+    monkeypatch.setattr(storage, "READ_RETRY_DELAY", 0)
+    monkeypatch.setattr(Path, "replace", flaky)
+    storage.write_json_atomic(target, {"a": 1})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1} and len(calls) == 3
+    assert [p.name for p in tmp_path.iterdir()] == ["state.json"]  # no temporary file left
