@@ -49,6 +49,21 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 27 | Couper le réseau pendant le téléchargement d'une version de test | Erreur « GitHub est injoignable » ; aucun fichier `.part` restant dans `Downloads` ; **Réessayer** relance |
 | 28 | Installer une version de test `.exe` (application décrite avec `install.installer`) | Installeur Inno Setup lancé après vérification, sans droits d'administrateur ; journal `Logs\<id>-setup-<version>.log` |
 
+### Gestionnaire d'applications
+
+| # | Action | Résultat attendu |
+| --- | --- | --- |
+| 29 | Clic droit sur une application (accueil, puis barre latérale) | Même menu : Voir la fiche, Lancer / Installer, Mettre à jour (grisé sans mise à jour), Historique, Désinstaller |
+| 30 | Glisser une icône de la barre latérale vers le haut, relâcher ; puis Échap pendant un glisser | Ligne d'insertion visible, nouvel ordre appliqué ; Échap annule ; ordre conservé après redémarrage |
+| 31 | Ouvrir 3 fois Shrimp'It, puis sa fiche | Une croix apparaît à côté de « Lancer » (info-bulle « 3 instances ouvertes ») ; elle disparaît quand toutes les fenêtres sont fermées |
+| 32 | Croix → Annuler (puis Échap, puis ✕ de la fenêtre) | Rien n'est fermé |
+| 33 | Croix → Tout fermer, avec un document non enregistré dans une instance | Les autres se ferment ; l'application demande d'enregistrer ; ReefKit propose « Forcer la fermeture » (seconde confirmation) |
+| 34 | Fiche de Shrimp'It → bouton « Historique des versions » | Versions de la plus récente à la plus ancienne, « Installée » sur la version présente, notes affichées en cliquant ; hors ligne : cache |
+| 35 | Désinstaller une copie portable (fiche ou menu) | Confirmation rouge ; dossier `Apps\<id>` supprimé ; données (`%LOCALAPPDATA%\BlueShrimp\…`) intactes ; Installer réapparaît |
+| 36 | Désinstaller une installation Inno Setup | Désinstalleur officiel silencieux, journal `Logs\<id>-uninstall-*.log` ; l'application disparaît aussi de Paramètres Windows › Applications |
+| 37 | Désinstaller pendant que l'application est ouverte | Proposition « Fermer et désinstaller » ; rien n'est supprimé sans fermeture |
+| 38 | Fiche d'une application installée → « ⋯ » | Menu sous le bouton, dans la fenêtre : Ouvrir le dossier d'installation, Créer un raccourci sur le bureau (raccourci qui lance l'application), Voir sur GitHub, puis « Désinstaller… » en rouge après un séparateur ; Échap ou un clic à côté le ferme. Non installée : seulement « Voir sur GitHub » |
+
 ## Vérifié pendant le développement (2026-11-08)
 
 - Vraies releases GitHub, sans rien exécuter : installation portable de Shrimp'It v1.1.0 (convention 1, SHA-256

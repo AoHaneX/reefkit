@@ -6,6 +6,7 @@ back here through queued signals, so ``views`` is only ever touched from the GUI
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import shutil
 import sys
@@ -15,18 +16,20 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from reefkit_launcher import APP_NAME
-from reefkit_launcher.core import versions, windows
+from reefkit_launcher.core import processes, shortcuts, versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
-from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, Offline, ReleaseInfo
+from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, HistoryResult, Offline, ReleaseInfo
 from reefkit_launcher.core.http import Transport, UrllibTransport
 from reefkit_launcher.core.installer import AppRunning, InstallCancelled, InstallError, InstallManager, Progress
 from reefkit_launcher.core.launching import LaunchError, launch
-from reefkit_launcher.core.library import AppView, Status, TaskState
+from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
+from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
+from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 
@@ -34,6 +37,7 @@ log = logging.getLogger(__name__)
 
 PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
+PROCESS_SCAN_MS = 3000  # light: one process list every 3 s, in a worker
 MAX_CATALOG_SIZE = 2 * 1024 * 1024
 RUN_VALUE_NAME = APP_NAME
 # What an install request was, so "Réessayer" runs the same one again.
@@ -61,6 +65,11 @@ class Controller(QObject):
     message = Signal(str, str)  # in-app banner: level (info | error), text
     running_conflict = Signal(str)  # app id whose update needs the app closed
     developer_changed = Signal()  # developer session or test builds refreshed
+    instances_changed = Signal()  # running instances detected per application changed
+    close_finished = Signal(str, object, bool)  # app id, CloseResult, forced
+    history_loaded = Signal(str, object)  # app id, HistoryResult
+    order_changed = Signal()  # sidebar order saved
+    uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
 
     def __init__(
         self,
@@ -70,12 +79,17 @@ class Controller(QObject):
         probes: Probes | None = None,
         parent: QObject | None = None,
         developer: DeveloperAccess | None = None,
+        process_probe: ProcessProbe | None = None,
     ) -> None:
         super().__init__(parent)
         self.paths = paths
         self.settings = settings
         self.transport = transport or UrllibTransport()
         self.probes = probes or Probes(include_system=not sandbox_isolated())
+        # An isolated sandbox still *reads* the PC's installations, only to tell the user they exist.
+        self._system_probes = (
+            None if self.probes.include_system else dataclasses.replace(self.probes, include_system=True)
+        )
         self.state = StateStore(paths.state_file)
         self.github = GitHubClient(self.transport, paths.cache)
         self.installer = InstallManager(
@@ -97,6 +111,21 @@ class Controller(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(PERIODIC_CHECK_MS)
         self._timer.timeout.connect(lambda: self.check_updates(manual=False))
+        # Running instances: one timer, one scan at a time, in a worker thread.
+        self.process_probe = process_probe or ProcessProbe()
+        self.instances: dict[str, tuple[ProcessInfo, ...]] = {}
+        self._scanning = False
+        self._closing: set[str] = set()
+        self._scan_timer = QTimer(self)
+        self._scan_timer.setInterval(PROCESS_SCAN_MS)
+        self._scan_timer.timeout.connect(self.scan_processes)
+        self.uninstaller = Uninstaller(
+            paths.apps,
+            self.state,
+            self.probes,
+            running=lambda folder: self.installer.running(folder),
+            logs=paths.logs,
+        )
         self.rebuild_views()
 
     # --- catalogue and views -----------------------------------------------------------------------
@@ -139,9 +168,19 @@ class Controller(QObject):
         except OSError as error:
             log.warning("detect.failed app=%s error=%s", app.id, error)
             installation = None
+        outside = None
+        if self._system_probes is not None:
+            try:
+                outside = detect(app, None, self._system_probes)
+            except OSError:
+                outside = None
+            if installation is None and outside is not None:
+                # Isolated sandbox: the PC's copy counts as installed (launch, version, history), read-only.
+                installation = outside
         seen = self.state.state.seen_notes.get(app.id)
         unseen = bool(installation and installation.version and seen and seen != installation.version)
         return view.with_(
+            outside_sandbox=outside,
             installation=installation,
             notes_unseen=unseen,
             postponed_version=self.state.state.postponed.get(app.id),
@@ -173,6 +212,10 @@ class Controller(QObject):
             # Only a developer who created developer.json ever triggers GitHub CLI.
             QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self.refresh_developer)
         self.apply_periodic_setting()
+        self._scan_timer.start()
+        self.scan_processes()
+        uninstaller = self.uninstaller
+        self.runner.start(lambda report, cancelled: uninstaller.purge_trash(), lambda _n: None, lambda _e: None)
 
     def apply_periodic_setting(self) -> None:
         if self.settings.check_updates_automatically:
@@ -495,6 +538,194 @@ class Controller(QObject):
         except LaunchError as error:
             self.message.emit("error", error.user_message)
             self._set(self._with_detection(view))
+            return
+        QTimer.singleShot(1500, self.scan_processes)  # show the close button without waiting for the timer
+
+    # --- running instances ---------------------------------------------------------------------------
+
+    def scan_processes(self) -> None:
+        """Refresh ``instances`` from one process list, in a worker; never two scans at once."""
+        if self._scanning:
+            return
+        self._scanning = True
+        installations = {app_id: view.installation for app_id, view in self.views.items()}
+        probe = self.process_probe
+
+        def work(report, cancelled):
+            return processes.instances(installations, probe.snapshot())
+
+        def done(found: dict) -> None:
+            self._scanning = False
+            if found != self.instances:
+                self.instances = found
+                self.instances_changed.emit()
+
+        def failed(error: BaseException) -> None:
+            self._scanning = False
+            log.warning("processes.scan_failed error=%s", type(error).__name__)
+
+        self.runner.start(work, done, failed)
+
+    def running_count(self, app_id: str) -> int:
+        return len(self.instances.get(app_id, ()))
+
+    def close_instances(self, app_id: str, force: bool = False, targets: list | None = None) -> bool:
+        """Close every detected instance of ``app_id`` (the window asked the user first). Returns False if idle.
+
+        The worker re-reads the process list first, so an instance that ended meanwhile is simply skipped and a
+        reused PID is never touched.
+        """
+        targets = list(targets if targets is not None else self.instances.get(app_id, ()))
+        if not targets or app_id in self._closing:
+            return False
+        self._closing.add(app_id)
+        probe = self.process_probe
+
+        def work(report, cancelled):
+            if force:
+                return processes.force_close(targets, probe)
+            return processes.close_gracefully(targets, probe)
+
+        def done(result: CloseResult) -> None:
+            self._closing.discard(app_id)
+            # The worker just re-checked the process list: reflect it before anyone reads ``instances``.
+            remaining = tuple(result.remaining)
+            if remaining:
+                self.instances[app_id] = remaining
+            else:
+                self.instances.pop(app_id, None)
+            self.instances_changed.emit()
+            self.close_finished.emit(app_id, result, force)
+            self.scan_processes()
+
+        def failed(error: BaseException) -> None:
+            self._closing.discard(app_id)
+            self.message.emit("error", f"Fermeture impossible : {user_message(error)}")
+            self.scan_processes()
+
+        self.runner.start(work, done, failed)
+        return True
+
+    def closing(self, app_id: str) -> bool:
+        return app_id in self._closing
+
+    # --- uninstall -----------------------------------------------------------------------------------------
+
+    def is_pc_copy(self, app_id: str) -> bool:
+        """Isolated sandbox: the installation shown is the PC's own copy, which the sandbox never modifies."""
+        view = self.views.get(app_id)
+        return bool(view and view.installation is not None and view.installation == view.outside_sandbox)
+
+    def uninstall_reason(self, app_id: str) -> str | None:
+        view = self.views.get(app_id)
+        if self.is_pc_copy(app_id):
+            return (
+                "Copie installée sur ce PC : le bac à sable ne la désinstalle jamais. "
+                "Utilisez Lancer-ReefKit.bat pour la gérer."
+            )
+        return Uninstaller.support(view.installation if view else None)
+
+    def uninstall(self, app_id: str) -> None:
+        """Uninstall in a worker (the window confirmed). Running instances block it: never closed silently."""
+        view = self.views.get(app_id)
+        if view is None or view.installation is None or app_id in self._tasks:
+            return
+        reason = self.uninstall_reason(app_id)
+        if self.is_pc_copy(app_id):
+            self.message.emit("error", f"{view.app.display_name} : {reason}")  # never from the sandbox
+            return
+        if self.running_count(app_id):
+            self.uninstall_blocked.emit(app_id)
+            return
+        app, current, uninstaller = view.app, view.installation, self.uninstaller
+
+        def work(report, cancelled):
+            return uninstaller.uninstall(app, current)
+
+        def done(result: UninstallResult) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(self._with_detection(latest.with_(task=None, error=None)))
+            self.views_changed.emit()
+            self.message.emit("info", f"{app.display_name} {result.message}")
+            self.scan_processes()
+
+        def failed(error: BaseException) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(latest.with_(task=None))
+            if isinstance(error, AppRunning):
+                self.uninstall_blocked.emit(app_id)
+                return
+            self.message.emit("error", f"{app.display_name} : {user_message(error)}")
+
+        self._set(view.with_(task=TaskState("uninstall"), error=None))
+        self._tasks[app_id] = self.runner.start(work, done, failed)
+
+    # --- desktop shortcut ----------------------------------------------------------------------------------
+
+    def create_shortcut(self, app_id: str) -> None:
+        """Create a desktop shortcut to the installed executable, in a worker (PowerShell takes a second)."""
+        view = self.views.get(app_id)
+        if view is None or view.installation is None:
+            return
+        name, executable = view.app.display_name, view.installation.executable
+
+        def work(report, cancelled):
+            return shortcuts.create_desktop_shortcut(name, executable)
+
+        self.runner.start(
+            work,
+            lambda path: self.message.emit("info", f"Raccourci « {name} » créé sur le bureau."),
+            lambda error: self.message.emit("error", f"{name} : {user_message(error)}"),
+        )
+
+    # --- version history ----------------------------------------------------------------------------------
+
+    def has_history(self, app_id: str) -> bool:
+        view = self.views.get(app_id)
+        return bool(view and view.app.repository)
+
+    def cached_history(self, app_id: str) -> HistoryResult | None:
+        view = self.views.get(app_id)
+        return self.github.cached_history(view.app.repository) if view and view.app.repository else None
+
+    def load_history(self, app_id: str) -> None:
+        """Fetch the release history in a worker; ``history_loaded`` carries the result (cache when offline)."""
+        view = self.views.get(app_id)
+        if view is None or not view.app.repository:
+            self.history_loaded.emit(app_id, HistoryResult([], False, None))
+            return
+        github, repository = self.github, view.app.repository
+        self.runner.start(
+            lambda report, cancelled: github.fetch_history(repository),
+            lambda result: self.history_loaded.emit(app_id, result),
+            lambda error: self.history_loaded.emit(app_id, HistoryResult([], False, None)),
+        )
+
+    # --- sidebar order --------------------------------------------------------------------------------------
+
+    def _alphabetical_ids(self) -> list[str]:
+        return [view.app.id for view in sorted(self.views.values(), key=lambda v: v.app.display_name.casefold())]
+
+    def app_order(self) -> list[str]:
+        """Sidebar order: installed applications first, then the others, each group alphabetical by default.
+
+        Once the user drags icons, their saved order is used inside each group (new applications appended,
+        removed ones ignored). An application that gets installed or uninstalled moves to the other group.
+        """
+        order = ordered_ids(self.settings.app_order, self._alphabetical_ids())
+        installed = {app_id for app_id, view in self.views.items() if view.installed}
+        return grouped_order(order, installed)
+
+    def set_app_order(self, order: list[str]) -> None:
+        clean = ordered_ids(order, self._alphabetical_ids())
+        if clean != self.settings.app_order:
+            self.settings.app_order = clean
+            self.save_settings()
+            self.order_changed.emit()
 
     def rollback(self, app_id: str) -> None:
         """Restore the previous portable version in a worker (process check and state write are blocking)."""
@@ -631,6 +862,7 @@ class Controller(QObject):
 
     def shutdown(self) -> None:
         self._timer.stop()
+        self._scan_timer.stop()
         self.runner.cancel_all()
         self.runner.wait(8000)
 

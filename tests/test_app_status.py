@@ -146,7 +146,7 @@ def test_scenario_1_public_user_without_github_cli(public):
     assert library.tiles["future-app"].chip.text() == "À venir"
     visible, lifecycle, dev_panel, chip = public_snapshot(app_page, "future-app")
     assert not visible and "prévue" in lifecycle and not dev_panel and chip == "À venir"
-    assert not app_page.notes_frame.isVisibleTo(app_page) and not app_page.repo_link.isVisibleTo(app_page)
+    assert not app_page.notes_frame.isVisibleTo(app_page) and not app_page.manage_button.isVisibleTo(app_page)
     assert not app_page.pick_exe.isVisibleTo(app_page)  # no executable known for a planned app
     _, lifecycle, _, _ = public_snapshot(app_page, "narwhave")
     assert "en cours de développement" in lifecycle
@@ -157,7 +157,7 @@ def test_scenario_12_available_apps_are_unchanged(public, transport):
     library, app_page, _ = pages(public)
     visible, lifecycle, dev_panel, _ = public_snapshot(app_page, "shrimpit")
     assert visible and lifecycle == "" and not dev_panel
-    assert app_page.notes_frame.isVisibleTo(app_page) and app_page.repo_link.isVisibleTo(app_page)
+    assert app_page.notes_frame.isVisibleTo(app_page) and app_page.manage_button.isVisibleTo(app_page)
     assert library.tiles["shrimpit"].property("greyed") == "false"
     # Only available applications are checked on GitHub: no request for narwhave or future-app.
     public.check_updates(manual=True)

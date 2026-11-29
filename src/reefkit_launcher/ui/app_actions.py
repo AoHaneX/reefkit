@@ -1,0 +1,327 @@
+"""Every action on an application, whichever view asks: context menu, confirmations, history windows.
+
+The library tiles, the sidebar and the details page all go through :class:`AppActions`, so the menu, the
+dialogs and the resulting state are the same everywhere. The menu content itself comes from
+:func:`core.library.menu_items`, computed from the controller's state at the moment it opens.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QMenu, QPushButton, QWidget, QWidgetAction
+
+from reefkit_launcher.core import windows
+from reefkit_launcher.core.library import manage_items, menu_items
+from reefkit_launcher.core.processes import CloseResult
+from reefkit_launcher.ui import dialogs
+from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.history_window import HistoryWindow
+from reefkit_launcher.ui.widgets import line_icon
+
+MANAGE_ICONS = {"folder": "folder", "shortcut": "shortcut", "github": "github", "uninstall": "trash"}
+
+
+def menu_origin(anchor: QRect, menu: QSize, area: QRect) -> QPoint:
+    """Where to open a menu under ``anchor`` (right edges aligned) so that it stays inside ``area``.
+
+    All rectangles are in global coordinates; near the bottom the menu opens above its button instead.
+    """
+    x = anchor.right() - menu.width() + 1
+    y = anchor.bottom() + 4
+    if y + menu.height() > area.bottom():
+        y = anchor.top() - menu.height() - 4
+    x = max(area.left(), min(x, area.right() - menu.width() + 1))
+    y = max(area.top(), min(y, area.bottom() - menu.height() + 1))
+    return QPoint(x, y)
+
+
+def _instances(count: int) -> str:
+    return f"{count} instance{'s' if count > 1 else ''}"
+
+
+class AppActions(QObject):
+    open_app = Signal(str)
+
+    def __init__(self, controller: Controller, window: QWidget) -> None:
+        super().__init__(window)
+        self.controller = controller
+        self.window = window
+        self.history_windows: dict[str, HistoryWindow] = {}
+        self._uninstall_after_close: set[str] = set()
+        controller.close_finished.connect(self._close_finished)
+        controller.uninstall_blocked.connect(self._uninstall_blocked)
+        controller.history_loaded.connect(self._history_loaded)
+
+    # --- context menu ----------------------------------------------------------------------------------
+
+    def build_menu(self, app_id: str, parent: QWidget | None = None) -> QMenu | None:
+        view = self.controller.view(app_id)
+        if view is None:
+            return None
+        items = menu_items(
+            view,
+            running=self.controller.running_count(app_id),
+            history=self.controller.has_history(app_id),
+            uninstall_reason=self.controller.uninstall_reason(app_id) if view.installation else None,
+        )
+        menu = QMenu(parent or self.window)
+        menu.setToolTipsVisible(True)
+        for item in items:
+            if item.key == "-":
+                if menu.actions() and not menu.actions()[-1].isSeparator():
+                    menu.addSeparator()
+                continue
+            if item.key == "uninstall":
+                action = self._danger_action(menu, item.label, item.enabled, item.tip)
+            else:
+                action = menu.addAction(item.label)
+                action.setEnabled(item.enabled)
+                action.setToolTip(item.tip)
+            action.setData(item.key)
+            action.triggered.connect(lambda _=False, key=item.key: self.run(key, app_id))
+        return menu
+
+    def build_manage_menu(self, app_id: str, parent: QWidget | None = None) -> QMenu | None:
+        """The « ⋯ » menu: folder, desktop shortcut, GitHub, then « Désinstaller » apart and in red."""
+        view = self.controller.view(app_id)
+        if view is None:
+            return None
+        installation = view.installation
+        items = manage_items(
+            view,
+            folder_exists=bool(installation and installation.directory.is_dir()),
+            has_repository=bool(view.app.repository),
+            uninstall_reason=self.controller.uninstall_reason(app_id) if installation else None,
+        )
+        if not items:
+            return None
+        menu = QMenu(parent or self.window)
+        menu.setObjectName("manageMenu")
+        menu.setToolTipsVisible(True)
+        for item in items:
+            if item.key == "-":
+                menu.addSeparator()
+                continue
+            if item.key == "uninstall":
+                action = self._danger_action(menu, item.label, item.enabled, item.tip)
+                action.defaultWidget().setIcon(line_icon("trash", "danger.hover.border"))
+            else:
+                action = menu.addAction(line_icon(MANAGE_ICONS[item.key]), item.label)
+                action.setEnabled(item.enabled)
+                action.setToolTip(item.tip)
+            action.setData(item.key)
+            action.triggered.connect(lambda _=False, key=item.key: self.run(key, app_id))
+        return menu
+
+    def show_manage_menu(self, app_id: str, anchor: QWidget) -> None:
+        """Open the « ⋯ » menu under its button, kept entirely inside the window."""
+        menu = self.build_manage_menu(app_id, anchor)
+        if menu is None:
+            return
+        top_left = anchor.mapToGlobal(QPoint(0, 0))
+        area = QRect(self.window.mapToGlobal(QPoint(0, 0)), self.window.size())
+        menu.exec(menu_origin(QRect(top_left, anchor.size()), menu.sizeHint(), area))
+        menu.deleteLater()
+
+    def open_folder(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view and view.installation and view.installation.directory.is_dir():
+            windows.open_folder(view.installation.directory)
+
+    def open_github(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view and view.app.repository:
+            QDesktopServices.openUrl(QUrl(view.app.repository_url))
+
+    @staticmethod
+    def _danger_action(menu: QMenu, label: str, enabled: bool, tip: str) -> QWidgetAction:
+        """A red menu entry (a style sheet cannot colour one QAction): a flat button inside the menu."""
+        action = QWidgetAction(menu)
+        button = QPushButton(label)
+        button.setObjectName("menuDanger")
+        button.setFlat(True)
+        button.setEnabled(enabled)
+        button.setToolTip(tip)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(action.trigger)
+        button.clicked.connect(menu.close)
+        action.setDefaultWidget(button)
+        action.setEnabled(enabled)
+        action.setToolTip(tip)
+        menu.addAction(action)
+        return action
+
+    def show_menu(self, app_id: str, global_pos: QPoint) -> None:
+        menu = self.build_menu(app_id)
+        if menu is not None:
+            menu.exec(global_pos)
+            menu.deleteLater()
+
+    def run(self, key: str, app_id: str) -> None:
+        handlers = {
+            "open": lambda: self.open_app.emit(app_id),
+            "launch": lambda: self.controller.launch(app_id),
+            "install": lambda: self.install(app_id),
+            "update": lambda: self.install(app_id),
+            "close": lambda: self.close_instances(app_id),
+            "history": lambda: self.show_history(app_id),
+            "uninstall": lambda: self.uninstall(app_id),
+            "folder": lambda: self.open_folder(app_id),
+            "shortcut": lambda: self.controller.create_shortcut(app_id),
+            "github": lambda: self.open_github(app_id),
+        }
+        handler = handlers.get(key)
+        if handler is not None:
+            handler()
+
+    # --- install / update --------------------------------------------------------------------------------
+
+    def install(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view is None:
+            return
+        installation = view.installation
+        if self.controller.is_pc_copy(app_id):
+            outside = view.outside_sandbox
+            version = f" {outside.version}" if outside.version else ""
+            if not dialogs.confirm(
+                self.window,
+                f"Mettre à jour {view.app.display_name}",
+                f"{view.app.display_name}{version} est installée sur ce PC ({outside.directory}).",
+                "Installer une copie séparée",
+                destructive=False,
+                details="Dans le bac à sable, la nouvelle version est installée à part, dans le bac à sable : "
+                "votre installation du PC n'est pas modifiée.",
+            ):
+                return
+            self.controller.install(app_id)
+            return
+        unmanaged_update = installation is not None and not installation.managed and view.update_available
+        if unmanaged_update and not dialogs.confirm(
+            self.window,
+            "Installer avec ReefKit",
+            "Cette installation n'est pas gérée par ReefKit. La nouvelle version sera installée dans le dossier "
+            "de ReefKit ; l'ancienne reste en place et vos données sont conservées.",
+            "Continuer",
+            destructive=False,
+        ):
+            return
+        self.controller.install(app_id)
+
+    # --- closing running instances ---------------------------------------------------------------------
+
+    def close_instances(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        count = self.controller.running_count(app_id)
+        if view is None or not count:
+            return
+        name = view.app.display_name
+        text = (
+            f"{_instances(count)} de {name} {'sont' if count > 1 else 'est'} actuellement "
+            f"ouverte{'s' if count > 1 else ''}.\n\nVoulez-vous {'toutes les' if count > 1 else 'la'} fermer ?"
+        )
+        if dialogs.confirm(
+            self.window,
+            f"Fermer {name}",
+            text,
+            "Tout fermer" if count > 1 else "Fermer",
+            details="Chaque fenêtre reçoit une demande de fermeture normale : un travail non enregistré peut "
+            "encore être sauvegardé.",
+        ):
+            self.controller.close_instances(app_id)
+
+    def _close_finished(self, app_id: str, result: CloseResult, forced: bool) -> None:
+        view = self.controller.view(app_id)
+        name = view.app.display_name if view else app_id
+        if result.complete:
+            self.controller.message.emit("info", f"{name} : {_instances(len(result.closed))} fermée(s).")
+            if app_id in self._uninstall_after_close:
+                self._uninstall_after_close.discard(app_id)
+                self.controller.uninstall(app_id)
+            return
+        self._uninstall_after_close.discard(app_id)
+        remaining = len(result.remaining)
+        if forced:
+            dialogs.inform(
+                self.window,
+                f"Fermer {name}",
+                f"{_instances(remaining)} de {name} n'{'ont' if remaining > 1 else 'a'} pas pu être fermée(s).",
+                "Le processus est peut-être protégé ou appartient à une autre session.",
+            )
+            return
+        if dialogs.confirm(
+            self.window,
+            f"Fermer {name}",
+            f"{_instances(remaining)} de {name} {'ne se sont' if remaining > 1 else 'ne s’est'} pas fermée(s).",
+            "Forcer la fermeture",
+            details="L'application attend peut-être une réponse (« Enregistrer ? »). Forcer la fermeture arrête "
+            "immédiatement le programme : tout travail non enregistré sera perdu.",
+        ):
+            self.controller.close_instances(app_id, force=True, targets=result.remaining)
+
+    # --- uninstall -----------------------------------------------------------------------------------------
+
+    def uninstall(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view is None or view.installation is None:
+            return
+        reason = self.controller.uninstall_reason(app_id)
+        name = view.app.display_name
+        if reason:
+            dialogs.inform(self.window, f"Désinstaller {name}", reason)
+            return
+        data = ", ".join(location.content.lower() for location in view.app.user_data)
+        details = "Vos données" + (f" ({data})" if data else "") + " sont conservées."
+        if dialogs.confirm(
+            self.window,
+            f"Désinstaller {name}",
+            f"Voulez-vous désinstaller {name} de votre ordinateur ?",
+            "Désinstaller",
+            details=details,
+        ):
+            self.controller.uninstall(app_id)
+
+    def _uninstall_blocked(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        count = self.controller.running_count(app_id)
+        if view is None:
+            return
+        name = view.app.display_name
+        if not count:
+            dialogs.inform(self.window, f"Désinstaller {name}", f"{name} est ouverte : fermez-la puis réessayez.")
+            return
+        if dialogs.confirm(
+            self.window,
+            f"Désinstaller {name}",
+            f"{_instances(count)} de {name} {'sont' if count > 1 else 'est'} ouverte(s). "
+            "Les fermer, puis désinstaller ?",
+            "Fermer et désinstaller",
+        ):
+            self._uninstall_after_close.add(app_id)
+            self.controller.close_instances(app_id)
+
+    # --- version history -----------------------------------------------------------------------------------
+
+    def show_history(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view is None:
+            return
+        window = self.history_windows.get(app_id)
+        if window is None:
+            window = HistoryWindow(view.app.display_name, self.window)
+            self.history_windows[app_id] = window
+        installed = view.installation.version if view.installation else None
+        latest = view.resolved.version if view.update_available and view.resolved else None
+        window.set_versions(installed, latest)
+        cached = self.controller.cached_history(app_id)
+        window.set_result(cached, loading=True)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        self.controller.load_history(app_id)
+
+    def _history_loaded(self, app_id: str, result) -> None:
+        window = self.history_windows.get(app_id)
+        if window is not None:
+            window.set_result(result)

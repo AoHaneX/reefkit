@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -29,7 +29,7 @@ from reefkit_launcher.core.library import Status, dev_build_action, human_size, 
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
-from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, status_text
+from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, line_icon, status_text
 
 STAGES = {
     "verify": "Vérification des empreintes…",
@@ -126,8 +126,32 @@ class AppPage(QWidget):
         self.secondary = QPushButton()
         self.secondary.setCursor(Qt.CursorShape.PointingHandCursor)
         self.secondary.clicked.connect(lambda: self.app_id and self.controller.launch(self.app_id))
+        # Secondary actions: never as prominent as « Lancer ». Red is kept for the final confirmation.
+        # « ⋯ »: secondary actions (folder, desktop shortcut, GitHub, uninstall) in one menu.
+        self.manage_button = QPushButton()  # « ⋯ » drawn as an icon: the charter fonts have no such glyph
+        self.manage_button.setObjectName("manage")
+        self.manage_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.manage_button.setToolTip("Gérer l'application")
+        self.manage_button.setAccessibleName("Gérer l'application")
+        self.manage_button.clicked.connect(self._show_manage_menu)
+        # Running instances: a cross right after « Lancer » closes them all (after a confirmation).
+        self.close_button = QPushButton("×")
+        self.close_button.setObjectName("closeInstances")
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.clicked.connect(lambda: self._act("close"))
+        self.history_button = QPushButton("Historique des versions")
+        self.history_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.history_button.clicked.connect(lambda: self._act("history"))
+        # Same height as « Lancer » so the row lines up; the cross stays square.
+        height = self.primary.sizeHint().height()
+        self.close_button.setFixedSize(height, height)
+        self.manage_button.setFixedSize(height, height)
+        self.manage_button.setIcon(line_icon("more", "text.primary"))
+        self.manage_button.setIconSize(QSize(22, 22))
         actions.addWidget(self.primary)
+        actions.addWidget(self.close_button)
         actions.addWidget(self.secondary)
+        actions.addWidget(self.manage_button)
         actions.addStretch()
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)
@@ -222,6 +246,7 @@ class AppPage(QWidget):
         self.repo_link.setCursor(Qt.CursorShape.PointingHandCursor)
         self.repo_link.clicked.connect(self._open_repository)
         details_box.addWidget(self.repo_link, 0, Qt.AlignmentFlag.AlignLeft)
+        self.repo_link.hide()  # « Voir sur GitHub » lives in the « ⋯ » menu
         self.note = QLabel()
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
@@ -240,7 +265,8 @@ class AppPage(QWidget):
         self.forget.clicked.connect(lambda: self.app_id and self.controller.forget_manual(self.app_id))
         self.postpone = QPushButton("Reporter la mise à jour")
         self.postpone.clicked.connect(lambda: self.app_id and self.controller.postpone(self.app_id))
-        for button in (self.open_folder, self.rollback, self.pick_exe, self.forget, self.postpone):
+        self.open_folder.hide()  # « Ouvrir le dossier d'installation » lives in the « ⋯ » menu
+        for button in (self.history_button, self.rollback, self.pick_exe, self.forget, self.postpone):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             tools.addWidget(button)
         tools.addStretch()
@@ -256,6 +282,7 @@ class AppPage(QWidget):
         self.release_link.setObjectName("link")
         self.release_link.setCursor(Qt.CursorShape.PointingHandCursor)
         self.release_link.clicked.connect(self._open_release)
+        self.notes_header_layout = notes_header
         notes_header.addWidget(self.notes_title)
         notes_header.addStretch()
         notes_header.addWidget(self.release_link)
@@ -276,7 +303,9 @@ class AppPage(QWidget):
         self.bottom_stretch = QWidget()
         root.addWidget(self.bottom_stretch, 1)
 
+        self.actions = None  # AppActions, set by the main window
         controller.view_changed.connect(self._maybe_refresh)
+        controller.instances_changed.connect(self.refresh)
         controller.views_changed.connect(self.refresh)
         controller.running_conflict.connect(self._running_conflict)
 
@@ -286,6 +315,17 @@ class AppPage(QWidget):
         self.app_id = app_id
         self.refresh()
         self.controller.mark_notes_seen(app_id)
+
+    def set_actions(self, actions) -> None:
+        self.actions = actions
+
+    def _show_manage_menu(self) -> None:
+        if self.actions is not None and self.app_id:
+            self.actions.show_manage_menu(self.app_id, self.manage_button)
+
+    def _act(self, key: str) -> None:
+        if self.actions is not None and self.app_id:
+            self.actions.run(key, self.app_id)
 
     def _maybe_refresh(self, app_id: str) -> None:
         if app_id == self.app_id:
@@ -319,6 +359,19 @@ class AppPage(QWidget):
         self.primary.setEnabled(action.enabled)
         self.primary.setProperty("action", action.key)
         self.primary.setVisible(action.key != "none")
+        busy_now = view.task is not None
+        reason = self.controller.uninstall_reason(app.id) if installation else None
+        has_menu = installation is not None or bool(app.repository)
+        self.manage_button.setVisible(has_menu)
+        self.manage_button.setEnabled(not busy_now or installation is None)
+        del reason
+        running = self.controller.running_count(app.id)
+        self.close_button.setVisible(running > 0)
+        plural = "s" if running > 1 else ""
+        tip = f"Fermer {app.display_name} ({running} instance{plural} ouverte{plural})"
+        self.close_button.setToolTip(tip)
+        self.close_button.setAccessibleName(tip)
+        self.history_button.setVisible(self.controller.has_history(app.id))
         lifecycle = ""
         if app.status is AppStatus.IN_DEVELOPMENT:
             lifecycle = "Cette application est en cours de développement. Aucune version publique n'est disponible."
@@ -358,21 +411,35 @@ class AppPage(QWidget):
         f["latest"].setText(latest)
         f["published"].setText(format_date(release.published_at) if release else "—")
         f["size"].setText(human_size(view.download_size))
-        f["status"].setText((view.release_error and f"{view.status.value} — {view.release_error}") or view.status.value)
+        shown = status_text(view)
+        f["status"].setText((view.release_error and f"{shown} — {view.release_error}") or shown)
         source = installation.source if installation else "—"
         if installation is not None and installation.development:
             source += " · version de test"
         f["source"].setText(source)
         f["location"].setText(str(installation.directory) if installation else "—")
         self.repo_link.setText(f"Dépôt GitHub : {app.repository}")
-        self.repo_link.setVisible(app.public_downloads)
+        self.repo_link.setVisible(False)
 
         notes = []
         if release is not None and view.resolved is None:
             notes.append("Cette release ne contient aucun fichier Windows compatible : installation impossible.")
         if view.resolved is not None and view.resolved.legacy:
             notes.append("Release antérieure à la convention ReefKit : fichiers reconnus grâce au catalogue.")
-        if installation is not None and not installation.managed:
+        outside = view.outside_sandbox
+        pc_copy = self.controller.is_pc_copy(app.id)
+        if pc_copy:
+            notes.append(
+                "Bac à sable : copie installée sur ce PC, en lecture seule. Vous pouvez la lancer ; une mise à jour "
+                "installe une copie séparée dans le bac à sable, et la désinstallation se fait avec Lancer-ReefKit.bat."
+            )
+        elif outside is not None:
+            version = f" {outside.version}" if outside.version else ""
+            notes.append(
+                f"Bac à sable : cette copie de test est séparée de celle installée sur ce PC"
+                f"{version} ({outside.directory}), qui n'est pas modifiée."
+            )
+        if installation is not None and not installation.managed and not pc_copy:
             notes.append(
                 "Cette installation n'a pas été faite par ReefKit : une mise à jour installera la nouvelle version "
                 "dans le dossier de ReefKit, sans modifier ni supprimer l'emplacement actuel."
@@ -386,7 +453,7 @@ class AppPage(QWidget):
         self.note.setVisible(bool(notes))
 
         busy = task is not None
-        self.open_folder.setVisible(installation is not None)
+        self.open_folder.setVisible(False)
         previous = self.controller.previous_version(app.id)
         self.rollback.setVisible(bool(previous) and not busy)
         self.rollback.setText(f"Restaurer la version {previous}" if previous else "")
@@ -493,6 +560,8 @@ class AppPage(QWidget):
         view = self.controller.view(self.app_id)
         if action == "launch":
             self.controller.launch(self.app_id)
+        elif action in ("install", "update") and self.actions is not None:
+            self.actions.install(self.app_id)  # same confirmations as the context menu
         elif action in ("install", "update"):
             if view and view.installation and not view.installation.managed and action == "update":
                 answer = QMessageBox.question(

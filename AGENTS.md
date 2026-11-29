@@ -5,7 +5,10 @@
 - L'interface ne se fige jamais : réseau, téléchargements et installations passent par `ui/tasks.TaskRunner`.
 - Ajouter une application = modifier `catalog.json` (+ PNG dans `assets/apps/`), jamais le code.
 - Ne jamais élargir `ALLOWED_OWNERS`, `http.ALLOWED_HOSTS` ou les règles d'extraction sans décision documentée.
-- Ne jamais supprimer de données utilisateur des applications ; ne jamais fermer une application de force.
+- Ne jamais supprimer de données utilisateur des applications. Fermer une application : seulement ses instances
+  identifiées par le chemin exact de son exécutable (`core/processes.py`), après confirmation, d'abord par une
+  demande de fermeture normale ; un arrêt forcé exige une seconde confirmation explicite. Désinstaller :
+  seulement via `core/uninstall.py` (jamais de suppression récursive d'un chemin non vérifié).
 - Charte : `assets/design/reef_tokens.json` est une copie exacte du Reef Design System ; ne pas la modifier à la main,
   ajouter les valeurs manquantes dans `ui/theme.py:EXTENSIONS` avec leur provenance. Ne jamais inventer de mascotte.
 - Ne jamais changer l'AppId Inno Setup de `packaging/reefkit.iss`.

@@ -36,6 +36,8 @@ Deux couches strictement séparées :
 | `core/installer.py` | Installation portable, mise à jour, restauration, installeur Inno Setup, verrou par application |
 | `core/detection.py` | Où est vraiment l'application : état du launcher vérifié sur disque, clé de désinstallation, dossier connu |
 | `core/launching.py` | Lancement détaché (`Popen` sans shell, dossier de l'exécutable) |
+| `core/processes.py` | Instances ouvertes : correspondance exacte du chemin de l'exécutable installé, identité PID + date de création, fermeture normale (`WM_CLOSE`) puis arrêt forcé seulement sur demande |
+| `core/uninstall.py` | Désinstallation : copie portable (`Apps\<id>` vérifié, renommage atomique puis suppression) ou désinstalleur Inno Setup officiel (`unins###.exe` du dossier d'installation, journal `Logs\<id>-uninstall-*.log`) ; attend la disparition de l'entrée Windows et retire l'entrée HKCU orpheline de cet AppId si l'application a disparu |
 | `core/library.py` | Statut (installation et cycle de vie), action principale, action « version de test », filtres et recherche |
 | `core/devaccess.py` | Accès développeur : `developer.json`, `DevAccessProvider` (GitHub CLI aujourd'hui), session, droit de lecture par dépôt, choix de la release de test et de son fichier, téléchargement vérifié |
 | `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
@@ -43,6 +45,8 @@ Deux couches strictement séparées :
 | `ui/theme.py` | Charte Reef v0.2 (`assets/design/reef_tokens.json`) → feuille de style Qt ; extensions documentées |
 | `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
 | `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
+| `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
+| `ui/history_window.py`, `ui/dialogs.py` | Fenêtre « Historique des versions », dialogues de confirmation |
 | `ui/main_window.py`, `sidebar.py`, `library_page.py`, `app_page.py`, `settings_page.py`, `tray.py`, `widgets.py`, `markdown_view.py` | Interface |
 
 ## Dépendances
@@ -135,8 +139,10 @@ officiel (boutons destructifs, texte sombre du bouton principal, filet métal) s
 
 Ressources reprises (même auteur) : mascottes officielles réduites en 256 px (`assets/apps/`), fond océan de Narwhave,
 icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licence jointe).
-**Aucun logo ReefKit n'existe** : la barre latérale affiche « ReefKit » en Chakra Petch, et l'icône Windows est un
-monogramme « RK » provisoire généré par `packaging/make_icon.py`, à remplacer par le logo officiel.
+**Logo officiel** (fourni le 2026-11-21) : `assets/brand/reefkit-logo.png` (512 px, haut de la barre latérale),
+`assets/brand/reefkit.png` (256 px, fenêtre et zone de notification) et `packaging/reefkit.ico` (16 à 256 px).
+Fond blanc rendu transparent (seul le blanc relié aux bords), PNG compressés par le moteur de Shrimp'It
+(`png_compression.choose_png`, palette affinée contrôlée en fidélité).
 
 ## Évolutions préparées
 
@@ -161,11 +167,15 @@ monogramme « RK » provisoire généré par `packaging/make_icon.py`, à rempla
 - Versions de test : GitHub CLI est requis (pas encore de GitHub App) ; la confirmation précède le téléchargement
   (l'installeur vérifié est ensuite lancé sans seconde question) ; pas de pause automatique entre deux appareils
   partageant une session.
-- Pas de désinstallation depuis le launcher (les installeurs Inno Setup gardent leur désinstalleur Windows ; une copie
-  portable se supprime avec son dossier `Apps\<id>`).
+- Désinstallation limitée aux copies que ReefKit gère (portable ou Inno Setup avec clé de désinstallation) ; une
+  copie « détectée » ou « choisie à la main » se désinstalle depuis Paramètres Windows.
+- Instances ouvertes : seuls les processus dont l'exécutable est exactement celui de l'installation détectée sont
+  comptés ; une application qui délègue sa fenêtre à un processus enfant d'un autre exécutable ne peut être fermée
+  que par son processus principal. Balayage léger toutes les 3 s, dans un thread de travail.
+- Historique des versions : 100 releases au plus (une page de l'API GitHub), lu sans jeton : rien pour un dépôt privé.
 - Une installation sans clé de désinstallation ni information de version (`detected`, `manual`) n'affiche une mise à
   jour que si l'exécutable porte une `FileVersion` lisible.
 - Un installeur qui exigerait l'élévation est refusé plutôt que relancé en administrateur.
 - Le quota anonyme de l'API GitHub (60 requêtes/h par adresse IP) suffit largement pour quelques applications, mais
   pas pour des vérifications en rafale ; le launcher se met en pause jusqu'à la réinitialisation indiquée par GitHub.
-- La charte v0.2 est encore « pending-user-validation » ; l'icône du launcher est provisoire.
+- La charte v0.2 est encore « pending-user-validation ».

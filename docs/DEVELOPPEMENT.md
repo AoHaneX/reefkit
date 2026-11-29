@@ -36,10 +36,11 @@ réinstalle le package si l'installation éditable pointe ailleurs (dossier reno
 - **Données** : tout va dans `.sandbox\` (ignoré par Git) via `REEFKIT_HOME`. Le vrai profil
   `%LOCALAPPDATA%\ReefKit` n'est ni lu ni créé. Le titre de la fenêtre indique « bac à sable » et l'instance
   unique est distincte : le bac à sable peut tourner à côté du ReefKit installé.
-- **Isolation** : par défaut, les applications installées sur le PC par leur propre installeur sont ignorées
-  (`REEFKIT_SANDBOX_SYSTEM` absent). Toutes apparaissent « Non installée » ; « Installer » télécharge la vraie
-  release GitHub et l'extrait dans `.sandbox\Apps\` (copie portable). Rien ne peut lancer, mettre à jour ni
-  écraser une vraie installation.
+- **Isolation** : par défaut (`REEFKIT_SANDBOX_SYSTEM` absent), les applications déjà installées sur le PC sont
+  reconnues comme installées mais en **lecture seule** : on peut les lancer et voir leur version et leur historique ;
+  « Mettre à jour » installe une copie portable séparée dans `.sandbox\Apps\` après confirmation ; « Désinstaller »
+  est désactivé. Rien ne peut modifier, écraser ni désinstaller une vraie installation, et l'installeur Windows d'une
+  application n'est jamais lancé depuis le bac à sable.
 - **Simuler une mise à jour** : après avoir installé une application dans le bac à sable,
   `-SimulateUpdate <id>` lui attribue la version `0.0.1` (fichiers inchangés) et efface ses marques « déjà
   notifiée / vue / reportée ». Au lancement, la vérification propose la mise à jour avec pastille et notification.
@@ -84,7 +85,7 @@ dans son propre catalogue.
   `_internal\reefkit_launcher\`, informations de version Windows.
 - `packaging/reefkit.iss` : AppId `{7FC9E222-77EC-40C3-B5AC-4D40F7765988}` (**ne jamais le changer**) ; la
   désinstallation retire l'entrée « démarrage avec Windows » mais conserve `%LOCALAPPDATA%\ReefKit`.
-- `packaging/make_icon.py` régénère l'icône provisoire (`reefkit.ico` et `assets/brand/reefkit.png`).
+- Logo : `assets/brand/reefkit-logo.png`, `assets/brand/reefkit.png` et `packaging/reefkit.ico`, tirés du logo officiel.
 - `ReefKit.exe --self-test` vérifie, sans fenêtre ni réseau, que le catalogue et les ressources sont lisibles.
 
 ## Version du launcher
