@@ -73,6 +73,21 @@ def test_icons_exist_in_launcher_assets():
         (lambda a: a.update(id="Shrimp It"), "id"),
         (lambda a: a["distribution"].update(channel="beta"), "channel"),
         (lambda a: a.pop("executable"), "champs manquants"),
+        (lambda a: a["distribution"].update(repository="AoHaneX/.."), "propriétaire/dépôt"),
+        (lambda a: a["install"]["installer"].update(silentArguments=["/VERYSILENT", "/DIR=C:\\x"]), "seulement"),
+        # Another program's uninstall entry (here: a made-up AppId of a third-party app), never ours to remove.
+        (
+            lambda a: a["install"]["installer"].update(
+                uninstallKey=r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{771FD6B0-FA20-440A-A002-3B3BAC16DC50}_is1"
+            ),
+            "uninstallKey",
+        ),
+        (
+            lambda a: a["install"]["installer"].update(
+                uninstallKey=r"HKCU\Software\Evil\{4EA00032-3707-4362-B2D3-699D21C4FA44}_is1"
+            ),
+            "uninstallKey",
+        ),
     ],
 )
 def test_invalid_entries_are_rejected(catalog_data, change, message):

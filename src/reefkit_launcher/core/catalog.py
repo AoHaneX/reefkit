@@ -26,7 +26,10 @@ SUPPORTED_CONVENTION = 1
 ALLOWED_OWNERS = frozenset({"AoHaneX"})
 
 _ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
-_REPOSITORY = re.compile(r"^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
+_REPOSITORY = re.compile(r"^([A-Za-z0-9-]+)/(?!\.\.?$)([A-Za-z0-9._-]+)$")
+# Only the switches of a silent per-user Inno Setup install: a catalogue can never pass anything else.
+SILENT_ARGUMENTS = frozenset({"/VERYSILENT", "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/SP-"})
+UNINSTALL_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 _FILE_PATTERN = re.compile(r"^[A-Za-z0-9._ -]*\{version\}[A-Za-z0-9._ -]*$")
 _ICON = re.compile(r"^[a-z0-9-]+\.png$")
 _GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
@@ -304,8 +307,13 @@ def _parse_publication(data: dict, status: AppStatus, where: str, problems: list
             if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
                 problems.append(f"{where}.install.installer.silentArguments : liste de chaînes")
                 arguments = []
+            elif not set(arguments) <= SILENT_ARGUMENTS:
+                allowed = ", ".join(sorted(SILENT_ARGUMENTS))
+                problems.append(f"{where}.install.installer.silentArguments : seulement {allowed}")
             key = str(raw.get("uninstallKey", ""))
-            if not key.upper().startswith(("HKCU\\", "HKLM\\")) or not key.endswith(f"{raw.get('appId')}_is1"):
+            # Exactly this AppId's own Inno Setup entry: never the uninstall key of another program.
+            own_keys = {rf"{hive}\{UNINSTALL_ROOT}\{raw.get('appId')}_is1".lower() for hive in ("HKCU", "HKLM")}
+            if key.lower() not in own_keys:
                 problems.append(f"{where}.install.installer.uninstallKey : HKCU\\...\\{{appId}}_is1 attendu")
             installer = InstallerInfo(
                 technology=str(raw.get("technology")),
