@@ -84,3 +84,17 @@ Non vérifiés automatiquement : les scénarios 2, 7, 13, 15 à 18 et 21 ci-dess
   AoHaneX et refusé pour un dépôt inexistant, liste des releases, choix de la release, téléchargement d'un asset par
   `gh api` octet pour octet avec SHA-256 conforme à l'empreinte GitHub, téléchargement tronqué refusé sans `.part`.
 - Non vérifiés : scénarios 25 à 28 avec une vraie pré-release privée (aucune n'existe encore).
+
+## Vérifié pour le gestionnaire d'applications (2026-11-29)
+
+Appels système réels, sans simulation, sur des copies jetables (dossier temporaire avec espace et accent) :
+
+- Installeur `ReefKit-v1.0.0-setup.exe` de la build installé en silencieux, puis ReefKit lancé (profil bac à sable) :
+  instance retrouvée par le chemin exact, désinstallation refusée tant qu'elle est ouverte, fermeture par `WM_CLOSE`.
+- Processus sans fenêtre (copie de `PING.EXE`) : `terminate` refuse une mauvaise date de création et un mauvais
+  chemin (processus intact), fermeture normale signalée « sans fenêtre », arrêt forcé effectif.
+- Raccourci `.lnk` créé dans un dossier de test : cible et dossier de travail exacts, accents compris.
+- Désinstallation Inno Setup par le désinstalleur officiel (`unins000.exe` de la clé) : exécutable et entrée HKCU
+  supprimés, journal `reefkit-uninstall-*.log` écrit. Désinstallation d'une copie portable `Apps\<id>` : dossier
+  supprimé sans reste.
+- Non vérifiés à la main dans l'interface : scénarios 29 à 38 (menus, glisser-déposer, dialogues).
