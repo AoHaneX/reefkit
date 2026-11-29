@@ -26,10 +26,10 @@ from PySide6.QtWidgets import (
 from reefkit_launcher.core import windows
 from reefkit_launcher.core.catalog import AppStatus
 from reefkit_launcher.core.library import Status, dev_build_action, human_size, primary_action, secondary_actions
-from reefkit_launcher.ui import theme
+from reefkit_launcher.ui import dialogs, theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
-from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, app_pixmap, line_icon, status_text
+from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, Label, app_pixmap, line_icon, status_text
 
 STAGES = {
     "verify": "Vérification des empreintes…",
@@ -95,22 +95,22 @@ class AppPage(QWidget):
         self.header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.header.setSpacing(24)
         header_box.addLayout(self.header)
-        self.icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.icon = Label(alignment=Qt.AlignmentFlag.AlignCenter)
         self.icon.setFixedSize(168, 168)
         self.header.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         info = QVBoxLayout()
         info.setSpacing(10)
-        self.name = QLabel()
+        self.name = Label()
         self.name.setObjectName("heroTitle")
         self.name.setWordWrap(True)
-        self.description = QLabel()
+        self.description = Label()
         self.description.setObjectName("muted")
         self.description.setWordWrap(True)
         chips = QHBoxLayout()
         chips.setSpacing(8)
         self.status_chip = Chip()
         self.new_chip = Chip("Nouveau", "new")
-        self.versions_label = QLabel()
+        self.versions_label = Label()
         self.versions_label.setObjectName("accent")
         chips.addWidget(self.status_chip)
         chips.addWidget(self.new_chip)
@@ -155,13 +155,13 @@ class AppPage(QWidget):
         actions.addStretch()
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)
-        self.progress_label = QLabel()
+        self.progress_label = Label()
         self.progress_label.setObjectName("muted")
-        self.error = QLabel()
+        self.error = Label()
         self.error.setObjectName("warning")
         self.error.setWordWrap(True)
         # Planned / in development: what the details page says instead of a download button.
-        self.lifecycle = QLabel()
+        self.lifecycle = Label()
         self.lifecycle.setObjectName("accent")
         self.lifecycle.setWordWrap(True)
         info.addWidget(self.name)
@@ -180,7 +180,7 @@ class AppPage(QWidget):
         # Developer test build: only built when GitHub confirmed access to the private repository.
         self.dev_frame, dev_box = panel()
         dev_header = QHBoxLayout()
-        dev_title = QLabel("Version de test")
+        dev_title = Label("Version de test")
         dev_title.setObjectName("section")
         self.dev_chip = Chip("Accès développeur vérifié", "test")
         dev_header.addWidget(dev_title)
@@ -192,14 +192,14 @@ class AppPage(QWidget):
         self.dev_link.clicked.connect(self._open_dev_release)
         dev_header.addWidget(self.dev_link)
         dev_box.addLayout(dev_header)
-        self.dev_info = QLabel()
+        self.dev_info = Label()
         self.dev_info.setObjectName("fieldValue")
         self.dev_info.setWordWrap(True)
         self.dev_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.dev_hint = QLabel()
+        self.dev_hint = Label()
         self.dev_hint.setObjectName("muted")
         self.dev_hint.setWordWrap(True)
-        self.dev_problem = QLabel()
+        self.dev_problem = Label()
         self.dev_problem.setObjectName("warning")
         self.dev_problem.setWordWrap(True)
         self.dev_button = QPushButton()
@@ -213,7 +213,7 @@ class AppPage(QWidget):
 
         # Details grid.
         details_frame, details_box = panel()
-        section = QLabel("Informations")
+        section = Label("Informations")
         section.setObjectName("section")
         details_box.addWidget(section)
         grid = QGridLayout()
@@ -230,9 +230,9 @@ class AppPage(QWidget):
             ("location", "Emplacement"),
         ]
         for index, (key, label) in enumerate(rows):
-            name = QLabel(label)
+            name = Label(label)
             name.setObjectName("fieldLabel")
-            value = QLabel("—")
+            value = Label("—")
             value.setObjectName("fieldValue")
             value.setWordWrap(True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -247,7 +247,7 @@ class AppPage(QWidget):
         self.repo_link.clicked.connect(self._open_repository)
         details_box.addWidget(self.repo_link, 0, Qt.AlignmentFlag.AlignLeft)
         self.repo_link.hide()  # « Voir sur GitHub » lives in the « ⋯ » menu
-        self.note = QLabel()
+        self.note = Label()
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
         details_box.addWidget(self.note)
@@ -276,7 +276,7 @@ class AppPage(QWidget):
         # Release notes ("Nouveautés").
         notes_frame, notes_box = panel()
         notes_header = QHBoxLayout()
-        self.notes_title = QLabel("Nouveautés")
+        self.notes_title = Label("Nouveautés")
         self.notes_title.setObjectName("section")
         self.release_link = QPushButton("Voir la release sur GitHub")
         self.release_link.setObjectName("link")
@@ -286,13 +286,13 @@ class AppPage(QWidget):
         notes_header.addStretch()
         notes_header.addWidget(self.release_link)
         notes_box.addLayout(notes_header)
-        self.notes_meta = QLabel()
+        self.notes_meta = Label()
         self.notes_meta.setObjectName("muted")
         notes_box.addWidget(self.notes_meta)
         self.notes = MarkdownView()
         self.notes.setMinimumHeight(260)
         self.notes.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.notes_empty = QLabel()
+        self.notes_empty = Label()
         self.notes_empty.setObjectName("muted")
         self.notes_empty.setWordWrap(True)
         notes_box.addWidget(self.notes, 1)
@@ -533,14 +533,13 @@ class AppPage(QWidget):
             consequence = (
                 "L'archive sera extraite dans le dossier de ReefKit ; rien n'est exécuté avant que vous lanciez."
             )
-        answer = QMessageBox.question(
+        if dialogs.ask(
             self,
             "Installer une version de test",
             f"Télécharger {release.asset.name} ({human_size(release.asset.size)}), version de test "
             f"{release.version} de {view.app.display_name} ?\n\n{integrity}\n{consequence}\n\n"
             "Une version de test peut être instable. Vos données sont conservées.",
-        )
-        if answer == QMessageBox.StandardButton.Yes:
+        ):
             self.controller.install_dev(view.app.id)
 
     def _open_dev_release(self) -> None:
@@ -560,15 +559,18 @@ class AppPage(QWidget):
         elif action in ("install", "update") and self.actions is not None:
             self.actions.install(self.app_id)  # same confirmations as the context menu
         elif action in ("install", "update"):
-            if view and view.installation and not view.installation.managed and action == "update":
-                answer = QMessageBox.question(
+            unmanaged_update = bool(view and view.installation and not view.installation.managed)
+            if (
+                unmanaged_update
+                and action == "update"
+                and not dialogs.ask(
                     self,
                     "Installer avec ReefKit",
                     "Cette installation n'est pas gérée par ReefKit. La nouvelle version sera installée dans "
                     "le dossier de ReefKit ; l'ancienne reste en place et vos données sont conservées.\n\nContinuer ?",
                 )
-                if answer != QMessageBox.StandardButton.Yes:
-                    return
+            ):
+                return
             self.controller.install(self.app_id)
         elif action == "cancel":
             self.controller.cancel(self.app_id)
@@ -581,10 +583,8 @@ class AppPage(QWidget):
             return
         # A test build has no public update to postpone: its dialog offers "Annuler" instead of "Reporter".
         test_build = self.controller.last_action(app_id) == "dev"
-        box = QMessageBox(self)
+        box = dialogs.message_box(self, "Application ouverte", f"{view.app.display_name} est en cours d'utilisation.")
         box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle("Application ouverte")
-        box.setText(f"{view.app.display_name} est en cours d'utilisation.")
         if test_build:
             box.setInformativeText(
                 "Fermez-la puis réessayez pour installer la version de test. ReefKit ne la fermera pas."
@@ -619,12 +619,11 @@ class AppPage(QWidget):
         if not self.app_id:
             return
         previous = self.controller.previous_version(self.app_id)
-        answer = QMessageBox.question(
+        if dialogs.ask(
             self,
             "Restaurer la version précédente",
             f"Revenir à la version {previous} ? La version actuelle reste disponible pour revenir en arrière.",
-        )
-        if answer == QMessageBox.StandardButton.Yes:
+        ):
             self.controller.rollback(self.app_id)
 
     def _pick_executable(self) -> None:
