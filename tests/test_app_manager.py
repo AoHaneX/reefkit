@@ -551,6 +551,43 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     assert keys(mgr, "shrimpit") == {"open": True, "install": True, "history": True}
 
 
+def test_close_and_uninstall_resumes_after_a_forced_close(mgr, transport, system, answers):
+    install_shrimpit(mgr, transport)
+    from PySide6.QtWidgets import QWidget
+
+    from reefkit_launcher.ui.app_actions import AppActions
+
+    actions = AppActions(mgr, QWidget())
+    exe = mgr.view("shrimpit").installation.executable
+    system.add(6, exe, 6)
+    system.refuse.add(6)  # "save?" prompt: the normal close request is not enough
+    mgr.scan_processes()
+    wait_until(lambda: mgr.running_count("shrimpit") == 1)
+    answers.extend([True, True, True])  # uninstall, "close and uninstall", then force the close
+    actions.uninstall("shrimpit")
+    wait_until(lambda: mgr.view("shrimpit").installation is None and "shrimpit" not in mgr._tasks)
+    assert system.terminated == [6] and not (mgr.paths.apps / "shrimpit").exists()
+
+
+def test_declining_the_forced_close_cancels_the_pending_uninstall(mgr, transport, system, answers):
+    install_shrimpit(mgr, transport)
+    from PySide6.QtWidgets import QWidget
+
+    from reefkit_launcher.ui.app_actions import AppActions
+
+    actions = AppActions(mgr, QWidget())
+    exe = mgr.view("shrimpit").installation.executable
+    system.add(6, exe, 6)
+    system.refuse.add(6)
+    mgr.scan_processes()
+    wait_until(lambda: mgr.running_count("shrimpit") == 1)
+    answers.extend([True, True, False])  # uninstall, "close and uninstall", then do not force
+    actions.uninstall("shrimpit")
+    wait_until(lambda: not mgr.closing("shrimpit") and len(system.closed_requests) == 1)
+    assert "shrimpit" not in actions._uninstall_after_close
+    assert mgr.view("shrimpit").installed and system.terminated == []
+
+
 def test_history_window_selection_and_empty_state(mgr, transport, qapp):
     from reefkit_launcher.core.github import HistoryResult, parse_history
     from reefkit_launcher.ui.history_window import EMPTY, HistoryWindow
