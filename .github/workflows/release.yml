@@ -85,7 +85,7 @@ jobs:
           $setup = Start-Process "release\ReefKit-v$env:VERSION-setup.exe" -Wait -PassThru -ArgumentList `
             '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$target`""
           if ($setup.ExitCode -ne 0) { throw "Setup exit code $($setup.ExitCode)" }
-          foreach ($file in 'ReefKit.exe', 'licenses\THIRD_PARTY_NOTICES.md', 'licenses\LGPL-3.0.txt', 'unins000.exe') {
+          foreach ($file in 'ReefKit.exe', 'LICENSE.txt', 'licenses\THIRD_PARTY_NOTICES.md', 'licenses\LGPL-3.0.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $target $file))) { throw "Missing after installation: $file" }
           }
           if ((Get-ItemProperty $key).DisplayVersion -ne $env:VERSION) { throw 'Wrong uninstall entry.' }
