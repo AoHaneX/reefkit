@@ -10,13 +10,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from reefkit_launcher.core import versions
+from reefkit_launcher.core import storage, versions
 from reefkit_launcher.core.http import NetworkError, Transport
 
 log = logging.getLogger(__name__)
 
 API = "https://api.github.com"
 API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+# A release list of 100 entries with long notes stays far below this; anything larger is refused unread.
+MAX_API_RESPONSE = 16 * 1024 * 1024
 
 
 class GitHubError(Exception):
@@ -143,6 +145,25 @@ class FetchResult:
     error: GitHubError | None = None
 
 
+def _write_cache(path: Path, payload: dict[str, Any]) -> None:
+    """Best effort: a cache that cannot be written (disk full, file locked) never fails the check itself."""
+    try:
+        storage.write_json_atomic(path, payload)
+    except OSError as error:
+        log.warning("github.cache_write_failed file=%s error=%s", path.name, error)
+
+
+def _read_body(response) -> str:
+    """The JSON text of an API answer, refused unread beyond ``MAX_API_RESPONSE``."""
+    body = response.read(limit=MAX_API_RESPONSE)
+    if len(body) > MAX_API_RESPONSE:
+        raise InvalidResponse("answer too large")
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise InvalidResponse("invalid JSON") from error
+
+
 class GitHubClient:
     """Fetches the release of each repository, caching the payload and its ETag on disk.
 
@@ -170,15 +191,12 @@ class GitHubClient:
 
     def _store(self, repository: str, channel: str, etag: str | None, release: ReleaseInfo | None) -> None:
         path = self._cache_file(repository, channel)
-        path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "etag": etag,
             "fetched_at": self.clock(),
             "release": release_to_dict(release) if release else None,
         }
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(path)
+        _write_cache(path, payload)
 
     def _etag(self, repository: str, channel: str) -> str | None:
         try:
@@ -237,7 +255,7 @@ class GitHubClient:
             if response.status != 200:
                 raise InvalidResponse(f"HTTP {response.status}")
             try:
-                data = json.loads(response.read().decode("utf-8"))
+                data = json.loads(_read_body(response))
             except (UnicodeDecodeError, json.JSONDecodeError) as error:
                 raise InvalidResponse("invalid JSON") from error
             release = parse_release(data, repository) if channel == "latest" else pick_release(data, repository)
@@ -271,11 +289,8 @@ class GitHubClient:
 
     def _store_history(self, repository: str, etag: str | None, entries: list[HistoryEntry]) -> None:
         path = self._history_file(repository)
-        path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"etag": etag, "fetched_at": self.clock(), "entries": _history_to_dict(entries)}
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(path)
+        _write_cache(path, payload)
 
     def fetch_history(self, repository: str) -> HistoryResult:
         """Every published release (up to 100, newest first), cached with its ETag; the cache on any failure."""
@@ -295,7 +310,7 @@ class GitHubClient:
             if response.status != 200:
                 raise InvalidResponse(f"HTTP {response.status}")
             try:
-                data = json.loads(response.read().decode("utf-8"))
+                data = json.loads(_read_body(response))
             except (UnicodeDecodeError, json.JSONDecodeError) as error:
                 raise InvalidResponse("invalid JSON") from error
             entries = parse_history(data)
