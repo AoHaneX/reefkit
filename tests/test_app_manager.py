@@ -811,3 +811,21 @@ def test_inno_uninstall_waits_for_the_entry_and_keeps_a_live_one(tmp_path, shrim
     uninstaller.uninstall(shrimpit, installation(exe, kind="installer"))
     assert len(polls) > 3  # it waited for the entry to disappear
     assert removed == []  # an entry still pointing to an existing copy is never removed
+
+
+def test_desktop_shortcut_never_overwrites_a_shortcut_to_something_else(tmp_path):
+    from reefkit_launcher.core.shortcuts import NAME_TAKEN, create_desktop_shortcut
+
+    exe = tmp_path / "ShrimpIt.exe"
+    exe.write_bytes(b"MZ")
+    taken = {"Shrimp'It.lnk", "Shrimp'It (2).lnk"}  # same names, other targets
+    tried = []
+
+    def run(command, env, **kwargs):
+        name = env["REEFKIT_LINK"].rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
+        tried.append(name)
+        return type("Done", (), {"returncode": NAME_TAKEN if name in taken else 0})()
+
+    link = create_desktop_shortcut("Shrimp'It", exe, folder=tmp_path, run=run)
+    assert tried == ["Shrimp'It.lnk", "Shrimp'It (2).lnk", "Shrimp'It (3).lnk"]
+    assert link == tmp_path / "Shrimp'It (3).lnk"

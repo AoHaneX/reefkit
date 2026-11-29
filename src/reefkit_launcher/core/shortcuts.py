@@ -21,9 +21,14 @@ from reefkit_launcher.core import windows
 log = logging.getLogger(__name__)
 
 FOLDERID_DESKTOP = "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"
+# Exit code when the name is already taken by a shortcut to something else: the caller tries another name.
+NAME_TAKEN = 3
+MAX_NAMES = 20
 SCRIPT = (
     "$ErrorActionPreference = 'Stop'; "
     "$shell = New-Object -ComObject WScript.Shell; "
+    "if (Test-Path -LiteralPath $env:REEFKIT_LINK) { "
+    "if ($shell.CreateShortcut($env:REEFKIT_LINK).TargetPath -ne $env:REEFKIT_TARGET) { exit 3 } }; "
     "$link = $shell.CreateShortcut($env:REEFKIT_LINK); "
     "$link.TargetPath = $env:REEFKIT_TARGET; "
     "$link.WorkingDirectory = $env:REEFKIT_WORKDIR; "
@@ -58,10 +63,10 @@ def desktop_folder() -> Path:
     return Path.home() / "Desktop"
 
 
-def shortcut_name(display_name: str) -> str:
-    """A file name Windows accepts: reserved characters removed."""
+def shortcut_name(display_name: str, number: int = 1) -> str:
+    """A file name Windows accepts: reserved characters removed; ``number`` > 1 gives « Name (2).lnk »."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", display_name).strip(" .") or "Application"
-    return f"{name}.lnk"
+    return f"{name}.lnk" if number == 1 else f"{name} ({number}).lnk"
 
 
 def powershell() -> Path:
@@ -75,30 +80,39 @@ def create_desktop_shortcut(
     folder: Path | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> Path:
-    """Create (or refresh) ``<Desktop>/<display_name>.lnk`` pointing at ``executable``. Returns its path."""
+    """Create (or refresh) a desktop shortcut to ``executable``. Returns its path.
+
+    ``<display_name>.lnk`` is refreshed when it already points at the same executable. A shortcut of that name
+    to anything else is never overwritten: the next free « Name (2).lnk », « Name (3).lnk »… is used instead.
+    """
     if not executable.is_file():
         raise ShortcutError("L'exécutable de l'application est introuvable.")
-    target = (folder or desktop_folder()) / shortcut_name(display_name)
-    env = {
-        **os.environ,
-        "REEFKIT_LINK": str(target),
-        "REEFKIT_TARGET": str(executable),
-        "REEFKIT_WORKDIR": str(executable.parent),
-        "REEFKIT_DESCRIPTION": f"Lancer {display_name}",
-    }
+    desktop = folder or desktop_folder()
     command = [str(powershell()), "-NoProfile", "-NonInteractive", "-Command", SCRIPT]
-    try:
-        result = run(
-            command,
-            env=env,
-            capture_output=True,
-            timeout=30,
-            check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise ShortcutError("Impossible de créer le raccourci.") from error
-    if result.returncode != 0:
-        raise ShortcutError("Windows a refusé la création du raccourci.")
-    log.info("shortcut.created name=%s", target.name)
-    return target
+    for number in range(1, MAX_NAMES + 1):
+        target = desktop / shortcut_name(display_name, number)
+        env = {
+            **os.environ,
+            "REEFKIT_LINK": str(target),
+            "REEFKIT_TARGET": str(executable),
+            "REEFKIT_WORKDIR": str(executable.parent),
+            "REEFKIT_DESCRIPTION": f"Lancer {display_name}",
+        }
+        try:
+            result = run(
+                command,
+                env=env,
+                capture_output=True,
+                timeout=30,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ShortcutError("Impossible de créer le raccourci.") from error
+        if result.returncode == NAME_TAKEN:
+            continue
+        if result.returncode != 0:
+            raise ShortcutError("Windows a refusé la création du raccourci.")
+        log.info("shortcut.created name=%s", target.name)
+        return target
+    raise ShortcutError("Trop de raccourcis portent déjà ce nom sur le bureau.")
