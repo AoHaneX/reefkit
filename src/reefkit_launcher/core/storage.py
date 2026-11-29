@@ -15,15 +15,37 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 
-def write_json_atomic(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    temporary.replace(path)
-
-
 READ_ATTEMPTS = 5
 READ_RETRY_DELAY = 0.2  # seconds
+WRITE_ATTEMPTS = 5
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write through a temporary file then rename, so a reader never sees half a file.
+
+    The temporary name is unique per process and thread (two workers may write the same cache file), and the
+    rename is retried while an antivirus or a backup tool briefly holds the target. Raises ``OSError`` if it
+    still fails; the temporary file is then removed.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        for attempt in range(WRITE_ATTEMPTS):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError:
+                if attempt == WRITE_ATTEMPTS - 1:
+                    raise
+                time.sleep(READ_RETRY_DELAY)
+    finally:
+        with contextlib.suppress(OSError):
+            temporary.unlink(missing_ok=True)
+
+
+def write_json_atomic(path: Path, data: Any) -> None:
+    write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def read_json(path: Path) -> Any:
