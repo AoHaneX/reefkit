@@ -11,6 +11,10 @@ from pathlib import Path, PurePosixPath
 MAX_FILES = 50_000
 MAX_TOTAL_SIZE = 8 * 1024**3  # 8 GiB uncompressed
 MAX_RATIO = 200  # per-file compression ratio above which an entry is treated as a zip bomb
+_FORBIDDEN_CHARS = set('<>"|?*')
+_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
+    f"{prefix}{digit}" for prefix in ("COM", "LPT") for digit in "0123456789¹²³"
+}
 
 
 class UnsafeArchive(Exception):
@@ -24,8 +28,16 @@ def _member_path(name: str) -> PurePosixPath:
         raise UnsafeArchive(f"chemin absolu interdit : {name}")
     if any(part == ".." for part in path.parts):
         raise UnsafeArchive(f"remontée de dossier interdite : {name}")
-    if any(part in ("", ".") for part in normalized.rstrip("/").split("/")):
+    parts = normalized.rstrip("/").split("/")
+    if any(part in ("", ".") for part in parts):
         raise UnsafeArchive(f"chemin invalide : {name}")
+    for part in parts:
+        # Windows drops a trailing dot or space ("App.exe." is App.exe), reads ":" as an alternate data
+        # stream and maps reserved device names to devices: all three would bypass the checks below.
+        if ":" in part or part[-1] in ". " or any(char in _FORBIDDEN_CHARS or ord(char) < 32 for char in part):
+            raise UnsafeArchive(f"nom de fichier interdit sous Windows : {name}")
+        if part.split(".")[0].rstrip(" ").upper() in _RESERVED_NAMES:
+            raise UnsafeArchive(f"nom réservé par Windows : {name}")
     return path
 
 
