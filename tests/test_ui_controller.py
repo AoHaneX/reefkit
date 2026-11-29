@@ -191,6 +191,31 @@ def test_install_cancelled_is_silent(ctl):
     assert messages == [("info", "Shrimp'It : opération annulée.")]
 
 
+def test_automatic_update_of_an_app_opened_meanwhile_shows_no_dialog(ctl):
+    from reefkit_launcher.core.installer import AppRunning
+
+    conflicts = []
+    ctl.running_conflict.connect(conflicts.append)
+    ctl._on_install_failed("shrimpit", AppRunning([Path("C:/Apps/ShrimpIt.exe")]), automatic=True)
+    assert conflicts == [] and ctl.view("shrimpit").task is None
+    ctl._on_install_failed("shrimpit", AppRunning([Path("C:/Apps/ShrimpIt.exe")]))
+    assert conflicts == ["shrimpit"]  # a click on « Mettre à jour » still explains why
+
+
+def test_a_failed_settings_write_never_leaves_the_check_spinning(ctl, transport, monkeypatch):
+    publish(transport, "1.1.0")
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append(level))
+
+    def locked(self, path):
+        raise PermissionError("settings.json locked")
+
+    monkeypatch.setattr(Settings, "save", locked)
+    ctl.check_updates(manual=True)
+    wait_until(lambda: not ctl.checking)
+    assert "error" in messages and ctl.view("shrimpit").resolved is not None
+
+
 def _cancel_aware_download(ctl):
     import time
 

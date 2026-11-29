@@ -265,7 +265,7 @@ class Controller(QObject):
             )
         self.offline = bool(results) and all(isinstance(item.error, Offline) for item in results.values())
         self.settings.last_check = datetime.now().isoformat(timespec="seconds")
-        self.settings.save(self.paths.settings_file)
+        self.save_settings()
         self.views_changed.emit()
         self.checking_changed.emit(False)
         if manual:
@@ -288,7 +288,7 @@ class Controller(QObject):
             version = view.resolved.version
             if self.state.state.notified.get(view.app.id) == version:
                 continue
-            self.state.mark("notified", view.app.id, version)
+            self._mark("notified", view.app.id, version)
             self.notify.emit(
                 "Mise à jour disponible",
                 f"{view.app.display_name} {version} est disponible (installée : {view.installation.version}).",
@@ -340,7 +340,7 @@ class Controller(QObject):
         task = self.runner.start(
             work,
             lambda record: self._on_installed(app_id, record, automatic),
-            lambda error: self._on_install_failed(app_id, error),
+            lambda error: self._on_install_failed(app_id, error, automatic),
             lambda progress: self._on_progress(app_id, progress),
         )
         self._tasks[app_id] = task
@@ -357,10 +357,11 @@ class Controller(QObject):
         if view is None:
             return
         previous = view.installation.version if view.installation else None
-        self.state.mark("postponed", app_id, None)
+        self._set(view.with_(task=None, error=None))  # first: a failed state write must not leave it busy
+        self._mark("postponed", app_id, None)
         if previous is None:
-            self.state.mark("seen_notes", app_id, record.version)  # fresh install: nothing "new" to flag
-        updated = self._with_detection(view.with_(task=None, error=None))
+            self._mark("seen_notes", app_id, record.version)  # fresh install: nothing "new" to flag
+        updated = self._with_detection(self.views[app_id])
         self._set(updated)
         self.views_changed.emit()
         verb = "mise à jour" if previous else "installée"
@@ -371,7 +372,7 @@ class Controller(QObject):
         if automatic:
             self.notify.emit("Mise à jour installée", text)
 
-    def _on_install_failed(self, app_id: str, error: BaseException) -> None:
+    def _on_install_failed(self, app_id: str, error: BaseException, automatic: bool = False) -> None:
         self._tasks.pop(app_id, None)
         view = self.views.get(app_id)
         if view is None:
@@ -383,6 +384,11 @@ class Controller(QObject):
             return
         if isinstance(error, AppRunning):
             self._set(view.with_(task=None))
+            if automatic:
+                # Opened between the check and the install: no dialog for an update nobody asked for right now;
+                # the next check tries again.
+                log.info("update.auto_deferred app=%s reason=running", app_id)
+                return
             self.running_conflict.emit(app_id)
             return
         self._set(view.with_(task=None, error=user_message(error)))
@@ -419,7 +425,7 @@ class Controller(QObject):
     def postpone(self, app_id: str) -> None:
         view = self.views.get(app_id)
         if view and view.resolved:
-            self.state.mark("postponed", app_id, view.resolved.version)
+            self._mark("postponed", app_id, view.resolved.version)
             self._set(view.with_(postponed_version=view.resolved.version))
             self.message.emit("info", f"Mise à jour de {view.app.display_name} reportée.")
 
@@ -740,7 +746,7 @@ class Controller(QObject):
             # back at the next check; a newer release is still offered and installed as usual.
             replaced = record.previous.version if record.previous else None
             if replaced:
-                self.state.mark("postponed", app_id, replaced)
+                self._mark("postponed", app_id, replaced)
             latest = self.views.get(app_id)
             if latest is not None:
                 self._set(self._with_detection(latest.with_(error=None, task=None)))
@@ -774,8 +780,12 @@ class Controller(QObject):
         record = InstallRecord(
             "manual", str(path), version, str(path.parent), datetime.now().isoformat(timespec="seconds")
         )
-        self.state.set_record(app_id, record)
-        self.state.mark("seen_notes", app_id, version)
+        try:
+            self.state.set_record(app_id, record)
+        except OSError as error:
+            log.error("state.save_failed app=%s error=%s", app_id, error)
+            return "Le choix n'a pas pu être enregistré."
+        self._mark("seen_notes", app_id, version)
         self._set(self._with_detection(view.with_(error=None)))
         self.views_changed.emit()
         return None
@@ -783,7 +793,12 @@ class Controller(QObject):
     def forget_manual(self, app_id: str) -> None:
         record = self.state.record(app_id)
         if record and record.kind == "manual":
-            self.state.set_record(app_id, None)
+            try:
+                self.state.set_record(app_id, None)
+            except OSError as error:
+                log.error("state.save_failed app=%s error=%s", app_id, error)
+                self.message.emit("error", "L'état de ReefKit n'a pas pu être enregistré.")
+                return
             view = self.views[app_id]
             self._set(self._with_detection(view))
             self.views_changed.emit()
@@ -792,7 +807,7 @@ class Controller(QObject):
         view = self.views.get(app_id)
         if view and view.installation and view.installation.version:
             if self.state.state.seen_notes.get(app_id) != view.installation.version:
-                self.state.mark("seen_notes", app_id, view.installation.version)
+                self._mark("seen_notes", app_id, view.installation.version)
             if view.notes_unseen:
                 self._set(view.with_(notes_unseen=False))
                 self.views_changed.emit()
@@ -800,7 +815,20 @@ class Controller(QObject):
     # --- settings -------------------------------------------------------------------------------------
 
     def save_settings(self) -> None:
-        self.settings.save(self.paths.settings_file)
+        """Save the settings; a write that fails (locked or full disk) is reported, never raised into the UI."""
+        try:
+            self.settings.save(self.paths.settings_file)
+        except OSError as error:
+            log.error("settings.save_failed error=%s", error)
+            self.message.emit("error", "Les paramètres n'ont pas pu être enregistrés.")
+
+    def _mark(self, mapping: str, app_id: str, version: str | None) -> None:
+        """``state.mark`` from a GUI callback: a failed write is reported, never raised into the UI."""
+        try:
+            self.state.mark(mapping, app_id, version)
+        except OSError as error:
+            log.error("state.save_failed app=%s error=%s", app_id, error)
+            self.message.emit("error", "L'état de ReefKit n'a pas pu être enregistré.")
 
     def set_remote_catalog(self, url: str) -> None:
         self.settings.remote_catalog_url = url.strip()
