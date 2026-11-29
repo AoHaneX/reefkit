@@ -93,7 +93,7 @@ même pour un développeur.
 
 ## 4. Publier une release de test
 
-Dans le dépôt privé de l'application (mêmes outils que la [convention de release](../../docs/conventions-releases.md)) :
+Dans le dépôt privé de l'application (mêmes outils que la convention de release, [`packaging/reefkit_release.py`](../packaging/reefkit_release.py)) :
 
 1. Mettre la version dans le code, par exemple `0.4.0b1` côté Python, et construire avec le script de build.
 2. Tag au format `vMAJOR.MINOR.PATCH-suffixe`, par exemple `v0.4.0-beta.1` (le suffixe : lettres, chiffres, points).

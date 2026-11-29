@@ -130,9 +130,7 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
 
 ## Charte graphique
 
-Aucun dossier « Bootstrap » ni document « Fomarine » n'existe dans le projet : la charte appliquée est celle réellement
-utilisée par la suite, le **Reef Design System v0.2** (`Reefkit/reef-design/design-tokens.json`, anciennement
-`Reef-Design-System-2026-10-13-v0.2`,
+La charte appliquée est celle de toute la suite, le **Reef Design System v0.2** (son fichier `design-tokens.json`,
 copié tel quel dans `assets/design/reef_tokens.json`, identique à celui de Narwhave). Les valeurs absentes du fichier
 officiel (boutons destructifs, texte sombre du bouton principal, filet métal) sont listées avec leur provenance dans
 `ui/theme.py` (`EXTENSIONS`). Manta Layers utilise encore la palette v0.1 : divergence à arbitrer dans `reef-design`.
