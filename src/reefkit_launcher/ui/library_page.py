@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -35,6 +35,7 @@ TILE_WIDTH, TILE_HEIGHT, ICON = 196, 246, 112
 
 class AppTile(QFrame):
     activated = Signal(str)
+    menu_requested = Signal(str, QPoint)
 
     def __init__(self, view: AppView, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -111,6 +112,9 @@ class AppTile(QFrame):
             self.activated.emit(self.app_id)
         super().mouseReleaseEvent(event)
 
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        self.menu_requested.emit(self.app_id, event.globalPos())
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
             self.activated.emit(self.app_id)
@@ -120,6 +124,7 @@ class AppTile(QFrame):
 
 class LibraryPage(QWidget):
     open_app = Signal(str)
+    menu_requested = Signal(str, QPoint)
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -245,6 +250,7 @@ class LibraryPage(QWidget):
             if tile is None:
                 tile = AppTile(view, self.grid_host)
                 tile.activated.connect(self.open_app)
+                tile.menu_requested.connect(self.menu_requested)
                 self.tiles[view.app.id] = tile
             else:
                 tile.update_view(view)

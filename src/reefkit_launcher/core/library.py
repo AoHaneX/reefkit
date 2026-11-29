@@ -25,6 +25,7 @@ class Status(Enum):
     IN_DEVELOPMENT = "En développement"
     PLANNED = "À venir"
     TEST_INSTALLED = "Version de test"
+    UNINSTALLING = "Désinstallation…"
 
 
 class Filter(Enum):
@@ -59,6 +60,8 @@ class AppView:
     # Developer test builds: only ever set when GitHub confirmed the signed-in account can read the
     # private repository. ``None`` means the public view, identical for everyone else.
     dev: DevAppState | None = None
+    # Isolated sandbox only: the copy installed on this PC, which the sandbox never modifies (read-only info).
+    outside_sandbox: Installation | None = None
 
     def with_(self, **changes: object) -> AppView:
         return replace(self, **changes)
@@ -103,6 +106,8 @@ class AppView:
     @property
     def status(self) -> Status:
         if self.task is not None:
+            if self.task.stage == "uninstall":
+                return Status.UNINSTALLING
             return Status.DOWNLOADING if self.task.stage in ("verify", "download") else Status.INSTALLING
         if self.error:
             return Status.ERROR
@@ -174,6 +179,109 @@ def secondary_actions(view: AppView) -> list[Action]:
     if view.installation is not None and view.status in (Status.UPDATE_AVAILABLE, Status.DOWNLOADING, Status.ERROR):
         return [Action("launch", "Lancer la version installée")]
     return []
+
+
+@dataclass(frozen=True)
+class MenuItem:
+    """One entry of an application's context menu; ``key == "-"`` is a separator."""
+
+    key: str  # open | launch | install | update | close | history | uninstall | -
+    label: str = ""
+    enabled: bool = True
+    tip: str = ""
+
+
+SEPARATOR = MenuItem("-")
+
+
+def menu_items(view: AppView, running: int = 0, history: bool = True, uninstall_reason: str | None = None):
+    """The context menu of an application, from the same state as every other view of it.
+
+    ``running``: instances detected; ``history``: a release history can exist (the app has a repository);
+    ``uninstall_reason``: why ReefKit cannot uninstall this copy, ``None`` when it can.
+    """
+    busy = view.task is not None
+    items = [MenuItem("open", "Voir la fiche")]
+    if view.installation is not None:
+        items.append(MenuItem("launch", "Lancer", not busy, "Opération en cours" if busy else ""))
+        update_tip = "" if view.update_available else "Aucune mise à jour disponible"
+        if view.update_available and view.resolved:
+            label = f"Mettre à jour vers {view.resolved.version}"
+        else:
+            label = "Mettre à jour"
+        items.append(MenuItem("update", label, view.update_available and not busy, update_tip))
+        if running:
+            plural = "s" if running > 1 else ""
+            items.append(MenuItem("close", f"Fermer {running} instance{plural} ouverte{plural}", not busy))
+    else:
+        action = primary_action(view)
+        if action.key == "install":
+            items.append(MenuItem("install", "Installer", True))
+        elif busy:
+            items.append(MenuItem("install", "Installer", False, "Opération en cours"))
+        else:
+            reason = {
+                "none": f"{view.app.display_name} n'est pas encore disponible au téléchargement.",
+                "unavailable": "Aucune version installable pour le moment.",
+            }.get(action.key, "")
+            items.append(MenuItem("install", "Installer", False, reason))
+    if history:
+        items += [SEPARATOR, MenuItem("history", "Historique des versions")]
+    if view.installation is not None:
+        allowed = not busy and not uninstall_reason
+        items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", allowed, uninstall_reason or "")]
+    return items
+
+
+def manage_items(
+    view: AppView, folder_exists: bool = True, has_repository: bool = True, uninstall_reason: str | None = None
+) -> list[MenuItem]:
+    """The « ⋯ » menu of the details page: secondary actions only, impossible ones left out.
+
+    « Lancer » and « Mettre à jour » stay on the page itself, so they are never repeated here.
+    """
+    busy = view.task is not None
+    items: list[MenuItem] = []
+    installation = view.installation
+    if installation is not None:
+        if folder_exists:
+            items.append(MenuItem("folder", "Ouvrir le dossier d'installation"))
+        if installation.executable.is_file():
+            items.append(MenuItem("shortcut", "Créer un raccourci sur le bureau"))
+    if has_repository:
+        items.append(MenuItem("github", "Voir sur GitHub"))
+    if installation is not None and uninstall_reason is None:
+        items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", not busy, "Opération en cours" if busy else "")]
+    return items
+
+
+def ordered_ids(saved: Iterable[object], ids_in_default_order: list[str]) -> list[str]:
+    """The user's order of the sidebar, robust to anything in the saved list.
+
+    Unknown ids (removed from the catalogue), duplicates and non-strings are ignored; applications not yet
+    in the saved order keep their default place relative to their neighbours (appended at the end).
+    """
+    known = set(ids_in_default_order)
+    result: list[str] = []
+    for item in saved if isinstance(saved, list | tuple) else []:
+        if isinstance(item, str) and item in known and item not in result:
+            result.append(item)
+    result += [app_id for app_id in ids_in_default_order if app_id not in result]
+    return result
+
+
+def grouped_order(order: list[str], installed: set[str]) -> list[str]:
+    """Installed applications first, then the others, each group keeping its relative ``order``."""
+    return [app_id for app_id in order if app_id in installed] + [app_id for app_id in order if app_id not in installed]
+
+
+def move(order: list[str], app_id: str, index: int) -> list[str]:
+    """``order`` with ``app_id`` moved to ``index`` (clamped); never loses nor duplicates an entry."""
+    if app_id not in order:
+        return list(order)
+    result = [item for item in order if item != app_id]
+    result.insert(max(0, min(index, len(result))), app_id)
+    return result
 
 
 def _fold(text: str) -> str:

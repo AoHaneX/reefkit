@@ -46,6 +46,7 @@ class Settings:
     last_check: str = ""  # ISO 8601, local time
     window_geometry: str = ""  # base64 QByteArray
     tray_hint_shown: bool = False
+    app_order: list = field(default_factory=list)  # sidebar order: catalogue ids, see library.ordered_ids
 
     @classmethod
     def load(cls, path: Path) -> Settings:

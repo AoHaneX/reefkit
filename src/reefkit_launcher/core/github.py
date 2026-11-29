@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
@@ -253,6 +254,125 @@ class GitHubClient:
             if cached is not None:
                 return FetchResult(cached.release, True, cached.fetched_at, error)
             return FetchResult(None, False, self.clock(), error)
+
+    # --- full history (patch notes of every release) ----------------------------------------------------
+
+    def _history_file(self, repository: str) -> Path:
+        return self.cache_dir.parent / "history" / f"{repository.replace('/', '__')}.json"
+
+    def cached_history(self, repository: str) -> HistoryResult | None:
+        """The last history fetched, readable offline."""
+        try:
+            data = json.loads(self._history_file(repository).read_text(encoding="utf-8"))
+            entries = sort_history([HistoryEntry(**entry) for entry in data["entries"]])
+            return HistoryResult(entries, True, float(data["fetched_at"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _store_history(self, repository: str, etag: str | None, entries: list[HistoryEntry]) -> None:
+        path = self._history_file(repository)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"etag": etag, "fetched_at": self.clock(), "entries": _history_to_dict(entries)}
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(path)
+
+    def fetch_history(self, repository: str) -> HistoryResult:
+        """Every published release (up to 100, newest first), cached with its ETag; the cache on any failure."""
+        cached = self.cached_history(repository)
+        etag = None
+        with contextlib.suppress(OSError, ValueError):
+            etag = json.loads(self._history_file(repository).read_text(encoding="utf-8")).get("etag")
+        url = f"{API}/repos/{repository}/releases?per_page=100"
+        try:
+            response = self._request(url, etag if cached else None)
+            if response.status == 304 and cached is not None:
+                self._store_history(repository, etag, cached.entries)
+                return HistoryResult(cached.entries, True, self.clock())
+            if response.status == 404:
+                self._store_history(repository, None, [])
+                return HistoryResult([], False, self.clock(), ReleaseNotFound(repository))
+            if response.status != 200:
+                raise InvalidResponse(f"HTTP {response.status}")
+            try:
+                data = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise InvalidResponse("invalid JSON") from error
+            entries = parse_history(data)
+            self._store_history(repository, response.header("ETag"), entries)
+            log.info("github.history repo=%s releases=%d", repository, len(entries))
+            return HistoryResult(entries, False, self.clock())
+        except GitHubError as error:
+            log.warning("github.history_failed repo=%s error=%s cached=%s", repository, error, cached is not None)
+            if cached is not None:
+                return HistoryResult(cached.entries, True, cached.fetched_at, error)
+            return HistoryResult([], False, None, error)
+
+
+@dataclass(frozen=True)
+class HistoryEntry:
+    """One published release of an application, as written on GitHub (never invented)."""
+
+    version: str
+    tag: str
+    name: str
+    published_at: str
+    body: str
+    prerelease: bool
+    html_url: str
+
+
+@dataclass
+class HistoryResult:
+    entries: list[HistoryEntry]
+    from_cache: bool
+    fetched_at: float | None
+    error: GitHubError | None = None
+
+
+def history_version(tag: str) -> str | None:
+    """``v1.2`` / ``v1.2.1`` / ``2.0.0`` / ``v0.4.0-beta.1`` -> comparable version text; ``None`` otherwise."""
+    candidate = tag[1:] if tag[:1] in ("v", "V") else tag
+    if not candidate or not all(char.isalnum() or char in ".-+" for char in candidate):
+        return None
+    return candidate if versions.parse(candidate) is not None else None
+
+
+def parse_history(data: Any) -> list[HistoryEntry]:
+    """Published releases of a ``/releases`` list, newest version first (drafts and odd tags skipped)."""
+    if not isinstance(data, list):
+        raise InvalidResponse("releases: list expected")
+    entries = []
+    for item in data:
+        if not isinstance(item, dict) or item.get("draft"):
+            continue
+        tag = str(item.get("tag_name") or "")
+        version = history_version(tag)
+        if version is None:
+            continue
+        url = str(item.get("html_url") or "")
+        entries.append(
+            HistoryEntry(
+                version=version,
+                tag=tag,
+                name=str(item.get("name") or tag),
+                published_at=str(item.get("published_at") or ""),
+                body=str(item.get("body") or ""),
+                prerelease=bool(item.get("prerelease")),
+                html_url=url if url.startswith("https://github.com/") else "",
+            )
+        )
+    return sort_history(entries)
+
+
+def sort_history(entries: list[HistoryEntry]) -> list[HistoryEntry]:
+    """Newest version first, by version order (1.10.0 after 1.9.0), never by text."""
+    usable = [entry for entry in entries if versions.parse(entry.version) is not None]
+    return sorted(usable, key=lambda e: (versions.parse(e.version), e.published_at), reverse=True)
+
+
+def _history_to_dict(entries: list[HistoryEntry]) -> list[dict[str, Any]]:
+    return [asdict(entry) for entry in entries]
 
 
 def pick_release(data: Any, repository: str) -> ReleaseInfo:

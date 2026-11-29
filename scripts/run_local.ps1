@@ -3,8 +3,8 @@
     Lance ReefKit en local dans un bac à sable (.sandbox\), sans toucher au vrai profil %LOCALAPPDATA%\ReefKit.
 .DESCRIPTION
     Les réglages, le cache, les journaux et les applications installées par ReefKit vont dans le bac à sable.
-    Le bac à sable est isolé : les applications déjà installées sur le PC par leur propre installeur sont ignorées,
-    donc rien ne peut les lancer, les mettre à jour ni les écraser. -WithSystemApps les fait détecter (scénarios
+    Le bac à sable est isolé : les applications déjà installées sur le PC sont reconnues en lecture seule (lancement
+    possible ; une mise à jour installe une copie séparée dans le bac à sable ; jamais de désinstallation). -WithSystemApps les fait détecter (scénarios
     de détection et de mise à jour par l'installeur) : les lancer ou les mettre à jour agit alors sur la vraie
     installation. L'option « Lancer au démarrage » écrit la vraie entrée HKCU\...\Run : la désactiver avant de
     quitter.

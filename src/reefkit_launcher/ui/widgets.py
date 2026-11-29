@@ -187,6 +187,7 @@ STATUS_TONES = {
     Status.IN_DEVELOPMENT: "dev",
     Status.PLANNED: "dev",
     Status.TEST_INSTALLED: "test",
+    Status.UNINSTALLING: "busy",
 }
 TEST_BUILD_LABEL = "Version de test"
 
@@ -275,3 +276,57 @@ class OceanBackground(QWidget):
         overlay.setAlpha(150)
         painter.fillRect(self.rect(), overlay)
         painter.end()
+
+
+def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
+    """Small line pictograms in the charter colours (same family as Narwhave's icons): folder, shortcut,
+    external link, trash. Drawn at runtime, so no extra asset file is needed."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    from PySide6.QtGui import QPen
+
+    pen = QPen(theme.color(colour), size / 13)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    s = size / 32
+    if name == "folder":
+        path = QPainterPath()
+        path.moveTo(4 * s, 9 * s)
+        path.lineTo(12 * s, 9 * s)
+        path.lineTo(15 * s, 12 * s)
+        path.lineTo(28 * s, 12 * s)
+        path.lineTo(28 * s, 25 * s)
+        path.lineTo(4 * s, 25 * s)
+        path.closeSubpath()
+        painter.drawPath(path)
+    elif name == "shortcut":
+        painter.drawRoundedRect(4 * s, 8 * s, 18 * s, 18 * s, 3 * s, 3 * s)
+        painter.drawLine(QPoint(int(13 * s), int(19 * s)), QPoint(int(27 * s), int(5 * s)))
+        painter.drawLine(QPoint(int(19 * s), int(5 * s)), QPoint(int(27 * s), int(5 * s)))
+        painter.drawLine(QPoint(int(27 * s), int(5 * s)), QPoint(int(27 * s), int(13 * s)))
+    elif name == "github":
+        painter.drawEllipse(QRect(int(5 * s), int(5 * s), int(22 * s), int(22 * s)))
+        painter.drawLine(QPoint(int(5 * s), int(16 * s)), QPoint(int(27 * s), int(16 * s)))
+        painter.drawEllipse(QRect(int(11 * s), int(5 * s), int(10 * s), int(22 * s)))
+    elif name == "more":
+        painter.setBrush(theme.color(colour))
+        for x in (8, 16, 24):
+            painter.drawEllipse(QRect(int((x - 2) * s), int(14 * s), int(4 * s), int(4 * s)))
+    elif name == "trash":
+        painter.drawLine(QPoint(int(6 * s), int(9 * s)), QPoint(int(26 * s), int(9 * s)))
+        painter.drawLine(QPoint(int(13 * s), int(5 * s)), QPoint(int(19 * s), int(5 * s)))
+        path = QPainterPath()
+        path.moveTo(9 * s, 9 * s)
+        path.lineTo(10 * s, 27 * s)
+        path.lineTo(22 * s, 27 * s)
+        path.lineTo(23 * s, 9 * s)
+        painter.drawPath(path)
+        painter.drawLine(QPoint(int(14 * s), int(13 * s)), QPoint(int(14 * s), int(23 * s)))
+        painter.drawLine(QPoint(int(18 * s), int(13 * s)), QPoint(int(18 * s), int(23 * s)))
+    painter.end()
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
+    return icon

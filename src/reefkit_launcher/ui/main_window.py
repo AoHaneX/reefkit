@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWi
 
 from reefkit_launcher import APP_NAME
 from reefkit_launcher.paths import is_sandbox
+from reefkit_launcher.ui.app_actions import AppActions
 from reefkit_launcher.ui.app_page import AppPage
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.library_page import LibraryPage
@@ -54,6 +55,14 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(controller)
         for page in (self.library, self.app_page, self.settings_page):
             self.stack.addWidget(page)
+
+        self.actions = AppActions(controller, self)
+        self.app_page.set_actions(self.actions)
+        self.actions.open_app.connect(lambda app_id: self.go(Route.app(app_id)))
+        self.library.menu_requested.connect(self.actions.show_menu)
+        self.sidebar.menu_requested.connect(self.actions.show_menu)
+        self.sidebar.reordered.connect(controller.set_app_order)
+        controller.order_changed.connect(self._views_changed)
 
         self.history = History(Route.library())
         self.library.open_app.connect(lambda app_id: self.go(Route.app(app_id)))
@@ -128,7 +137,7 @@ class MainWindow(QMainWindow):
         self.library.focus_search()
 
     def _views_changed(self) -> None:
-        views = sorted(self.controller.views.values(), key=lambda view: view.app.display_name.casefold())
+        views = [self.controller.views[app_id] for app_id in self.controller.app_order()]
         self.sidebar.set_apps(views)
         known = set(self.controller.views)
         for route_app in {r.app_id for r in [self.history.current] if r.app_id}:

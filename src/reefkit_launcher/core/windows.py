@@ -9,6 +9,7 @@ import contextlib
 import ctypes
 import logging
 import os
+import re
 import sys
 from ctypes import wintypes
 from pathlib import Path
@@ -76,6 +77,22 @@ def uninstall_entries(app_id: str, declared_key: str) -> list[dict[str, object]]
         if values:
             found.append(values)
     return found
+
+
+def remove_user_uninstall_entry(app_id: str) -> bool:
+    """Delete this user's Inno Setup uninstall entry for ``app_id`` (``{AppId}_is1`` under HKCU) only.
+
+    Used once an application is really gone but its uninstaller left the entry behind, so that Windows
+    no longer lists it. Machine-wide (HKLM) entries are never touched. Returns True if it was removed.
+    """
+    if not IS_WINDOWS or not re.fullmatch(r"\{[0-9A-F-]{36}\}", app_id):
+        return False
+    key = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{app_id}_is1"
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 # --- Start with Windows (per-user Run key, no administrator rights) ---------------------------------
@@ -157,6 +174,125 @@ def running_executables() -> list[Path]:
 
 class ProcessListUnavailable(OSError):
     """Windows could not list the running processes: callers must assume an application may be open."""
+
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_TERMINATE = 0x0001
+SYNCHRONIZE = 0x00100000
+WM_CLOSE = 0x0010
+
+
+def _kernel32():
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE, *([ctypes.POINTER(wintypes.FILETIME)] * 4)]
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    return kernel32
+
+
+def _identity(kernel32, handle) -> tuple[Path, int] | None:
+    """Image path and creation time (100 ns ticks) of an open process handle."""
+    buffer = ctypes.create_unicode_buffer(32768)
+    length = wintypes.DWORD(len(buffer))
+    if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(length)):
+        return None
+    created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
+    if not kernel32.GetProcessTimes(
+        handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel), ctypes.byref(user)
+    ):
+        return None
+    return Path(buffer.value), (created.dwHighDateTime << 32) | created.dwLowDateTime
+
+
+def process_snapshot() -> list[tuple[int, Path, int]]:
+    """``(pid, image path, creation time)`` of every process this user can query.
+
+    The creation time makes the triple a stable identity: a PID reused by another program never matches.
+    """
+    if not IS_WINDOWS:
+        return []
+    psapi, kernel32 = ctypes.WinDLL("psapi"), _kernel32()
+    size = 4096
+    while True:
+        pids = (wintypes.DWORD * size)()
+        needed = wintypes.DWORD()
+        if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(needed)):
+            raise ProcessListUnavailable("EnumProcesses failed")
+        if needed.value < ctypes.sizeof(pids):
+            break
+        size *= 2
+    found = []
+    for pid in pids[: needed.value // ctypes.sizeof(wintypes.DWORD)]:
+        if not pid:
+            continue
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            continue  # other session or protected process: never offered for closing
+        try:
+            identity = _identity(kernel32, handle)
+        finally:
+            kernel32.CloseHandle(handle)
+        if identity is not None:
+            found.append((int(pid), identity[0], identity[1]))
+    return found
+
+
+def post_close(pid: int) -> int:
+    """Ask a process to close like its window's ✕ button does (``WM_CLOSE`` to its visible top-level windows).
+
+    Returns the number of windows that received the request; ``0`` means the process has no window to close.
+    """
+    if not IS_WINDOWS:
+        return 0
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetWindow.restype = wintypes.HWND
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    gw_owner = 4
+    windows: list[int] = []
+
+    def collect(hwnd, _lparam):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, gw_owner):
+            windows.append(hwnd)
+        return True
+
+    user32.EnumWindows(callback_type(collect), 0)
+    for hwnd in windows:
+        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+    return len(windows)
+
+
+def terminate(pid: int, executable: Path, created: int) -> bool:
+    """Force a process to stop, only if it still is exactly the expected one (same image and creation time)."""
+    if not IS_WINDOWS:
+        return False
+    kernel32 = _kernel32()
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, False, pid)
+    if not handle:
+        return False
+    try:
+        identity = _identity(kernel32, handle)
+        if identity is None or identity[1] != created:
+            return False
+        if os.path.normcase(str(identity[0])) != os.path.normcase(str(executable)):
+            return False
+        return bool(kernel32.TerminateProcess(handle, 1))
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def processes_in(folder: Path, executables: list[Path] | None = None) -> list[Path]:

@@ -175,10 +175,35 @@ QPushButton#accent:pressed {{ background: {c["button.primary.end"]}; }}
 QPushButton#accent:focus {{ border: 2px solid {c["border.focus"]}; }}
 QPushButton#accent:disabled {{ background: {c["button.disabled.background"]}; color: {c["text.disabled"]};
     border-color: {c["button.disabled.border"]}; }}
+QPushButton#secondary {{ background: transparent; border: 1px solid {c["button.default.border"]};
+    color: {c["text.primary"]}; }}
+QPushButton#secondary:hover {{ background: {c["button.hover.background"]}; border-color: {c["button.hover.border"]}; }}
+QPushButton#secondary:disabled {{ color: {c["text.disabled"]}; border-color: {c["button.disabled.border"]}; }}
+QPushButton#closeInstances {{ background: {c["danger.background"]}; border: 1px solid {c["danger.border"]};
+    color: {c["danger.text"]}; font-size: 22px; font-weight: 700; padding: 0; }}
+QPushButton#closeInstances:hover {{ background: {c["danger.hover.background"]};
+    border-color: {c["danger.hover.border"]}; }}
+QPushButton#manage {{ background: transparent; border: 1px solid {c["button.default.border"]};
+    color: {c["text.primary"]}; font-size: 20px; font-weight: 700; padding: 0; }}
+QPushButton#manage:hover {{ background: {c["button.hover.background"]}; border-color: {c["button.hover.border"]}; }}
+QPushButton#manage:focus {{ border: 1px solid {c["border.focus"]}; }}
+QPushButton#manage:pressed {{ background: {c["button.pressed.background"]}; }}
+QPushButton#manage:disabled {{ color: {c["text.disabled"]}; border-color: {c["button.disabled.border"]}; }}
+QMenu#manageMenu::item {{ padding: 8px 22px 8px 12px; }}
+QMenu#manageMenu::icon {{ padding-left: 8px; }}
+QPushButton#menuDanger:focus {{ background: {c["danger.background"]}; color: {c["danger.text"]}; }}
+QFrame#dropIndicator {{ background: {c["text.accent"]}; border-radius: 1px; }}
+QListWidget#versionList {{ background: {c["surface.panel"]}; border: 1px solid {c["border.panel"]};
+    border-radius: {RADIUS_PANEL}px; padding: 4px; }}
+QListWidget#versionList::item {{ padding: 7px 8px; border-radius: 6px; }}
+QListWidget#versionList::item:selected {{ background: {c["navigation.selected.background"]};
+    color: {c["navigation.selected.text"]}; border: 1px solid {c["navigation.selected.border"]}; }}
 QPushButton#danger {{ background: {c["danger.background"]}; border: 1px solid {c["danger.border"]};
     color: {c["danger.text"]}; }}
 QPushButton#danger:hover {{ background: {c["danger.hover.background"]}; border-color: {c["danger.hover.border"]}; }}
 QPushButton#danger:pressed {{ background: {c["danger.pressed"]}; }}
+QPushButton#danger:disabled {{ background: {c["button.disabled.background"]}; color: {c["text.disabled"]};
+    border-color: {c["button.disabled.border"]}; }}
 QPushButton#link {{ background: transparent; border: none; color: {c["text.accent"]}; padding: 2px 0;
     text-align: left; }}
 QPushButton#link:hover {{ text-decoration: underline; }}
@@ -214,5 +239,11 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QMenu {{ background: {c["menu.background"]}; border: 1px solid {c["border.panel"]}; padding: 4px; }}
 QMenu::item {{ padding: 6px 22px; }}
 QMenu::item:selected {{ background: {c["selection.menu"]}; }}
+QMenu::item:disabled {{ color: {c["text.disabled"]}; }}
+QPushButton#menuDanger {{ background: transparent; border: none; border-radius: 0; color: {c["danger.hover.border"]};
+    padding: 6px 22px; text-align: left; font-weight: 600; }}
+QPushButton#menuDanger:hover {{ background: {c["danger.background"]}; color: {c["danger.text"]}; }}
+QPushButton#menuDanger:disabled {{ color: {c["text.disabled"]}; background: transparent; }}
+QMenu::separator {{ height: 1px; background: {c["border.panel"]}; margin: 4px 8px; }}
 QMessageBox, QDialog {{ background: {c["surface.dialog"]}; }}
 """

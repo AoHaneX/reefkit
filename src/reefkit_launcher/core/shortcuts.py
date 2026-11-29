@@ -1,0 +1,104 @@
+"""Desktop shortcuts to installed applications (no Qt).
+
+The ``.lnk`` file is written by Windows' own ``WScript.Shell`` object through PowerShell, launched from its
+fixed system path with a constant script: the paths travel in environment variables, never inside the
+command text, so a name or a folder can never be interpreted as code.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import logging
+import os
+import re
+import subprocess
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+
+from reefkit_launcher.core import windows
+
+log = logging.getLogger(__name__)
+
+FOLDERID_DESKTOP = "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"
+SCRIPT = (
+    "$ErrorActionPreference = 'Stop'; "
+    "$shell = New-Object -ComObject WScript.Shell; "
+    "$link = $shell.CreateShortcut($env:REEFKIT_LINK); "
+    "$link.TargetPath = $env:REEFKIT_TARGET; "
+    "$link.WorkingDirectory = $env:REEFKIT_WORKDIR; "
+    "$link.IconLocation = $env:REEFKIT_TARGET + ',0'; "
+    "$link.Description = $env:REEFKIT_DESCRIPTION; "
+    "$link.Save()"
+)
+
+
+class ShortcutError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = message
+
+
+def desktop_folder() -> Path:
+    """The user's real Desktop folder (it may be redirected, e.g. to OneDrive)."""
+    if windows.IS_WINDOWS:
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("data", ctypes.c_byte * 16)]
+
+        folder_id = GUID()
+        folder_id.data[:] = uuid.UUID(FOLDERID_DESKTOP).bytes_le
+        path = ctypes.c_wchar_p()
+        shell32 = ctypes.WinDLL("shell32")
+        if shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(path)) == 0:
+            try:
+                return Path(path.value)
+            finally:
+                ctypes.windll.ole32.CoTaskMemFree(path)
+    return Path.home() / "Desktop"
+
+
+def shortcut_name(display_name: str) -> str:
+    """A file name Windows accepts: reserved characters removed."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", display_name).strip(" .") or "Application"
+    return f"{name}.lnk"
+
+
+def powershell() -> Path:
+    root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    return Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+
+
+def create_desktop_shortcut(
+    display_name: str,
+    executable: Path,
+    folder: Path | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> Path:
+    """Create (or refresh) ``<Desktop>/<display_name>.lnk`` pointing at ``executable``. Returns its path."""
+    if not executable.is_file():
+        raise ShortcutError("L'exécutable de l'application est introuvable.")
+    target = (folder or desktop_folder()) / shortcut_name(display_name)
+    env = {
+        **os.environ,
+        "REEFKIT_LINK": str(target),
+        "REEFKIT_TARGET": str(executable),
+        "REEFKIT_WORKDIR": str(executable.parent),
+        "REEFKIT_DESCRIPTION": f"Lancer {display_name}",
+    }
+    command = [str(powershell()), "-NoProfile", "-NonInteractive", "-Command", SCRIPT]
+    try:
+        result = run(
+            command,
+            env=env,
+            capture_output=True,
+            timeout=30,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ShortcutError("Impossible de créer le raccourci.") from error
+    if result.returncode != 0:
+        raise ShortcutError("Windows a refusé la création du raccourci.")
+    log.info("shortcut.created name=%s", target.name)
+    return target
