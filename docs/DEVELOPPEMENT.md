@@ -72,14 +72,19 @@ le contrôleur Qt (`tests/test_ui_controller.py`).
 ## Compiler
 
 ```powershell
-.\scripts\build_windows.ps1            # tests + lint + PyInstaller + auto-test + ZIP + installeur + SHA256SUMS.txt
+.\scripts\build_windows.ps1            # tests + lint + PyInstaller + licences + auto-test + ZIP + installeur + notes
 .\scripts\build_windows.ps1 -SkipTests -SkipInstaller
+.\scripts\build_windows.ps1 -Tag v1.0.0   # vérifie aussi que le tag correspond à la version du code
 ```
 
-Résultat dans `release\` : `ReefKit-vX.Y.Z-win64.zip` (exécutable à la racine), `ReefKit-vX.Y.Z-setup.exe`
-(Inno Setup, utilisateur courant, sans droits d'administrateur), `SHA256SUMS.txt`. Ces noms suivent la
-[convention de release ReefKit](../../docs/conventions-releases.md), pour que le launcher puisse un jour figurer
-dans son propre catalogue.
+Le dossier `release\` est vidé, puis reçoit `ReefKit-vX.Y.Z-win64.zip` (exécutable à la racine),
+`ReefKit-vX.Y.Z-setup.exe` (Inno Setup, utilisateur courant, sans droits d'administrateur), `SHA256SUMS.txt` et
+`release-notes.md` (tirées de la section `## X.Y.Z` de `CHANGELOG.md`). Ces noms suivent la
+[convention de release ReefKit](../../docs/conventions-releases.md) : `packaging/reefkit_release.py` et
+`tests/test_reefkit_release.py` sont **identiques** dans chaque dépôt ReefKit (modifier une copie, puis recopier) ;
+ce qui est propre à ReefKit est dans `packaging/release.json`. Les textes de licence des composants embarqués sont
+copiés dans `licenses\` par `packaging/collect_licenses.py` (voir `THIRD_PARTY_NOTICES.md`) ; les versions de build
+sont figées dans `packaging/requirements-build.txt`.
 
 - `packaging/reefkit.spec` : un dossier, sans console, ressources et `catalog.json` embarqués sous
   `_internal\reefkit_launcher\`, informations de version Windows.
@@ -93,8 +98,18 @@ dans son propre catalogue.
 `src/reefkit_launcher/__init__.py:__version__`, au format `MAJOR.MINOR.PATCH` (tag `vX.Y.Z`), comme les
 applications de la suite.
 
+## Publier une release
+
+1. Sur une branche : renommer `## [Non publié]` de `CHANGELOG.md` en `## [X.Y.Z] - AAAA-MM-JJ` et mettre la même
+   version dans `__version__` ; PR, puis fusion sur `main`.
+2. Poser le tag sur ce commit et le pousser : `git tag vX.Y.Z <commit>`, puis `git push origin vX.Y.Z`.
+3. Le workflow `Windows release` refait les vérifications, construit, installe puis désinstalle l'installeur, et crée
+   un **brouillon** de release avec le ZIP, l'installeur, `SHA256SUMS.txt` et les notes. Une release déjà publiée
+   n'est jamais modifiée.
+4. Relire le brouillon sur GitHub, puis le publier à la main.
+
 ## Conventions
 
 - Commentaires et docstrings en anglais ; interface en français.
-- Messages de commit en anglais : `feat|fix|chore|docs: phrase`.
+- Messages de commit en anglais : `feat|fix|chore: phrase`.
 - Les journaux sont des lignes `événement clé=valeur` dans `%LOCALAPPDATA%\ReefKit\Logs\reefkit.log` (rotation 1 Mo × 3).

@@ -1,0 +1,27 @@
+{
+  "convention": 1,
+  "id": "reefkit",
+  "appName": "ReefKit",
+  "displayName": "ReefKit",
+  "repository": "AoHaneX/reefkit",
+  "executable": "ReefKit.exe",
+  "installer": true,
+  "versionSources": [
+    { "file": "src/reefkit_launcher/__init__.py", "pattern": "^__version__ = \"([^\"]+)\"" }
+  ],
+  "changelog": "CHANGELOG.md",
+  "userData": [
+    {
+      "path": "%LOCALAPPDATA%\\ReefKit",
+      "content": "Réglages, état des installations, cache, journaux et copies portables des applications"
+    },
+    {
+      "path": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run (valeur ReefKit)",
+      "content": "Démarrage avec Windows, si activé (retiré à la désinstallation)"
+    }
+  ],
+  "notes": [
+    "Les applications installées par ReefKit et leurs données ne sont jamais supprimées par la mise à jour ou la désinstallation de ReefKit.",
+    "Les licences des composants tiers (Qt et PySide6 sous LGPL v3, Python, PyInstaller, packaging, police Chakra Petch) sont livrées dans le dossier `licenses` de l'application."
+  ]
+}

@@ -1,0 +1,32 @@
+# Journal des modifications
+
+Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
+
+## [Non publié]
+
+Première version publiée de ReefKit, le launcher Windows des applications ReefKit.
+
+### Ajouté
+
+- Bibliothèque des applications du catalogue (Shrimp'It, Manta Layers, Narwhave, SquidLink) : grille avec filtres
+  Toutes / Installées / Non installées et recherche ; applications en développement et prévues affichées grisées.
+- Fiche par application : version installée et dernière version, taille, statut, notes de version, lien vers le
+  dépôt, action principale selon l'état (Installer, Lancer, Mettre à jour, Annuler, Réessayer).
+- Installation depuis les GitHub Releases publiques, sans compte ni jeton : copie portable (ZIP vérifié par SHA-256,
+  extraction sécurisée) ou installeur Inno Setup de la release, sans droits d'administrateur. La version précédente
+  est conservée et restaurable.
+- Détection des installations existantes (clé de désinstallation Windows, dossier connu) et choix manuel d'un
+  exécutable.
+- Mises à jour : vérification au démarrage, toutes les 6 h et à la demande, pastille et notification ; installation
+  automatique facultative (désactivée par défaut), jamais pendant l'utilisation de l'application.
+- Gestionnaire d'applications : menu contextuel (accueil et barre latérale), ordre de la barre latérale par
+  glisser-déposer, fermeture des instances ouvertes (fermeture normale, arrêt forcé sur seconde confirmation),
+  historique des versions avec leurs notes, désinstallation (copie portable ou désinstalleur officiel), ouverture du
+  dossier d'installation et raccourci sur le bureau.
+- Versions de test pour les testeurs autorisés, depuis un dépôt privé via GitHub CLI (`developer.json` local).
+- Barre latérale avec historique Retour / Suivant (Alt+←/→, boutons latéraux de la souris), zone de notification,
+  démarrage avec Windows, instance unique, fonctionnement hors ligne.
+- Charte Reef Design System v0.2, police Chakra Petch, logo officiel de ReefKit et mascottes des applications.
+- Bac à sable local (`Tester-ReefKit.bat`) pour tester sans toucher au vrai profil ni aux applications installées.
+- Licences des composants tiers (Qt, PySide6, Python, PyInstaller, packaging, Chakra Petch) livrées dans le dossier
+  `licenses` de l'application.
