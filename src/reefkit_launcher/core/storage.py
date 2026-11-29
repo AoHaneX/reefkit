@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import threading
+import time
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -21,17 +22,41 @@ def write_json_atomic(path: Path, data: Any) -> None:
     temporary.replace(path)
 
 
+READ_ATTEMPTS = 5
+READ_RETRY_DELAY = 0.2  # seconds
+
+
 def read_json(path: Path) -> Any:
+    """Return the decoded file, or None when it is missing or corrupt (a corrupt file is set aside).
+
+    A file that cannot be read (locked by an antivirus or a backup tool) is retried, then the error is
+    raised: treating it as corrupt would set aside a valid file and the next save would lose its content.
+    """
+    for attempt in range(READ_ATTEMPTS):
+        try:
+            text = path.read_text(encoding="utf-8")
+            break
+        except FileNotFoundError:
+            return None
+        except UnicodeDecodeError as error:
+            return _set_aside(path, error)
+        except OSError as error:
+            if attempt == READ_ATTEMPTS - 1:
+                log.error("storage.unreadable path=%s error=%s", path, error)
+                raise
+            time.sleep(READ_RETRY_DELAY)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, json.JSONDecodeError) as error:
-        log.warning("storage.unreadable path=%s error=%s", path, error)
-        backup = path.with_suffix(path.suffix + ".corrupt")
-        with contextlib.suppress(OSError):
-            path.replace(backup)
-        return None
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        return _set_aside(path, error)
+
+
+def _set_aside(path: Path, error: Exception) -> None:
+    log.warning("storage.corrupt path=%s error=%s", path, error)
+    backup = path.with_suffix(path.suffix + ".corrupt")
+    with contextlib.suppress(OSError):
+        path.replace(backup)
+    return None
 
 
 @dataclass
