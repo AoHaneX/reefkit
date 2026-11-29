@@ -411,9 +411,9 @@ class Controller(QObject):
         elif view.installation is None or view.update_available:
             self.install(app_id)
 
-    def last_action(self, app_id: str) -> str | None:
-        """``"public"`` or ``"dev"``: the last install requested for ``app_id`` (``None`` when there was none)."""
-        return self._last_action.get(app_id)
+    def last_was_test_build(self, app_id: str) -> bool:
+        """The last install requested for ``app_id`` was a test build (its conflict dialog offers no « Reporter »)."""
+        return self._last_action.get(app_id) == DEV
 
     def retry_after_conflict(self, app_id: str) -> None:
         """The application was open; run again the install that found it open (public update or test build)."""
@@ -839,6 +839,11 @@ class Controller(QObject):
     def startup_enabled() -> bool:
         entry = windows.get_run_entry(RUN_VALUE_NAME)
         return bool(entry) and not windows.startup_disabled_by_user(RUN_VALUE_NAME)
+
+    @staticmethod
+    def startup_disabled_by_user() -> bool:
+        """The « start with Windows » entry exists but was turned off in the Task Manager."""
+        return bool(windows.get_run_entry(RUN_VALUE_NAME)) and windows.startup_disabled_by_user(RUN_VALUE_NAME)
 
     @staticmethod
     def set_startup(enabled: bool) -> None:
