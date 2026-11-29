@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from reefkit_launcher.core import storage
 from reefkit_launcher.core.detection import Installation
 from reefkit_launcher.core.github import parse_release
 from reefkit_launcher.core.library import (
@@ -44,6 +47,47 @@ def test_corrupted_settings_fall_back_to_defaults(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text("{oops", encoding="utf-8")
     assert Settings.load(path) == Settings()
+    assert path.with_suffix(".json.corrupt").exists()
+
+
+def test_locked_state_file_is_retried_and_never_set_aside(tmp_path, monkeypatch):
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps({"installs": {}}), encoding="utf-8")
+    real_read_text = Path.read_text
+    calls = []
+
+    def flaky(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) < 3:
+            raise PermissionError("locked")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(storage, "READ_RETRY_DELAY", 0)
+    monkeypatch.setattr(Path, "read_text", flaky)
+    assert storage.read_json(path) == {"installs": {}}
+    assert len(calls) == 3 and path.exists()
+
+
+def test_unreadable_state_file_raises_instead_of_being_set_aside(tmp_path, monkeypatch):
+    path = tmp_path / "state.json"
+    path.write_text("{}", encoding="utf-8")
+
+    def locked(self, *args, **kwargs):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(storage, "READ_RETRY_DELAY", 0)
+    monkeypatch.setattr(Path, "read_text", locked)
+    with pytest.raises(PermissionError):
+        storage.read_json(path)
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "{}"
+    assert not path.with_suffix(".json.corrupt").exists()
+
+
+def test_non_utf8_file_is_set_aside(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_bytes(b"\xff\xfe\x00garbage")
+    assert storage.read_json(path) is None
     assert path.with_suffix(".json.corrupt").exists()
 
 
