@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- Licence : code sous licence MIT, logo, mascottes, icônes et fond réservés (`LICENSE`, livré sous le nom
+  `LICENSE.txt` à côté de `ReefKit.exe` et affiché par l'installeur).
+- README réécrit en guide d'utilisation, avec captures d'écran.
+
 ## [1.0.0] - 2026-11-29
 
 Première version publiée de ReefKit, le launcher Windows des applications ReefKit.

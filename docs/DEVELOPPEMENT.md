@@ -5,7 +5,8 @@
 Python 3.13 (3.12 minimum), Windows 10/11 x64.
 
 ```powershell
-cd Reefkit\reefkit
+git clone https://github.com/AoHaneX/reefkit.git
+cd reefkit
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -e .[dev]
 ```
@@ -80,7 +81,7 @@ le contrôleur Qt (`tests/test_ui_controller.py`).
 Le dossier `release\` est vidé, puis reçoit `ReefKit-vX.Y.Z-win64.zip` (exécutable à la racine),
 `ReefKit-vX.Y.Z-setup.exe` (Inno Setup, utilisateur courant, sans droits d'administrateur), `SHA256SUMS.txt` et
 `release-notes.md` (tirées de la section `## X.Y.Z` de `CHANGELOG.md`). Ces noms suivent la
-[convention de release ReefKit](../../docs/conventions-releases.md) : `packaging/reefkit_release.py` et
+convention de release ReefKit (décrite en tête de [`packaging/reefkit_release.py`](../packaging/reefkit_release.py)) : `packaging/reefkit_release.py` et
 `tests/test_reefkit_release.py` sont **identiques** dans chaque dépôt ReefKit (modifier une copie, puis recopier) ;
 ce qui est propre à ReefKit est dans `packaging/release.json`. Les textes de licence des composants embarqués sont
 copiés dans `licenses\` par `packaging/collect_licenses.py` (voir `THIRD_PARTY_NOTICES.md`) ; les versions de build

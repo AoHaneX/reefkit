@@ -2,7 +2,7 @@
 
 `catalog.json` décrit les applications ReefKit : celles que **ReefKit Launcher** sait télécharger, installer et
 mettre à jour depuis GitHub Releases, et celles qui sont en développement ou prévues. Les règles de nommage sont celles de la
-[convention de release ReefKit](../../docs/conventions-releases.md). Le launcher embarque ce fichier ; ajouter une
+convention de release ReefKit, décrite en tête de [`packaging/reefkit_release.py`](../packaging/reefkit_release.py). Le launcher embarque ce fichier ; ajouter une
 application ne demande **aucune modification du code**.
 
 | Fichier | Rôle |
@@ -100,7 +100,7 @@ Une application suit trois étapes, **sans changer d'`id`** :
 3. **Disponible** : après la première release publiée, `status: "available"` et `availableVersion`.
 
 Exemple d'application prévue (Nautilink, nom de travail de la fiche
-[specifications-synchronisation.md](../../docs/specifications-synchronisation.md), devenue SquidLink, aujourd'hui
+« spécifications de synchronisation », devenue SquidLink, aujourd'hui
 « En développement ») :
 
 ```json
