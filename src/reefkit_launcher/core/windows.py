@@ -245,13 +245,38 @@ def process_snapshot() -> list[tuple[int, Path, int]]:
     return found
 
 
-def post_close(pid: int) -> int:
+def post_close(pid: int, executable: Path, created: int) -> int:
     """Ask a process to close like its window's ✕ button does (``WM_CLOSE`` to its visible top-level windows).
 
-    Returns the number of windows that received the request; ``0`` means the process has no window to close.
+    Only if it still is exactly the expected process (same image and creation time). Its handle stays open
+    while the windows are enumerated and the requests posted: Windows never reuses the PID of a process
+    someone holds a handle to, so the request cannot reach another program.
+
+    Returns the number of windows that received the request; ``0`` means the process has no window to close
+    (or is no longer the expected one).
     """
     if not IS_WINDOWS:
         return 0
+    kernel32 = _kernel32()
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid)
+    if not handle:
+        return 0
+    try:
+        if not _is_expected(kernel32, handle, executable, created):
+            return 0
+        return _post_close_windows(pid)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _is_expected(kernel32, handle, executable: Path, created: int) -> bool:
+    identity = _identity(kernel32, handle)
+    if identity is None or identity[1] != created:
+        return False
+    return os.path.normcase(str(identity[0])) == os.path.normcase(str(executable))
+
+
+def _post_close_windows(pid: int) -> int:
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
@@ -285,10 +310,7 @@ def terminate(pid: int, executable: Path, created: int) -> bool:
     if not handle:
         return False
     try:
-        identity = _identity(kernel32, handle)
-        if identity is None or identity[1] != created:
-            return False
-        if os.path.normcase(str(identity[0])) != os.path.normcase(str(executable)):
+        if not _is_expected(kernel32, handle, executable, created):
             return False
         return bool(kernel32.TerminateProcess(handle, 1))
     finally:

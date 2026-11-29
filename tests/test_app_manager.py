@@ -63,7 +63,9 @@ class FakeSystem:
     def add(self, pid: int, exe: Path, created: int = 1) -> None:
         self.table.append((pid, exe, created))
 
-    def post_close(self, pid: int) -> int:
+    def post_close(self, pid: int, exe: Path, created: int) -> int:
+        if not any(row == (pid, exe, created) for row in self.table):
+            return 0  # like the real one: never a request to another process
         self.closed_requests.append(pid)
         if pid in self.windowless:
             return 0
@@ -126,9 +128,21 @@ def test_windowless_process_and_instance_ending_meanwhile():
     system.add(1, exe, 1)
     system.windowless.add(1)
     targets = [ProcessInfo(1, exe, 1), ProcessInfo(9, exe, 9)]  # 9 ended before the confirmation
-    result = close_gracefully(targets, system.probe(), timeout=0.5)
+    sleeps = []
+    probe = system.probe()
+    probe = ProcessProbe(probe.snapshot, probe.post_close, probe.terminate, sleeps.append)
+    result = close_gracefully(targets, probe, timeout=10)
     assert [p.pid for p in result.no_window] == [1] and [p.pid for p in result.remaining] == [1]
     assert ProcessInfo(9, exe, 9) in result.closed and 9 not in system.closed_requests
+    assert sleeps == []  # nothing was asked, so nothing to wait for (no 10 s pause)
+
+
+def test_post_close_only_reaches_the_expected_process():
+    exe = Path("C:/Apps/ShrimpIt.exe")
+    system = FakeSystem()
+    system.add(4, exe, created=50)
+    assert system.post_close(4, exe, 49) == 0 and system.closed_requests == []  # pid reused meanwhile
+    assert system.post_close(4, Path("C:/Other/App.exe"), 50) == 0
 
 
 def test_terminate_refuses_a_process_that_is_not_the_expected_one():
