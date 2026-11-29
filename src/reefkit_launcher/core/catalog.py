@@ -10,13 +10,14 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from reefkit_launcher.core import versions
+from reefkit_launcher.core import storage, versions
 
 log = logging.getLogger(__name__)
 
@@ -448,16 +449,36 @@ class CatalogStore:
     private, so an anonymous client cannot read its raw files; a catalogue must be hosted in a public AoHaneX
     repository. A remote copy is only adopted once it validates, and it is cached so that a later network
     failure falls back to the last valid copy rather than to an older bundled one.
+
+    The cached copy is only used while the same ``remote_url`` is set: turning the remote catalogue off (or
+    pointing it elsewhere) goes back to the bundled copy at once. A copy dated in the future is refused, so a
+    tampered ``updated`` field cannot keep it in force over every later bundled catalogue.
     """
 
-    def __init__(self, bundled: Path, cache_dir: Path, remote_url: str | None = None) -> None:
+    def __init__(
+        self,
+        bundled: Path,
+        cache_dir: Path,
+        remote_url: str | None = None,
+        today: Callable[[], date] = date.today,
+    ) -> None:
         self.bundled_path = bundled
         self.cache_path = cache_dir / "catalog.json"
+        self.source_path = cache_dir / "catalog.source"  # URL the cached copy came from
         self.remote_url = remote_url
+        self.today = today
+
+    def _cache_matches_url(self) -> bool:
+        if not self.remote_url:
+            return False
+        try:
+            return self.source_path.read_text(encoding="utf-8").strip() == self.remote_url
+        except OSError:
+            return False
 
     def load_offline(self) -> Catalog:
         bundled = load_file(self.bundled_path, "bundled")
-        if self.cache_path.is_file():
+        if self.cache_path.is_file() and self._cache_matches_url():
             try:
                 cached = load_file(self.cache_path, "cache")
             except CatalogError as error:
@@ -483,9 +504,13 @@ class CatalogStore:
         if offline.is_newer_than(remote):
             log.info("catalog.remote_older remote=%s offline=%s", remote.updated, offline.updated)
             return offline
-        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.cache_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(remote.raw, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(self.cache_path)
+        if remote.updated > (self.today() + timedelta(days=1)).isoformat():
+            log.warning("catalog.remote_future updated=%s", remote.updated)
+            return offline
+        try:
+            storage.write_json_atomic(self.cache_path, remote.raw)
+            storage.write_text_atomic(self.source_path, self.remote_url + "\n")
+        except OSError as error:  # the copy is valid: use it now, cache it next time
+            log.warning("catalog.cache_write_failed error=%s", error)
         log.info("catalog.remote_adopted updated=%s apps=%d", remote.updated, len(remote.applications))
         return remote

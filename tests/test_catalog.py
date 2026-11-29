@@ -1,5 +1,6 @@
 import copy
 import json
+from datetime import date
 
 import pytest
 
@@ -135,7 +136,7 @@ def test_remote_url_allow_list():
 def _store(tmp_path, catalog_data, url="https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json"):
     bundled = tmp_path / "bundled.json"
     bundled.write_text(json.dumps(catalog_data), encoding="utf-8")
-    return CatalogStore(bundled, tmp_path / "cache", url)
+    return CatalogStore(bundled, tmp_path / "cache", url, today=lambda: date(2099, 1, 1))
 
 
 def test_remote_catalogue_is_validated_then_cached(tmp_path, catalog_data):
@@ -169,6 +170,27 @@ def test_remote_disabled_or_foreign_url_uses_bundled(tmp_path, catalog_data):
         == "bundled"
     )
     assert calls == []
+
+
+def test_cached_remote_catalogue_is_dropped_when_the_url_is_turned_off(tmp_path, catalog_data):
+    store = _store(tmp_path, catalog_data)
+    remote = json.loads(json.dumps(catalog_data))
+    remote["updated"] = "2099-01-01"
+    assert store.refresh(lambda url: remote).source == "remote"
+    assert store.load_offline().source == "cache"
+    turned_off = CatalogStore(store.bundled_path, store.cache_path.parent, None)
+    assert turned_off.load_offline().source == "bundled"
+    other = "https://raw.githubusercontent.com/AoHaneX/other/main/catalog.json"
+    assert CatalogStore(store.bundled_path, store.cache_path.parent, other).load_offline().source == "bundled"
+
+
+def test_remote_catalogue_dated_in_the_future_is_refused(tmp_path, catalog_data):
+    store = _store(tmp_path, catalog_data)
+    store.today = lambda: date(2026, 11, 29)
+    remote = json.loads(json.dumps(catalog_data))
+    remote["updated"] = "9999-12-31"
+    assert store.refresh(lambda url: remote).source == "bundled"
+    assert not store.cache_path.exists()
 
 
 def test_corrupted_cache_falls_back_to_bundled(tmp_path, catalog_data):
