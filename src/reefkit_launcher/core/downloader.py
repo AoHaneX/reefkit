@@ -17,6 +17,23 @@ log = logging.getLogger(__name__)
 
 CHUNK = 256 * 1024
 RETRIES = 3
+# Proof that a downloads folder belongs to ReefKit: cleaning empties only a folder that carries it.
+OWNER_MARKER = ".reefkit-downloads"
+
+
+def claim_folder(folder: Path, trusted: bool) -> None:
+    """Create ``folder`` and mark it as ReefKit's, if it is new, empty, or ``trusted`` (the real profile).
+
+    A folder that already holds other files is never claimed when it is not trusted: with ``REEFKIT_HOME``
+    pointing at, say, the user's profile, its ``Downloads`` folder is the user's own and must never be
+    emptied by « Nettoyer le cache ».
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    marker = folder / OWNER_MARKER
+    if marker.is_file():
+        return
+    if trusted or not any(folder.iterdir()):
+        marker.write_text("Dossier de téléchargements de ReefKit : son contenu peut être supprimé.\n", "utf-8")
 
 
 class DownloadError(Exception):
@@ -152,13 +169,23 @@ class Downloader:
             response.close()
 
     def clean(self) -> int:
-        """Remove leftovers (partial or finished downloads); returns the bytes freed."""
+        """Remove leftovers (partial or finished downloads); returns the bytes freed.
+
+        Only in a folder ReefKit owns (see ``claim_folder``); links are never followed.
+        """
         freed = 0
         if not self.folder.is_dir():
             return 0
+        if not (self.folder / OWNER_MARKER).is_file():
+            log.warning("download.clean_refused folder=%s reason=not_owned", self.folder)
+            return 0
         for item in self.folder.iterdir():
+            if item.name == OWNER_MARKER:
+                continue
             try:
-                if item.is_file():
+                if item.is_symlink() or item.is_junction():
+                    item.unlink()  # the link only, never what it points to
+                elif item.is_file():
                     freed += item.stat().st_size
                     item.unlink()
                 elif item.is_dir():

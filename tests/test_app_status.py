@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor
 from reefkit_launcher.core.catalog import AppStatus, parse_catalog
 from reefkit_launcher.core.detection import Probes, detect
 from reefkit_launcher.core.devaccess import DeveloperAccess, GhCliProvider, parse_config
+from reefkit_launcher.core.downloader import OWNER_MARKER
 from reefkit_launcher.core.github import API, parse_release
 from reefkit_launcher.core.http import NetworkError
 from reefkit_launcher.core.library import AppView, Status, dev_build_action, primary_action
@@ -216,7 +217,7 @@ def test_scenarios_4_and_7_install_and_launch_a_test_build(dev, gh, tmp_path, mo
     assert dev.state.record("narwhave").channel == DEVELOPMENT
     assert primary_action(view).key == "launch"
     assert dev_build_action(view).label == "Réinstaller la version de test"
-    assert not list(dev.paths.downloads.glob("*"))  # the package is removed once installed
+    assert [p.name for p in dev.paths.downloads.iterdir()] in ([], [OWNER_MARKER])  # package removed once installed
 
     launched = []
     monkeypatch.setattr(controller_module, "launch", lambda path: launched.append(path))
