@@ -40,6 +40,7 @@ if (-not $SkipTests) {
 & $Python -m PyInstaller --noconfirm --clean --distpath $Dist --workpath $Work packaging\reefkit.spec
 if ($LASTEXITCODE) { throw "PyInstaller" }
 $App = Join-Path $Dist "ReefKit"
+Copy-Item LICENSE (Join-Path $App "LICENSE.txt")
 & $Python packaging\collect_licenses.py (Join-Path $App "licenses"); if ($LASTEXITCODE) { throw "licences" }
 
 # Self-test from an unrelated folder with Python removed from PATH: proves the build is standalone.

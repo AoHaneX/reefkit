@@ -1,0 +1,64 @@
+MIT License
+
+Copyright (c) 2026 ReefKit contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+
+Artwork: all rights reserved
+
+The MIT License above covers the source code of ReefKit only. It does not
+cover the illustrations, mascots, logos, icons, backgrounds and pixel-art
+glyphs created for ReefKit and its applications, namely:
+
+- the files in src/reefkit_launcher/assets/ (ReefKit logo, application mascots,
+  icons and background), except the Chakra Petch font and its license
+  (src/reefkit_launcher/assets/fonts/);
+- packaging/reefkit.ico.
+
+All rights to these files are reserved by the author of ReefKit. Their
+presence in this repository or in a distributed build of the application
+grants no permission to reuse, modify or redistribute them, separately or in
+another project. Any such use requires prior written permission.
+
+The Chakra Petch font is distributed under the SIL Open Font License 1.1, whose
+text is provided in src/reefkit_launcher/assets/fonts/chakra-petch-OFL.txt.
+
+-------------------------------------------------------------------------------
+
+Illustrations : tous droits réservés
+
+La licence MIT ci-dessus couvre uniquement le code source de ReefKit. Elle ne
+couvre pas les illustrations, mascottes, logos, icônes, fonds et glyphes pixel
+art créés pour ReefKit et ses applications, à savoir :
+
+- les fichiers de src/reefkit_launcher/assets/ (logo de ReefKit, mascottes des
+  applications, icônes et fond), à l'exception de la police Chakra Petch et de
+  sa licence (src/reefkit_launcher/assets/fonts/) ;
+- packaging/reefkit.ico.
+
+Tous les droits sur ces fichiers sont réservés à l'auteur de ReefKit. Leur
+présence dans ce dépôt ou dans une version distribuée de l'application
+n'accorde aucune autorisation de les réutiliser, de les modifier ou de les
+redistribuer, séparément ou dans un autre projet. Toute utilisation de ce type
+nécessite une autorisation écrite préalable.
+
+La police Chakra Petch est distribuée sous la licence SIL Open Font License 1.1,
+dont le texte figure dans src/reefkit_launcher/assets/fonts/chakra-petch-OFL.txt.

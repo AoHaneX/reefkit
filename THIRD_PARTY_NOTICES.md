@@ -1,5 +1,8 @@
 # Composants tiers
 
+Le code de ReefKit est distribué sous licence MIT ; son logo, les mascottes des applications, ses icônes et son fond
+sont réservés (voir [`LICENSE`](LICENSE), livré sous le nom `LICENSE.txt` à côté de `ReefKit.exe`).
+
 La version Windows autonome de ReefKit (installeur et archive portable) redistribue les composants ci-dessous,
 chacun sous sa propre licence. Leurs textes complets sont livrés dans le dossier `licenses\` de l'application
 installée ou décompressée ; `scripts\build_windows.ps1` le construit à partir des paquets réellement embarqués
