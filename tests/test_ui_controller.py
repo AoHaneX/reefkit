@@ -237,7 +237,14 @@ def test_main_window_navigation(ctl, transport):
     window = MainWindow(ctl, QIcon())
     window.show()
     assert window.stack.currentWidget() is window.library
-    assert set(window.library.tiles) == {"shrimpit", "manta-layers", "narwhave", "squidlink", "future-app"}
+    assert set(window.library.tiles) == {
+        "shrimpit",
+        "manta-layers",
+        "narwhave",
+        "squidlink",
+        "coralpick",
+        "future-app",
+    }
     window.library.open_app.emit("shrimpit")
     assert window.stack.currentWidget() is window.app_page and window.app_page.app_id == "shrimpit"
     window.sidebar.settings.click()

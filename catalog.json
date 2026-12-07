@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-11-12",
+  "updated": "2026-12-07",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -300,6 +300,65 @@
       "requirements": [],
       "compatibility": {
         "firstConventionVersion": "0.1.0",
+        "legacy": []
+      }
+    },
+    {
+      "id": "coralpick",
+      "displayName": "CoralPick",
+      "description": "Prélevez des couleurs à l’écran, copiez leurs codes HEX ou RVB et composez des palettes.",
+      "status": "available",
+      "developmentBuilds": false,
+      "icon": "coralpick.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/coralpick",
+        "channel": "latest"
+      },
+      "availableVersion": "1.0.0",
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0.19041"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "CoralPick-v{version}-win64.zip",
+        "installer": "CoralPick-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "CoralPick.exe",
+        "relativePath": "CoralPick.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{E2EF4EFE-3639-4EBC-84D7-753BD385D9AF}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{E2EF4EFE-3639-4EBC-84D7-753BD385D9AF}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\CoralPick"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\BlueShrimp\\CoralPick",
+          "content": "Préférences, favoris, palettes et historique des couleurs."
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.0.0",
         "legacy": []
       }
     }

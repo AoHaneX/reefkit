@@ -27,6 +27,7 @@ def test_shipped_catalogue_is_valid():
         "manta-layers": AppStatus.AVAILABLE,
         "narwhave": AppStatus.IN_DEVELOPMENT,
         "squidlink": AppStatus.IN_DEVELOPMENT,
+        "coralpick": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
     assert squidlink.published and not squidlink.public_downloads and squidlink.icon == "squidlink.png"
@@ -43,9 +44,14 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "manta-layers",
         "narwhave",
         "squidlink",
+        "coralpick",
         "future-app",
     }
-    assert {entry.id for entry in catalog.visible if entry.public_downloads} == {"shrimpit", "manta-layers"}
+    assert {entry.id for entry in catalog.visible if entry.public_downloads} == {
+        "shrimpit",
+        "manta-layers",
+        "coralpick",
+    }
     narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
     assert narwhave.published and not narwhave.public_downloads  # install details kept for later
     assert not planned.published and planned.repository == "" and planned.icon is None
