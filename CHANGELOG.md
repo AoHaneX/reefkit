@@ -2,9 +2,11 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [1.0.1] - 2026-12-07
 
 ### Ajouté
+
+- CoralPick v1.0.0, pipette de couleurs pour Windows, est installable depuis la bibliothèque.
 
 - Licence : code sous licence MIT, logo, mascottes, icônes et fond réservés (`LICENSE`, livré sous le nom
   `LICENSE.txt` à côté de `ReefKit.exe` et affiché par l'installeur).
