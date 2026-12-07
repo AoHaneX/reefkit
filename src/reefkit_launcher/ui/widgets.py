@@ -320,6 +320,9 @@ def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
         painter.setBrush(theme.color(colour))
         for x in (8, 16, 24):
             painter.drawEllipse(QRect(int((x - 2) * s), int(14 * s), int(4 * s), int(4 * s)))
+    elif name == "close":
+        painter.drawLine(QPoint(int(10 * s), int(10 * s)), QPoint(int(22 * s), int(22 * s)))
+        painter.drawLine(QPoint(int(22 * s), int(10 * s)), QPoint(int(10 * s), int(22 * s)))
     elif name == "trash":
         painter.drawLine(QPoint(int(6 * s), int(9 * s)), QPoint(int(26 * s), int(9 * s)))
         painter.drawLine(QPoint(int(13 * s), int(5 * s)), QPoint(int(19 * s), int(5 * s)))

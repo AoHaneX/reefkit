@@ -135,7 +135,7 @@ class AppPage(QWidget):
         self.manage_button.setAccessibleName("Gérer l'application")
         self.manage_button.clicked.connect(self._show_manage_menu)
         # Running instances: a cross right after « Lancer » closes them all (after a confirmation).
-        self.close_button = QPushButton("×")
+        self.close_button = QPushButton()  # cross drawn as an icon: the font glyph « × » sits off-centre
         self.close_button.setObjectName("closeInstances")
         self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_button.clicked.connect(lambda: self._act("close"))
@@ -148,6 +148,8 @@ class AppPage(QWidget):
         self.manage_button.setFixedSize(height, height)
         self.manage_button.setIcon(line_icon("more", "text.primary"))
         self.manage_button.setIconSize(QSize(22, 22))
+        self.close_button.setIcon(line_icon("close", "danger.text"))
+        self.close_button.setIconSize(QSize(22, 22))
         actions.addWidget(self.primary)
         actions.addWidget(self.close_button)
         actions.addWidget(self.secondary)

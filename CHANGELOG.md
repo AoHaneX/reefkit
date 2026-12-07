@@ -10,6 +10,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   `LICENSE.txt` à côté de `ReefKit.exe` et affiché par l'installeur).
 - README réécrit en guide d'utilisation, avec captures d'écran.
 
+### Corrigé
+
+- La croix rouge « Fermer toutes les instances » est centrée dans son bouton : elle est dessinée comme une
+  icône, comme le bouton « ⋯ », au lieu du caractère « × » de la police, qui la décalait vers le bas.
+
 ## [1.0.0] - 2026-11-29
 
 Première version publiée de ReefKit, le launcher Windows des applications ReefKit.
