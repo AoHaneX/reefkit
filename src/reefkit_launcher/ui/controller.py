@@ -30,7 +30,7 @@ from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessPro
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
-from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, sandbox_isolated
+from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, is_sandbox, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 
 log = logging.getLogger(__name__)
@@ -210,6 +210,8 @@ class Controller(QObject):
         self.apply_periodic_setting()
         self._scan_timer.start()
         self.scan_processes()
+        for app_id in list(self.views):
+            self.sync_start_menu(app_id)
         uninstaller = self.uninstaller
         self.runner.start(lambda report, cancelled: uninstaller.purge_trash(), lambda _n: None, lambda _e: None)
 
@@ -371,6 +373,7 @@ class Controller(QObject):
         self.message.emit("info", text)
         if automatic:
             self.notify.emit("Mise à jour installée", text)
+        self.sync_start_menu(app_id)
 
     def _on_install_failed(self, app_id: str, error: BaseException, automatic: bool = False) -> None:
         self._tasks.pop(app_id, None)
@@ -643,7 +646,10 @@ class Controller(QObject):
         app, current, uninstaller = view.app, view.installation, self.uninstaller
 
         def work(report, cancelled):
-            return uninstaller.uninstall(app, current)
+            result = uninstaller.uninstall(app, current)
+            if not is_sandbox():
+                self._drop_start_menu(app.display_name)
+            return result
 
         def done(result: UninstallResult) -> None:
             self._tasks.pop(app_id, None)
@@ -666,6 +672,29 @@ class Controller(QObject):
 
         self._set(view.with_(task=TaskState("uninstall"), error=None))
         self._tasks[app_id] = self.runner.start(work, done, failed)
+
+    # --- Start menu ----------------------------------------------------------------------------------------
+
+    def sync_start_menu(self, app_id: str) -> None:
+        """Keep a Start menu entry (so Windows search finds the app) pointing at the installed executable."""
+        view = self.views.get(app_id)
+        if (
+            view is None or view.installation is None or self.is_pc_copy(app_id) or is_sandbox()
+        ):  # a test copy never touches the real Start menu
+            return
+        name, executable = view.app.display_name, view.installation.executable
+
+        def work(report, cancelled):
+            shortcuts.sync_start_menu_shortcut(name, executable)
+
+        self.runner.start(work, lambda _n: None, lambda e: log.warning("start_menu.failed app=%s error=%s", app_id, e))
+
+    @staticmethod
+    def _drop_start_menu(display_name: str) -> None:
+        try:
+            shortcuts.remove_start_menu_shortcut(display_name)
+        except OSError as error:
+            log.warning("start_menu.remove_failed error=%s", error)
 
     # --- desktop shortcut ----------------------------------------------------------------------------------
 
