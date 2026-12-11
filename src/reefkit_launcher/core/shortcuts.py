@@ -27,7 +27,7 @@ MAX_NAMES = 20
 SCRIPT = (
     "$ErrorActionPreference = 'Stop'; "
     "$shell = New-Object -ComObject WScript.Shell; "
-    "if (Test-Path -LiteralPath $env:REEFKIT_LINK) { "
+    "if ((Test-Path -LiteralPath $env:REEFKIT_LINK) -and ($env:REEFKIT_OVERWRITE -ne '1')) { "
     "if ($shell.CreateShortcut($env:REEFKIT_LINK).TargetPath -ne $env:REEFKIT_TARGET) { exit 3 } }; "
     "$link = $shell.CreateShortcut($env:REEFKIT_LINK); "
     "$link.TargetPath = $env:REEFKIT_TARGET; "
@@ -79,6 +79,7 @@ def create_desktop_shortcut(
     executable: Path,
     folder: Path | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    overwrite: bool = False,
 ) -> Path:
     """Create (or refresh) a desktop shortcut to ``executable``. Returns its path.
 
@@ -88,6 +89,7 @@ def create_desktop_shortcut(
     if not executable.is_file():
         raise ShortcutError("L'exécutable de l'application est introuvable.")
     desktop = folder or desktop_folder()
+    desktop.mkdir(parents=True, exist_ok=True)
     command = [str(powershell()), "-NoProfile", "-NonInteractive", "-Command", SCRIPT]
     for number in range(1, MAX_NAMES + 1):
         target = desktop / shortcut_name(display_name, number)
@@ -97,6 +99,7 @@ def create_desktop_shortcut(
             "REEFKIT_TARGET": str(executable),
             "REEFKIT_WORKDIR": str(executable.parent),
             "REEFKIT_DESCRIPTION": f"Lancer {display_name}",
+            "REEFKIT_OVERWRITE": "1" if overwrite else "0",
         }
         try:
             result = run(
@@ -116,3 +119,21 @@ def create_desktop_shortcut(
         log.info("shortcut.created name=%s", target.name)
         return target
     raise ShortcutError("Trop de raccourcis portent déjà ce nom sur le bureau.")
+
+
+def start_menu_folder() -> Path:
+    """ReefKit's own folder in the user's Start menu, so Windows search finds the installed apps."""
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "ReefKit"
+
+
+def sync_start_menu_shortcut(display_name: str, executable: Path, folder: Path | None = None, **kwargs) -> Path:
+    """Create or re-point ``<Start menu>\\ReefKit\\<name>.lnk`` (portable updates move the executable).
+
+    The folder is ReefKit's own, so the link is overwritten without the numbering of desktop shortcuts.
+    """
+    return create_desktop_shortcut(display_name, executable, folder or start_menu_folder(), overwrite=True, **kwargs)
+
+
+def remove_start_menu_shortcut(display_name: str, folder: Path | None = None) -> None:
+    ((folder or start_menu_folder()) / shortcut_name(display_name)).unlink(missing_ok=True)
