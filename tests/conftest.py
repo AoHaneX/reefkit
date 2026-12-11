@@ -36,6 +36,12 @@ CATALOG_DATA = {**SHIPPED_CATALOG_DATA, "applications": [*SHIPPED_CATALOG_DATA["
 
 
 @pytest.fixture(autouse=True)
+def isolated_appdata(tmp_path_factory, monkeypatch):
+    """Start menu shortcuts go under %APPDATA%: never let a test write or delete the real ones."""
+    monkeypatch.setenv("APPDATA", str(tmp_path_factory.mktemp("appdata")))
+
+
+@pytest.fixture(autouse=True)
 def test_catalogue(tmp_path_factory, monkeypatch):
     """Controllers read CATALOG_DATA (shipped catalogue + PLANNED_APP) instead of the bundled file."""
     path = tmp_path_factory.getbasetemp() / "catalog.test.json"
