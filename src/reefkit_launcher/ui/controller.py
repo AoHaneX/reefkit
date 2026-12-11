@@ -109,6 +109,8 @@ class Controller(QObject):
         self._checking = False
         self.offline = False
         self._cleaning = False
+        self._start_menu_busy = False
+        self._start_menu_again = False
         self._timer = QTimer(self)
         self._timer.setInterval(PERIODIC_CHECK_MS)
         self._timer.timeout.connect(lambda: self.check_updates(manual=False))
@@ -210,8 +212,7 @@ class Controller(QObject):
         self.apply_periodic_setting()
         self._scan_timer.start()
         self.scan_processes()
-        for app_id in list(self.views):
-            self.sync_start_menu(app_id)
+        self.sync_start_menu()
         uninstaller = self.uninstaller
         self.runner.start(lambda report, cancelled: uninstaller.purge_trash(), lambda _n: None, lambda _e: None)
 
@@ -373,7 +374,7 @@ class Controller(QObject):
         self.message.emit("info", text)
         if automatic:
             self.notify.emit("Mise à jour installée", text)
-        self.sync_start_menu(app_id)
+        self.sync_start_menu()
 
     def _on_install_failed(self, app_id: str, error: BaseException, automatic: bool = False) -> None:
         self._tasks.pop(app_id, None)
@@ -646,10 +647,7 @@ class Controller(QObject):
         app, current, uninstaller = view.app, view.installation, self.uninstaller
 
         def work(report, cancelled):
-            result = uninstaller.uninstall(app, current)
-            if not is_sandbox():
-                self._drop_start_menu(app.display_name)
-            return result
+            return uninstaller.uninstall(app, current)
 
         def done(result: UninstallResult) -> None:
             self._tasks.pop(app_id, None)
@@ -659,6 +657,7 @@ class Controller(QObject):
             self.views_changed.emit()
             self.message.emit("info", f"{app.display_name} {result.message}")
             self.scan_processes()
+            self.sync_start_menu()
 
         def failed(error: BaseException) -> None:
             self._tasks.pop(app_id, None)
@@ -675,26 +674,43 @@ class Controller(QObject):
 
     # --- Start menu ----------------------------------------------------------------------------------------
 
-    def sync_start_menu(self, app_id: str) -> None:
-        """Keep a Start menu entry (so Windows search finds the app) pointing at the installed executable."""
-        view = self.views.get(app_id)
-        if (
-            view is None or view.installation is None or self.is_pc_copy(app_id) or is_sandbox()
-        ):  # a test copy never touches the real Start menu
+    def sync_start_menu(self) -> None:
+        """Make ReefKit's Start menu folder list exactly the apps ReefKit launches (so Windows search finds them).
+
+        One worker at a time, always from the latest state: a request that arrives meanwhile reruns afterwards.
+        Installer-based and PC-detected apps are left out: their own installer already adds an entry.
+        """
+        if is_sandbox():  # a test copy never touches the real Start menu
             return
-        name, executable = view.app.display_name, view.installation.executable
+        if self._start_menu_busy:
+            self._start_menu_again = True
+            return
+        wanted = {
+            view.app.display_name: view.installation.executable
+            for view in self.views.values()
+            if view.installation
+            and view.installation.kind in ("portable", "manual")
+            and not self.is_pc_copy(view.app.id)
+        }
+        self._start_menu_busy = True
 
         def work(report, cancelled):
-            shortcuts.sync_start_menu_shortcut(name, executable)
+            for name, executable in wanted.items():
+                try:
+                    shortcuts.sync_start_menu_shortcut(name, executable)
+                except shortcuts.ShortcutError as error:
+                    log.warning("start_menu.failed app=%s error=%s", name, error)
+            shortcuts.prune_start_menu(wanted)
 
-        self.runner.start(work, lambda _n: None, lambda e: log.warning("start_menu.failed app=%s error=%s", app_id, e))
+        def finished(error: BaseException | None = None) -> None:
+            if error:
+                log.warning("start_menu.failed error=%s", error)
+            self._start_menu_busy = False
+            if self._start_menu_again:
+                self._start_menu_again = False
+                self.sync_start_menu()
 
-    @staticmethod
-    def _drop_start_menu(display_name: str) -> None:
-        try:
-            shortcuts.remove_start_menu_shortcut(display_name)
-        except OSError as error:
-            log.warning("start_menu.remove_failed error=%s", error)
+        self.runner.start(work, lambda _result: finished(), finished)
 
     # --- desktop shortcut ----------------------------------------------------------------------------------
 
@@ -780,6 +796,7 @@ class Controller(QObject):
             if latest is not None:
                 self._set(self._with_detection(latest.with_(error=None, task=None)))
             self.views_changed.emit()
+            self.sync_start_menu()
             self.message.emit("info", f"{app.display_name} restaurée en version {record.version}.")
 
         def failed(error: BaseException) -> None:
@@ -817,6 +834,7 @@ class Controller(QObject):
         self._mark("seen_notes", app_id, version)
         self._set(self._with_detection(view.with_(error=None)))
         self.views_changed.emit()
+        self.sync_start_menu()
         return None
 
     def forget_manual(self, app_id: str) -> None:
@@ -831,6 +849,7 @@ class Controller(QObject):
             view = self.views[app_id]
             self._set(self._with_detection(view))
             self.views_changed.emit()
+            self.sync_start_menu()
 
     def mark_notes_seen(self, app_id: str) -> None:
         view = self.views.get(app_id)

@@ -881,11 +881,21 @@ def test_names_from_github_are_never_rendered_as_html(qapp):
     assert box.textFormat() == Qt.TextFormat.PlainText
 
 
-def test_start_menu_shortcut_is_refreshed_in_place_and_removed(tmp_path):
-    from reefkit_launcher.core.shortcuts import (
-        remove_start_menu_shortcut,
-        sync_start_menu_shortcut,
-    )
+def test_start_menu_prune_removes_only_stale_links_and_the_empty_folder(tmp_path):
+    from reefkit_launcher.core.shortcuts import prune_start_menu
+
+    folder = tmp_path / "ReefKit"
+    folder.mkdir()
+    (folder / "Shrimp'It.lnk").write_bytes(b"")
+    (folder / "Old App.lnk").write_bytes(b"")
+    prune_start_menu(["Shrimp'It"], folder=folder)
+    assert [p.name for p in folder.iterdir()] == ["Shrimp'It.lnk"]
+    prune_start_menu([], folder=folder)
+    assert not folder.exists()
+
+
+def test_start_menu_shortcut_is_overwritten_in_place(tmp_path):
+    from reefkit_launcher.core.shortcuts import sync_start_menu_shortcut
 
     exe = tmp_path / "App.exe"
     exe.write_bytes(b"")
@@ -893,11 +903,41 @@ def test_start_menu_shortcut_is_refreshed_in_place_and_removed(tmp_path):
 
     def run(command, env, **kwargs):
         seen.update(env)
-        (tmp_path / "menu" / "Shrimp'It.lnk").write_bytes(b"")
         return type("Done", (), {"returncode": 0})()
 
     link = sync_start_menu_shortcut("Shrimp'It", exe, folder=tmp_path / "menu", run=run)
-    assert link == tmp_path / "menu" / "Shrimp'It.lnk"
-    assert seen["REEFKIT_OVERWRITE"] == "1"
-    remove_start_menu_shortcut("Shrimp'It", folder=tmp_path / "menu")
-    assert not link.exists()
+    assert link == tmp_path / "menu" / "Shrimp'It.lnk" and seen["REEFKIT_OVERWRITE"] == "1"
+
+
+@pytest.fixture
+def start_menu(monkeypatch):
+    """Record what the controller asks of the Start menu instead of running PowerShell."""
+    calls = {"sync": [], "prune": []}
+    monkeypatch.setattr(
+        controller_module.shortcuts, "sync_start_menu_shortcut", lambda name, exe: calls["sync"].append((name, exe))
+    )
+    monkeypatch.setattr(controller_module.shortcuts, "prune_start_menu", lambda keep: calls["prune"].append(set(keep)))
+    return calls
+
+
+def test_start_menu_follows_install_and_uninstall(mgr, transport, start_menu, answers):
+    install_shrimpit(mgr, transport)
+    wait_until(lambda: not mgr._start_menu_busy and start_menu["sync"])
+    exe = mgr.view("shrimpit").installation.executable
+    assert start_menu["sync"][-1] == ("Shrimp'It", exe) and start_menu["prune"][-1] == {"Shrimp'It"}
+
+    answers.append(True)
+    from PySide6.QtWidgets import QWidget
+
+    from reefkit_launcher.ui.app_actions import AppActions
+
+    AppActions(mgr, QWidget()).uninstall("shrimpit")
+    wait_until(lambda: mgr.view("shrimpit").installation is None and not mgr._start_menu_busy)
+    wait_until(lambda: start_menu["prune"][-1] == set())  # the entry is pruned once the app is gone
+
+
+def test_start_menu_is_left_alone_in_a_test_copy(mgr, transport, start_menu, monkeypatch):
+    monkeypatch.setenv("REEFKIT_HOME", str(mgr.paths.home))
+    install_shrimpit(mgr, transport)
+    mgr.sync_start_menu()
+    assert start_menu == {"sync": [], "prune": []}

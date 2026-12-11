@@ -11,6 +11,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 - Licence : code sous licence MIT, logo, mascottes, icônes et fond réservés (`LICENSE`, livré sous le nom
   `LICENSE.txt` à côté de `ReefKit.exe` et affiché par l'installeur).
 - README réécrit en guide d'utilisation, avec captures d'écran.
+- Menu Démarrer : chaque application installée par ReefKit (ou choisie à la main) a une entrée dans
+  `Menu Démarrer\Programs\ReefKit`, donc la recherche Windows la trouve sans ouvrir le launcher. L'entrée suit les
+  mises à jour, la restauration d'une version précédente et la désinstallation ; les entrées devenues inutiles sont
+  retirées au démarrage.
 
 ## [1.0.0] - 2026-11-29
 
