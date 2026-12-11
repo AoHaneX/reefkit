@@ -879,3 +879,25 @@ def test_names_from_github_are_never_rendered_as_html(qapp):
     assert Chip("<b>x</b>").textFormat() == Qt.TextFormat.PlainText
     box = dialogs.message_box(None, "t", "<a href='x'>release</a>", "<b>details</b>")
     assert box.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_start_menu_shortcut_is_refreshed_in_place_and_removed(tmp_path):
+    from reefkit_launcher.core.shortcuts import (
+        remove_start_menu_shortcut,
+        sync_start_menu_shortcut,
+    )
+
+    exe = tmp_path / "App.exe"
+    exe.write_bytes(b"")
+    seen = {}
+
+    def run(command, env, **kwargs):
+        seen.update(env)
+        (tmp_path / "menu" / "Shrimp'It.lnk").write_bytes(b"")
+        return type("Done", (), {"returncode": 0})()
+
+    link = sync_start_menu_shortcut("Shrimp'It", exe, folder=tmp_path / "menu", run=run)
+    assert link == tmp_path / "menu" / "Shrimp'It.lnk"
+    assert seen["REEFKIT_OVERWRITE"] == "1"
+    remove_start_menu_shortcut("Shrimp'It", folder=tmp_path / "menu")
+    assert not link.exists()
