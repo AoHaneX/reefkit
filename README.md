@@ -80,7 +80,8 @@ Le bouton **⋯** de la fiche, comme le clic droit sur une application (dans la 
 regroupe les autres actions :
 
 - ouvrir le dossier d'installation ;
-- créer un raccourci sur le bureau ;
+- créer un raccourci sur le bureau (les applications installées par ReefKit ont déjà une entrée dans le menu
+  Démarrer : tapez leur nom dans la recherche Windows, sans passer par ReefKit) ;
 - voir l'application sur GitHub ;
 - consulter l'**historique des versions** ;
 - **désinstaller**. Vos données sont conservées : seule l'application est retirée.
@@ -103,11 +104,14 @@ La roue crantée en bas à gauche ouvre les paramètres :
 
 ## Où sont mes données ?
 
-Tout ce que ReefKit écrit se trouve dans `%LOCALAPPDATA%\ReefKit` : les applications installées en version portable
+Presque tout ce que ReefKit écrit se trouve dans `%LOCALAPPDATA%\ReefKit` : les applications installées en version portable
 (`Apps`), le cache, les journaux, vos réglages (`settings.json`) et l'état des installations (`state.json`).
 
 Les données de chaque application (projets, préférences, historique) sont rangées ailleurs, par l'application
 elle-même. ReefKit n'y touche jamais, même quand il désinstalle une application.
+
+Seule exception : une entrée par application dans le menu Démarrer (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\ReefKit`),
+retirée quand l'application est désinstallée par ReefKit.
 
 Désinstaller ReefKit retire le launcher et son entrée « démarrage avec Windows », mais garde
 `%LOCALAPPDATA%\ReefKit` et les applications qu'il a installées. Supprimez ce dossier vous-même si vous voulez

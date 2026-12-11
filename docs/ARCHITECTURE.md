@@ -35,6 +35,7 @@ Deux couches strictement séparées :
 | `core/archive.py` | Extraction ZIP sûre : pas de chemin absolu, de `..`, de lien, de doublon ; taille bornée |
 | `core/installer.py` | Installation portable, mise à jour, restauration, installeur Inno Setup, verrou par application |
 | `core/detection.py` | Où est vraiment l'application : état du launcher vérifié sur disque, clé de désinstallation, dossier connu |
+| `core/shortcuts.py` | Raccourcis `.lnk` (bureau, menu Démarrer `…\Programs\ReefKit`) écrits par `WScript.Shell` via PowerShell, chemins passés par variables d'environnement ; `Controller.sync_start_menu` aligne le dossier sur les applications installées |
 | `core/launching.py` | Lancement détaché (`Popen` sans shell, dossier de l'exécutable) |
 | `core/processes.py` | Instances ouvertes : correspondance exacte du chemin de l'exécutable installé, identité PID + date de création, fermeture normale (`WM_CLOSE`) puis arrêt forcé seulement sur demande |
 | `core/uninstall.py` | Désinstallation : copie portable (`Apps\<id>` vérifié, renommage atomique puis suppression) ou désinstalleur Inno Setup officiel (`unins###.exe` du dossier d'installation, journal `Logs\<id>-uninstall-*.log`) ; attend la disparition de l'entrée Windows et retire l'entrée HKCU orpheline de cet AppId si l'application a disparu |

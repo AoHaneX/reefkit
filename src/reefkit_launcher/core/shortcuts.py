@@ -7,13 +7,14 @@ command text, so a name or a folder can never be interpreted as code.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import logging
 import os
 import re
 import subprocess
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from reefkit_launcher.core import windows
@@ -27,8 +28,10 @@ MAX_NAMES = 20
 SCRIPT = (
     "$ErrorActionPreference = 'Stop'; "
     "$shell = New-Object -ComObject WScript.Shell; "
-    "if ((Test-Path -LiteralPath $env:REEFKIT_LINK) -and ($env:REEFKIT_OVERWRITE -ne '1')) { "
-    "if ($shell.CreateShortcut($env:REEFKIT_LINK).TargetPath -ne $env:REEFKIT_TARGET) { exit 3 } }; "
+    "if (Test-Path -LiteralPath $env:REEFKIT_LINK) { "
+    "$existing = $shell.CreateShortcut($env:REEFKIT_LINK).TargetPath; "
+    "if ($existing -eq $env:REEFKIT_TARGET) { exit 0 }; "
+    "if ($env:REEFKIT_OVERWRITE -ne '1') { exit 3 } }; "
     "$link = $shell.CreateShortcut($env:REEFKIT_LINK); "
     "$link.TargetPath = $env:REEFKIT_TARGET; "
     "$link.WorkingDirectory = $env:REEFKIT_WORKDIR; "
@@ -135,5 +138,17 @@ def sync_start_menu_shortcut(display_name: str, executable: Path, folder: Path |
     return create_desktop_shortcut(display_name, executable, folder or start_menu_folder(), overwrite=True, **kwargs)
 
 
-def remove_start_menu_shortcut(display_name: str, folder: Path | None = None) -> None:
-    ((folder or start_menu_folder()) / shortcut_name(display_name)).unlink(missing_ok=True)
+def prune_start_menu(keep: Iterable[str], folder: Path | None = None) -> None:
+    """Delete the ``.lnk`` files of ReefKit's own Start menu folder that no application in ``keep`` owns.
+
+    The folder is ReefKit's: anything else in it is a stale entry. The folder itself goes when it ends up empty.
+    """
+    folder = folder or start_menu_folder()
+    if not folder.is_dir():
+        return
+    wanted = {shortcut_name(name).lower() for name in keep}
+    for link in folder.glob("*.lnk"):
+        if link.name.lower() not in wanted:
+            link.unlink(missing_ok=True)
+    with contextlib.suppress(OSError):  # not empty: rmdir refuses, which is the point
+        folder.rmdir()

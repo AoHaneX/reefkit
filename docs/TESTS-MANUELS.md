@@ -63,6 +63,9 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 36 | Désinstaller une installation Inno Setup | Désinstalleur officiel silencieux, journal `Logs\<id>-uninstall-*.log` ; l'application disparaît aussi de Paramètres Windows › Applications |
 | 37 | Désinstaller pendant que l'application est ouverte | Proposition « Fermer et désinstaller » ; rien n'est supprimé sans fermeture |
 | 38 | Fiche d'une application installée → « ⋯ » | Menu sous le bouton, dans la fenêtre : Ouvrir le dossier d'installation, Créer un raccourci sur le bureau (raccourci qui lance l'application), Voir sur GitHub, puis « Désinstaller… » en rouge après un séparateur ; Échap ou un clic à côté le ferme. Non installée : seulement « Voir sur GitHub » |
+| 39 | Installer une application, puis taper son nom dans la recherche Windows | Une entrée « ReefKit » apparaît (dossier `Menu Démarrer\Programs\ReefKit`) ; elle lance l'application sans ouvrir ReefKit |
+| 40 | Mettre à jour, puis « Restaurer » la version précédente, puis relancer via la recherche Windows | L'entrée lance toujours la version courante du launcher, sans doublon |
+| 41 | Désinstaller l'application, ou supprimer son dossier `Apps\<id>` à la main puis relancer ReefKit | L'entrée disparaît ; le dossier `ReefKit` du menu Démarrer disparaît quand il est vide |
 
 ## Vérifié pendant le développement (2026-11-08)
 
