@@ -193,7 +193,7 @@ class InstallManager:
             raise IntegrityError(f"Empreintes contradictoires ({', '.join(sources)}) : installation refusée.")
         return values.pop()
 
-    def _download(
+    def download_release_asset(
         self, resolved: ResolvedRelease, asset: AssetInfo, progress: ProgressCallback, cancelled: Callable[[], bool]
     ) -> Path:
         progress(Progress("verify"))
@@ -229,7 +229,7 @@ class InstallManager:
             if fetch is not None:
                 package = fetch(asset, progress, cancelled)
             else:
-                package = self._download(resolved, asset, progress, cancelled)
+                package = self.download_release_asset(resolved, asset, progress, cancelled)
 
             progress(Progress("extract"))
             root.mkdir(parents=True, exist_ok=True)
@@ -380,7 +380,7 @@ class InstallManager:
             if fetch is not None:
                 package = fetch(resolved.installer, progress, cancelled)
             else:
-                package = self._download(resolved, resolved.installer, progress, cancelled)
+                package = self.download_release_asset(resolved, resolved.installer, progress, cancelled)
             if cancelled():
                 raise InstallCancelled()
             progress(Progress("install"))

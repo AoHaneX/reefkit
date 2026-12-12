@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from reefkit_launcher import APP_NAME
+from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
 from reefkit_launcher.core import processes, shortcuts, versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
@@ -28,6 +28,7 @@ from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
 from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
+from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, is_sandbox, sandbox_isolated
@@ -71,6 +72,8 @@ class Controller(QObject):
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
+    launcher_update_changed = Signal(object)
+    launcher_download_changed = Signal()
 
     def __init__(
         self,
@@ -107,6 +110,10 @@ class Controller(QObject):
         self.views: dict[str, AppView] = {}
         self._tasks: dict[str, Task] = {}
         self._checking = False
+        self.launcher_update: LauncherUpdate | None = None
+        self._launcher_notified: str | None = None
+        self.launcher_download: Task | None = None
+        self.prepared_launcher: tuple[Path, tuple[str, ...]] | None = None
         self.offline = False
         self._cleaning = False
         self._start_menu_busy = False
@@ -229,6 +236,9 @@ class Controller(QObject):
         self.checking_changed.emit(True)
         store = self.catalog_store
         github = self.github
+        launcher_executable = (
+            Path(sys.executable) if sys.platform == "win32" and is_frozen() and not is_sandbox() else None
+        )
 
         def work(report, cancelled):
             catalog = store.refresh(_fetch_json(self.transport))
@@ -238,7 +248,12 @@ class Controller(QObject):
                     break
                 if app.public_downloads:  # planned and in-development apps have nothing public to check
                     results[app.id] = github.fetch_latest(app.repository, app.channel)
-            return catalog, results
+            launcher = None
+            update = None
+            if launcher_executable is not None and not cancelled():
+                launcher = github.fetch_latest(LAUNCHER_REPOSITORY)
+                update = find_update(launcher, launcher_executable)
+            return catalog, results, launcher, update
 
         self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
 
@@ -247,8 +262,10 @@ class Controller(QObject):
         self.checking_changed.emit(False)
         self.message.emit("error", f"Vérification impossible : {user_message(error)}")
 
-    def _on_checked(self, result: tuple[Catalog, dict[str, FetchResult]], manual: bool) -> None:
-        catalog, results = result
+    def _on_checked(
+        self, result: tuple[Catalog, dict[str, FetchResult], FetchResult | None, LauncherUpdate | None], manual: bool
+    ) -> None:
+        catalog, results, launcher, update = result
         self._checking = False
         if catalog.applications != self.catalog.applications:
             self.catalog = catalog
@@ -271,12 +288,21 @@ class Controller(QObject):
         self.save_settings()
         self.views_changed.emit()
         self.checking_changed.emit(False)
+        updating_launcher = self.launcher_download is not None or self.prepared_launcher is not None
+        if launcher is not None and launcher.error is None and not updating_launcher:
+            self.launcher_update = update
+            self.launcher_update_changed.emit(self.launcher_update)
+        if self.launcher_update and self._launcher_notified != self.launcher_update.version:
+            self._launcher_notified = self.launcher_update.version
+            self.notify.emit("Mise à jour de ReefKit", f"ReefKit {self.launcher_update.version} est disponible.")
         if manual:
-            count = self.update_count()
+            count = self.update_count() + int(self.launcher_update is not None)
             if self.offline:
                 self.message.emit("error", "Hors ligne : les informations affichées proviennent du cache.")
             elif count:
                 self.message.emit("info", f"{count} mise(s) à jour disponible(s).")
+            elif launcher is not None and launcher.error is not None:
+                self.message.emit("error", f"Vérification de ReefKit impossible : {user_message(launcher.error)}")
             else:
                 self.message.emit("info", "Toutes les applications sont à jour.")
         self._announce_updates()
@@ -434,7 +460,27 @@ class Controller(QObject):
             self.message.emit("info", f"Mise à jour de {view.app.display_name} reportée.")
 
     def busy(self) -> bool:
-        return bool(self._tasks) or self._checking or self._cleaning
+        return bool(self._tasks or self.launcher_download) or self._checking or self._cleaning
+
+    def download_launcher_update(self) -> None:
+        update = self.launcher_update
+        if update is None or self.launcher_download or self.prepared_launcher or self._cleaning:
+            return
+
+        def ready(prepared: tuple[Path, tuple[str, ...]]) -> None:
+            self.launcher_download = None
+            self.prepared_launcher = prepared
+            self.launcher_download_changed.emit()
+
+        def failed(error: BaseException) -> None:
+            self.launcher_download = None
+            self.launcher_download_changed.emit()
+            self.message.emit("error", f"Mise à jour de ReefKit impossible : {user_message(error)}")
+
+        self.launcher_download = self.runner.start(
+            lambda report, cancelled: prepare_update(update, self.installer, report, cancelled), ready, failed
+        )
+        self.launcher_download_changed.emit()
 
     def installing(self) -> list[str]:
         """Display names of the applications in the "install" stage, which cannot be interrupted.
@@ -910,7 +956,7 @@ class Controller(QObject):
         self.apply_periodic_setting()
 
     def clean_cache(self) -> None:
-        if self._tasks or self._checking or self._cleaning:
+        if self.busy() or self.prepared_launcher:
             self.message.emit(
                 "error", "Nettoyage impossible pendant une vérification, un téléchargement ou une installation."
             )

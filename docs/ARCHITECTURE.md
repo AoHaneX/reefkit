@@ -98,6 +98,13 @@ d'élévation (erreur 740) est refusée et signalée. Le résultat est vérifié
 
 ## Sécurité
 
+La mise à jour du launcher est indépendante du catalogue. Les builds Windows vérifient les releases stables de
+`AoHaneX/reefkit` via le même client GitHub. Le paquet passe par les contrôles habituels de taille et de SHA-256.
+Le bouton de confirmation ferme normalement ReefKit avant de démarrer le programme préparé. Une installation Inno
+conserve son dossier et son mode utilisateur ou machine. En mode portable, l’extraction contrôlée se fait dans un
+nouveau dossier voisin et garde l’ancien exécutable. Les exécutions depuis les sources et le bac à sable ignorent
+cette mise à jour.
+
 - Téléchargements limités aux dépôts des comptes de `ALLOWED_OWNERS` et aux URL
   `https://github.com/<dépôt>/releases/download/…` ; redirections seulement vers les hôtes GitHub.
 - Catalogue distant facultatif : URL `raw.githubusercontent.com/AoHaneX/…`, validé entièrement avant adoption,
@@ -148,18 +155,12 @@ Fond blanc rendu transparent (seul le blanc relié aux bords), PNG compressés p
 - **Canal bêta** : `GitHubClient.fetch_latest(repo, "beta")` lit `/releases` et retient la plus haute version
   préversions comprises ; il suffira d'autoriser `beta` dans le schéma et dans `catalog.SUPPORTED_CHANNELS`,
   puis d'ajouter un réglage.
-- **Mise à jour du launcher lui-même** : le launcher pourra figurer dans le catalogue (`id: reefkit`) une fois ses
-  releases publiées dans un dépôt public (`AoHaneX/reefkit` est privé : l'API GitHub anonyme ne voit pas ses
-  releases). Le remplacement d'un exécutable en cours d'exécution n'est volontairement pas implémenté : la voie
-  prévue est de télécharger et vérifier `ReefKit-vX.Y.Z-setup.exe` comme pour les autres applications, puis de le
-  lancer après fermeture du launcher (Inno Setup, `CloseApplications=yes`, même AppId).
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
 
 ## Limitations connues (V1)
 
-- Le catalogue distant est désactivé par défaut : il s'active dans Paramètres avec une adresse
-  `https://raw.githubusercontent.com/AoHaneX/…json` d'un dépôt **public**. Le dépôt `AoHaneX/reefkit` est privé :
-  son `catalog.json` n'est pas lisible sans jeton et ne peut donc pas servir de catalogue distant.
+- Le catalogue distant est désactivé par défaut. Il s’active dans Paramètres avec une adresse publique telle que
+  `https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json`.
 - Narwhave est affichée « En développement » (sans téléchargement public) tant que sa première release n'est pas
   publiée ; de même pour SquidLink (dépôt privé, aucune release). Aucune application du catalogue n'est
   « À venir » pour l'instant ; les tests en ajoutent une fictive (`future-app`) pour couvrir ce statut.

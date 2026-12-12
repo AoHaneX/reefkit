@@ -163,6 +163,18 @@ def main(argv: list[str] | None = None) -> int:
     controller.start()
     code = app.exec()
     server.close()
+    if window.launcher_handoff is not None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from reefkit_launcher.core.launching import LaunchError, launch
+
+        executable, arguments = window.launcher_handoff
+        try:
+            launch(executable, arguments)
+        except LaunchError as error:
+            log.exception("launcher.update_handoff_failed")
+            QMessageBox.critical(None, "Mise à jour de ReefKit", f"{error}\n\nFichier préparé : {executable}")
+            code = 1
     log.info("launcher.exit code=%s log=%s", code, log_file)
     return code
 

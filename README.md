@@ -20,8 +20,8 @@ deux versions :
 
 | Fichier | Pour qui |
 | --- | --- |
-| `ReefKit-vX.Y.Z-setup.exe` | **L'installeur**, le plus simple. ReefKit s'ajoute au menu Démarrer (et au bureau si vous le souhaitez), se met à jour en relançant un installeur plus récent et se désinstalle depuis Paramètres Windows › Applications. |
-| `ReefKit-vX.Y.Z-win64.zip` | **La version portable**, sans installation. Extrayez toute l'archive dans un dossier vide, puis lancez `ReefKit.exe`. Gardez le dossier `_internal` à côté de l'exécutable. Pour mettre à jour, remplacez simplement le dossier. |
+| `ReefKit-vX.Y.Z-setup.exe` | **L'installeur** ajoute ReefKit au menu Démarrer et, si vous le souhaitez, au bureau. Pour le désinstaller, ouvrez Paramètres Windows › Applications. |
+| `ReefKit-vX.Y.Z-win64.zip` | **La version portable** se lance avec `ReefKit.exe` après extraction de toute l’archive dans un dossier vide. Gardez le dossier `_internal` à côté de l’exécutable. |
 
 L'installeur fonctionne pour votre seul compte Windows : il ne demande jamais de droits d'administrateur.
 
@@ -34,6 +34,17 @@ Vous voulez vérifier que le fichier téléchargé est intact ? Comparez son emp
 ```powershell
 Get-FileHash .\ReefKit-v1.0.0-setup.exe -Algorithm SHA256
 ```
+
+### Mettre à jour ReefKit
+
+À partir de la v1.0.2, ReefKit vérifie sa propre version au démarrage et toutes les six heures si les vérifications
+automatiques sont activées. **Vérifier maintenant** lance aussi la recherche. Quand une nouvelle version est
+disponible, cliquez sur **Télécharger ReefKit**, puis sur **Installer** ou **Ouvrir la version portable**.
+L’installeur met à jour le dossier d’installation sur place. La version portable extrait la nouvelle copie
+dans un dossier voisin `ReefKit-vX.Y.Z`. Utilisez le `ReefKit.exe` de ce dossier à vos prochains lancements.
+
+Pour passer de la v1.0.0 ou de la v1.0.1 à la v1.0.2, téléchargez l’installeur ou le ZIP depuis la
+[dernière release](https://github.com/AoHaneX/reefkit/releases/latest). Vos applications et réglages sont conservés.
 
 ## Prise en main
 
