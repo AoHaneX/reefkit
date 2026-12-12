@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from reefkit_launcher import APP_NAME
 from reefkit_launcher.paths import is_sandbox
@@ -29,6 +31,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(760, 560)
         self.resize(1240, 820)
         self._quitting = False
+        self.launcher_handoff: tuple[Path, tuple[str, ...]] | None = None
 
         root = OceanBackground()
         self.setCentralWidget(root)
@@ -45,6 +48,10 @@ class MainWindow(QMainWindow):
         banner_wrap = QHBoxLayout()
         banner_wrap.setContentsMargins(32, 14, 32, 0)
         banner_wrap.addWidget(self.banner)
+        self.launcher_update_button = QPushButton()
+        self.launcher_update_button.hide()
+        self.launcher_update_button.clicked.connect(self._apply_launcher_update)
+        banner_wrap.addWidget(self.launcher_update_button)
         main_layout.addLayout(banner_wrap)
         self.stack = QStackedWidget()
         main_layout.addWidget(self.stack, 1)
@@ -75,6 +82,8 @@ class MainWindow(QMainWindow):
         controller.views_changed.connect(self._views_changed)
         controller.view_changed.connect(self._view_changed)
         controller.message.connect(self.banner.show_message)
+        controller.launcher_update_changed.connect(self._refresh_launcher_update)
+        controller.launcher_download_changed.connect(self._refresh_launcher_update)
 
         QShortcut(QKeySequence(QKeySequence.StandardKey.Back), self, activated=self.back)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Forward), self, activated=self.forward)
@@ -154,6 +163,38 @@ class MainWindow(QMainWindow):
 
     def _settings_changed(self) -> None:
         self.tray.setVisible(True)
+
+    def _refresh_launcher_update(self) -> None:
+        update = self.controller.launcher_update
+        button = self.launcher_update_button
+        button.setVisible(update is not None)
+        if update is None:
+            return
+        button.setEnabled(self.controller.launcher_download is None)
+        if self.controller.launcher_download:
+            button.setText(f"Préparation de ReefKit {update.version}…")
+        elif self.controller.prepared_launcher:
+            action = "Installer" if update.installer_scope else "Ouvrir la version portable"
+            button.setText(f"{action} · ReefKit {update.version}")
+        else:
+            button.setText(f"Télécharger ReefKit {update.version}")
+
+    def _apply_launcher_update(self) -> None:
+        controller = self.controller
+        if controller.busy():
+            controller.message.emit("info", "Attendez la fin de l’opération en cours pour mettre à jour ReefKit.")
+            return
+        if not controller.prepared_launcher:
+            controller.download_launcher_update()
+            return
+        target, _ = controller.prepared_launcher
+        if not target.is_file():
+            controller.prepared_launcher = None
+            self._refresh_launcher_update()
+            controller.message.emit("error", "Le fichier de mise à jour a disparu. Téléchargez-le à nouveau.")
+            return
+        self.launcher_handoff = controller.prepared_launcher
+        self.quit()
 
     # --- window lifecycle ---------------------------------------------------------------------------
 

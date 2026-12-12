@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.2] - 2026-12-12
+
+### Ajouté
+
+- ReefKit détecte ses propres mises à jour, vérifie leur téléchargement et propose de lancer l’installeur
+  ou d’ouvrir la nouvelle copie portable après fermeture du launcher.
+- La migration depuis ReefKit 1.0.0 ou 1.0.1 se fait depuis la page des releases. Les versions suivantes
+  seront proposées directement dans ReefKit.
+
 ## [1.0.1] - 2026-12-07
 
 ### Ajouté
