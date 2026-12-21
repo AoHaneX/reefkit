@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from reefkit_launcher.core.catalog import (
+    AppKind,
     AppStatus,
     CatalogError,
     CatalogStore,
@@ -28,6 +29,7 @@ def test_shipped_catalogue_is_valid():
         "narwhave": AppStatus.IN_DEVELOPMENT,
         "squidlink": AppStatus.IN_DEVELOPMENT,
         "coralpick": AppStatus.AVAILABLE,
+        "reefkit-tools": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
     assert squidlink.published and not squidlink.public_downloads and squidlink.icon == "squidlink.png"
@@ -45,12 +47,14 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "narwhave",
         "squidlink",
         "coralpick",
+        "reefkit-tools",
         "future-app",
     }
     assert {entry.id for entry in catalog.visible if entry.public_downloads} == {
         "shrimpit",
         "manta-layers",
         "coralpick",
+        "reefkit-tools",
     }
     narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
     assert narwhave.published and not narwhave.public_downloads  # install details kept for later
@@ -59,8 +63,8 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
 
 def test_icons_exist_in_launcher_assets():
     for entry in parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)).applications:
-        if entry.published:
-            assert entry.icon is not None  # published apps show their official mascot
+        if entry.published and not entry.is_tool:
+            assert entry.icon is not None  # published apps show their official mascot (a tool has none: monogram)
         if entry.icon is not None:
             assert (ROOT / "src" / "reefkit_launcher" / "assets" / "apps" / entry.icon).is_file()
 
@@ -204,3 +208,53 @@ def test_corrupted_cache_falls_back_to_bundled(tmp_path, catalog_data):
     store.cache_path.parent.mkdir(parents=True)
     store.cache_path.write_text("{broken", encoding="utf-8")
     assert store.load_offline().source == "bundled"
+
+
+def test_kind_defaults_to_app_and_the_tool_entry_is_a_published_portable(catalog):
+    assert {entry.id for entry in catalog.applications if entry.is_tool} == {"reefkit-tools"}
+    assert all(entry.kind is AppKind.APP for entry in catalog.applications if entry.id != "reefkit-tools")
+    tools = catalog.get("reefkit-tools")
+    assert tools.status is AppStatus.AVAILABLE and tools.published and tools.public_downloads
+    assert tools.available_version == "0.1.0" and tools.icon is None
+    assert tools.repository == "AoHaneX/ReefKit-Tools" and tools.executable_name == "reefkit-tools.exe"
+    assert tools.install_types == ("portable",) and tools.installer is None and tools.assets.installer is None
+    assert tools.assets.format("0.1.0").portable == "ReefKitTools-v0.1.0-win64.zip"
+    assert tools.compatible_apps == ("shrimpit", "claminder", "octotap")
+    assert tools.user_data[0].path == "%LOCALAPPDATA%\\ReefKit\\Tools"
+
+
+def test_kind_must_be_app_or_tool(catalog_data):
+    app(catalog_data, "shrimpit")["kind"] = "service"
+    with pytest.raises(CatalogError, match="kind"):
+        parse_catalog(catalog_data)
+
+
+@pytest.mark.parametrize("value", ["Shrimp It", 3, "shrimpit"])
+def test_compatible_apps_are_ids_and_only_for_tools(catalog_data, value):
+    app(catalog_data, "reefkit-tools")["compatibleApps"] = [value] if value != "shrimpit" else "shrimpit"
+    with pytest.raises(CatalogError, match="compatibleApps"):
+        parse_catalog(catalog_data)
+    app(catalog_data, "reefkit-tools")["compatibleApps"] = ["shrimpit"]
+    app(catalog_data, "reefkit-tools")["kind"] = "app"
+    with pytest.raises(CatalogError, match="réservé aux entrées de type tool"):
+        parse_catalog(catalog_data)
+
+
+def test_flipping_the_tool_to_available_only_needs_a_version(catalog_data):
+    entry = app(catalog_data, "reefkit-tools")
+    entry.update(status="available", availableVersion="0.1.0")
+    tools = parse_catalog(catalog_data).get("reefkit-tools")
+    assert tools.public_downloads and tools.is_tool
+
+
+def test_schema_accepts_the_shipped_catalogue_and_rejects_a_bad_kind():
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((ROOT / "catalog.schema.json").read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+    assert list(validator.iter_errors(SHIPPED_CATALOG_DATA)) == []
+    broken = copy.deepcopy(SHIPPED_CATALOG_DATA)
+    app(broken, "reefkit-tools")["kind"] = "service"
+    assert list(validator.iter_errors(broken))
+    broken = copy.deepcopy(SHIPPED_CATALOG_DATA)
+    app(broken, "shrimpit")["compatibleApps"] = ["shrimpit"]  # only a tool may list compatible apps
+    assert list(validator.iter_errors(broken))

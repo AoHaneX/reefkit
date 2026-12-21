@@ -29,6 +29,7 @@ from reefkit_launcher.core.library import Status, dev_build_action, human_size, 
 from reefkit_launcher.ui import dialogs, theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
+from reefkit_launcher.ui.tool_panel import KIND_LABEL, ToolPanel
 from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, Label, app_pixmap, line_icon, status_text
 
 STAGES = {
@@ -110,10 +111,12 @@ class AppPage(QWidget):
         chips.setSpacing(8)
         self.status_chip = Chip()
         self.new_chip = Chip("Nouveau", "new")
+        self.kind_chip = Chip(KIND_LABEL)
         self.versions_label = Label()
         self.versions_label.setObjectName("accent")
         chips.addWidget(self.status_chip)
         chips.addWidget(self.new_chip)
+        chips.addWidget(self.kind_chip)
         chips.addWidget(self.versions_label)
         chips.addStretch()
         actions = QHBoxLayout()
@@ -176,6 +179,10 @@ class AppPage(QWidget):
         info.addStretch()
         self.header.addLayout(info, 1)
         root.addWidget(header_frame)
+
+        # GUI-less tool: what it is, compatible apps, commands for AI assistants (hidden for ordinary apps).
+        self.tool_panel = ToolPanel()
+        root.addWidget(self.tool_panel)
 
         # Developer test build: only built when GitHub confirmed access to the private repository.
         self.dev_frame, dev_box = panel()
@@ -348,6 +355,10 @@ class AppPage(QWidget):
         self.status_chip.setText(status_text(view))
         self.status_chip.set_tone(STATUS_TONES[view.status])
         self.new_chip.setVisible(view.notes_unseen)
+        self.kind_chip.setVisible(app.is_tool)
+        self.tool_panel.setVisible(app.is_tool)
+        if app.is_tool:
+            self.tool_panel.update_view(view, self.controller.views)
         if view.update_available and installation and view.resolved:
             self.versions_label.setText(f"{installation.version}  →  {view.resolved.version}")
         else:
@@ -363,14 +374,16 @@ class AppPage(QWidget):
         self.manage_button.setVisible(has_menu)
         self.manage_button.setEnabled(not busy_now or installation is None)
         running = self.controller.running_count(app.id)
-        self.close_button.setVisible(running > 0)
+        self.close_button.setVisible(running > 0 and not app.is_tool)
         plural = "s" if running > 1 else ""
         tip = f"Fermer {app.display_name} ({running} instance{plural} ouverte{plural})"
         self.close_button.setToolTip(tip)
         self.close_button.setAccessibleName(tip)
         self.history_button.setVisible(self.controller.has_history(app.id))
         lifecycle = ""
-        if app.status is AppStatus.IN_DEVELOPMENT:
+        if app.is_tool and app.status is not AppStatus.AVAILABLE:
+            lifecycle = "Cet outil n'est pas encore publié : aucune version n'est téléchargeable pour le moment."
+        elif app.status is AppStatus.IN_DEVELOPMENT:
             lifecycle = "Cette application est en cours de développement. Aucune version publique n'est disponible."
         elif app.status is AppStatus.PLANNED:
             lifecycle = "Cette application est prévue dans la suite ReefKit. Elle n'est pas encore téléchargeable."

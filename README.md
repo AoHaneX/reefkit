@@ -85,6 +85,17 @@ Une fois l'application installée, le bouton principal devient **Lancer**.
   se fermer normalement, comme si vous cliquiez sur sa croix, et vous laisse enregistrer votre travail. Il ne force la
   fermeture qu'après une seconde confirmation de votre part.
 
+### Les outils sans interface
+
+Certaines entrées de la bibliothèque, comme **ReefKit Tools**, n'ont pas de fenêtre : ce sont des outils en ligne de
+commande ou des serveurs MCP pour vos assistants IA. ReefKit les installe, les met à jour et les désinstalle comme
+une application, mais ne les lance pas : leur fiche porte le badge **Outil sans interface**, liste les applications
+compatibles déjà installées et propose des commandes à copier (Claude Code, Codex, fichier JSON de Claude Desktop ou
+Google Antigravity). ReefKit ne modifie jamais la configuration de vos assistants : vous collez la commande vous-même.
+Elle contient l'emplacement de la version installée : après une mise à jour de l'outil, copiez-la de nouveau. Les
+mises à jour d'un outil ne s'installent jamais automatiquement. ReefKit Tools n'est pas encore publié : sa fiche
+indique « En développement ».
+
 ### Le menu « ⋯ » et le clic droit
 
 Le bouton **⋯** de la fiche, comme le clic droit sur une application (dans la bibliothèque ou la barre de gauche),

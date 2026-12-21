@@ -3,7 +3,8 @@
 - Lire `README.md` puis `docs/ARCHITECTURE.md` avant toute modification.
 - `core/` ne dépend jamais de Qt ; tout accès réseau passe par `Transport`, tout accès système par `Probes`.
 - L'interface ne se fige jamais : réseau, téléchargements et installations passent par `ui/tasks.TaskRunner`.
-- Ajouter une application = modifier `catalog.json` (+ PNG dans `assets/apps/`), jamais le code.
+- Ajouter une application = modifier `catalog.json` (+ PNG dans `assets/apps/`), jamais le code. Un nouveau *type*
+  d'entrée (comme `kind: "tool"`) est une décision d'architecture : la documenter dans `docs/ARCHITECTURE.md`.
 - Ne jamais élargir `ALLOWED_OWNERS`, `http.ALLOWED_HOSTS` ou les règles d'extraction sans décision documentée.
 - Ne jamais supprimer de données utilisateur des applications. Fermer une application : seulement ses instances
   identifiées par le chemin exact de son exécutable (`core/processes.py`), après confirmation, d'abord par une
