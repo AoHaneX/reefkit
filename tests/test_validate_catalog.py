@@ -126,3 +126,26 @@ def test_repository_cross_check_detects_a_changed_app_id(tmp_path):
     report = validator.Report()
     validator.check_repositories({"applications": [narwhave]}, tmp_path, report)
     assert report.errors == []
+
+
+@pytest.mark.parametrize(
+    ("app_id", "change", "message"),
+    [
+        ("reefkit-tools", lambda a: a.update(kind="service"), "kind"),
+        ("reefkit-tools", lambda a: a.update(compatibleApps=["Shrimp It"]), "compatibleApps"),
+        ("shrimpit", lambda a: a.update(compatibleApps=["octotap"]), "réservé aux entrées de type tool"),
+    ],
+)
+def test_kind_rules(catalog, app_id, change, message):
+    change(app(catalog, app_id))
+    assert any(message in error for error in errors(catalog)), errors(catalog)
+
+
+def test_tool_repository_outside_the_repos_folder_is_not_reported(tmp_path):
+    tools = app(CATALOG, "reefkit-tools")
+    report = validator.Report()
+    validator.check_repositories({"applications": [tools]}, tmp_path, report)
+    assert report.errors == [] and report.warnings == []
+    report = validator.Report()
+    validator.check_repositories({"applications": [{**tools, "kind": "app"}]}, tmp_path, report)
+    assert report.warnings  # an application, unlike a tool, is expected under the folder

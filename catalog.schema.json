@@ -34,6 +34,10 @@
       },
       "allOf": [
         {
+          "if": { "required": ["compatibleApps"] },
+          "then": { "required": ["kind"], "properties": { "kind": { "const": "tool" } } }
+        },
+        {
           "if": { "properties": { "status": { "const": "available" } } },
           "then": {
             "required": ["distribution", "availableVersion", "platform", "tag", "assets", "executable", "install", "userData", "requirements", "compatibility"],
@@ -49,6 +53,16 @@
         "status": {
           "description": "available : publiée, téléchargement public. in-development : fiche seulement, pas de téléchargement public. planned : prévue, fiche seulement. Ne dépend jamais de la visibilité du dépôt GitHub.",
           "enum": ["available", "in-development", "planned"]
+        },
+        "kind": {
+          "description": "app (défaut) : application avec fenêtre, que ReefKit peut lancer. tool : outil sans interface (ligne de commande, serveur MCP) : installé, mis à jour et désinstallé comme une application portable, mais jamais lancé, sans raccourci ni entrée du menu Démarrer.",
+          "enum": ["app", "tool"]
+        },
+        "compatibleApps": {
+          "description": "Entrées de type tool seulement : identifiants des applications avec lesquelles l'outil fonctionne. La fiche indique lesquelles sont installées ; un identifiant absent du catalogue est signalé comme tel.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" }
         },
         "developmentBuilds": {
           "description": "Indique que des versions de test existent pour des testeurs autorisés. Leur dépôt n'est jamais écrit ici : il se configure localement dans developer.json.",
