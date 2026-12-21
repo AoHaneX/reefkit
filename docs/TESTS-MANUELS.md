@@ -73,7 +73,7 @@ Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du cat
 
 | # | Action | Résultat attendu |
 | --- | --- | --- |
-| 42 | Bibliothèque, fiche de ReefKit Tools avant sa publication | Badge « En développement » ; « Cet outil n'est pas encore publié… » ; aucun bouton d'installation ; aucun appel GitHub pour cet outil |
+| 42 | Bibliothèque, fiche de ReefKit Tools | Badge « Outil sans interface » ; bouton Installer ; aucun bouton Lancer |
 | 43 | Installer ReefKit Tools | Pas de bouton « Lancer » ni de croix ; badge « Outil sans interface » ; aucune entrée « ReefKit Tools » dans `Menu Démarrer\Programs\ReefKit` ; clic droit et « ⋯ » sans Lancer ni raccourci |
 | 44 | Section « Assistants IA » : « Copier » chaque ligne, coller dans un terminal ou le fichier de configuration d'un assistant | Le texte collé est celui du champ, avec le chemin de `reefkit-tools.exe` entre guillemets (espaces et accents compris) ; le JSON est valide une fois placé dans `mcpServers` |
 | 45 | Installer Shrimp'It, revenir sur la fiche de l'outil | Shrimp'It passe de « non installée » à « installée (version…) » ; Claminder et OctoTap : « pas encore dans la bibliothèque » |

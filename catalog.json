@@ -366,7 +366,7 @@
       "id": "reefkit-tools",
       "displayName": "ReefKit Tools",
       "description": "Outil sans interface : une ligne de commande et un serveur MCP locaux qui permettent à vos assistants IA, ou à vous-même dans un terminal, d'utiliser les applications ReefKit déjà installées.",
-      "status": "in-development",
+      "status": "available",
       "kind": "tool",
       "compatibleApps": [
         "shrimpit",
@@ -379,7 +379,7 @@
         "repository": "AoHaneX/ReefKit-Tools",
         "channel": "latest"
       },
-      "availableVersion": null,
+      "availableVersion": "0.1.0",
       "platform": {
         "os": "windows",
         "arch": "x64",

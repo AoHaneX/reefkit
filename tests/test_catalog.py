@@ -29,7 +29,7 @@ def test_shipped_catalogue_is_valid():
         "narwhave": AppStatus.IN_DEVELOPMENT,
         "squidlink": AppStatus.IN_DEVELOPMENT,
         "coralpick": AppStatus.AVAILABLE,
-        "reefkit-tools": AppStatus.IN_DEVELOPMENT,
+        "reefkit-tools": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
     assert squidlink.published and not squidlink.public_downloads and squidlink.icon == "squidlink.png"
@@ -54,6 +54,7 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "shrimpit",
         "manta-layers",
         "coralpick",
+        "reefkit-tools",
     }
     narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
     assert narwhave.published and not narwhave.public_downloads  # install details kept for later
@@ -209,13 +210,12 @@ def test_corrupted_cache_falls_back_to_bundled(tmp_path, catalog_data):
     assert store.load_offline().source == "bundled"
 
 
-def test_kind_defaults_to_app_and_the_tool_entry_is_not_downloadable_yet(catalog):
+def test_kind_defaults_to_app_and_the_tool_entry_is_a_published_portable(catalog):
     assert {entry.id for entry in catalog.applications if entry.is_tool} == {"reefkit-tools"}
     assert all(entry.kind is AppKind.APP for entry in catalog.applications if entry.id != "reefkit-tools")
     tools = catalog.get("reefkit-tools")
-    # In development, null version: nothing is fetched from GitHub until the maintainer flips it to available.
-    assert tools.status is AppStatus.IN_DEVELOPMENT and tools.published and not tools.public_downloads
-    assert tools.available_version is None and tools.icon is None
+    assert tools.status is AppStatus.AVAILABLE and tools.published and tools.public_downloads
+    assert tools.available_version == "0.1.0" and tools.icon is None
     assert tools.repository == "AoHaneX/ReefKit-Tools" and tools.executable_name == "reefkit-tools.exe"
     assert tools.install_types == ("portable",) and tools.installer is None and tools.assets.installer is None
     assert tools.assets.format("0.1.0").portable == "ReefKitTools-v0.1.0-win64.zip"

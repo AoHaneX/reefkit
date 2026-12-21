@@ -157,10 +157,8 @@ Ce n'est donc pas « une application de plus » : le catalogue gagne un champ fa
   encore ouvert (même règle que pour une application).
 - **Données** : `%LOCALAPPDATA%\ReefKit\Tools` est hors de `Apps\` ; installer, mettre à jour ou désinstaller ne
   peut pas l'atteindre (testé dans `tests/test_tools.py`).
-- **Catalogue** : l'entrée `reefkit-tools` est `in-development`, `availableVersion: null`, bloc de publication complet
-  (portable seulement, `ReefKitTools-v{version}-win64.zip`, `reefkit-tools.exe` à la racine). Comme pour Narwhave,
-  rien n'est interrogé sur GitHub et rien n'est téléchargeable ; à la première release, le mainteneur passe
-  `status` à `available` et renseigne `availableVersion` (un test rejoue exactement ce changement).
+- **Catalogue** : l'entrée `reefkit-tools` est `available` (version 0.1.0 publiée), bloc de publication complet
+  (portable seulement, `ReefKitTools-v{version}-win64.zip`, `reefkit-tools.exe` à la racine).
   Pas de PNG : le launcher affiche son monogramme provisoire, jamais une mascotte inventée.
 - **Applications compatibles** : champ facultatif `compatibleApps` (identifiants, entrées `tool` seulement). La fiche
   indique lesquelles sont installées d'après la détection existante ; un identifiant absent du catalogue (Claminder
