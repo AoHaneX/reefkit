@@ -5,13 +5,14 @@ from __future__ import annotations
 import copy
 import gc
 import json
+import os
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
-from reefkit_launcher.core import library, tools
+from reefkit_launcher.core import library, stable_path, tools
 from reefkit_launcher.core.catalog import parse_catalog
 from reefkit_launcher.core.detection import Installation, Probes
 from reefkit_launcher.core.github import API
@@ -172,6 +173,8 @@ def test_install_update_uninstall_leave_the_tool_data_alone(ctl, transport):
     exe = view.installation.executable
     assert exe == ctl.paths.versions_dir(TOOL_ID) / "0.1.0" / EXE and exe.read_bytes() == b"MZ-tool"
     assert ctl.state.record(TOOL_ID).executable == str(exe)
+    stable = ctl.paths.bin / TOOL_ID / EXE  # the launch point given to assistants, whatever the version
+    assert stable.read_bytes() == b"MZ-tool" and ctl.launch_point(view) == stable
 
     publish(transport, "0.2.0", exe=b"MZ-newer")
     ctl.check_updates(manual=False)
@@ -182,11 +185,13 @@ def test_install_update_uninstall_leave_the_tool_data_alone(ctl, transport):
     view = ctl.view(TOOL_ID)
     assert view.installation.version == "0.2.0" and view.installation.executable.read_bytes() == b"MZ-newer"
     assert exe.is_file()  # the previous version stays, so the old path keeps working for one version
+    assert stable.read_bytes() == b"MZ-newer"  # the same path now leads to the new version
+    assert ctl.launch_point(view) == stable
     assert (data / "config.json").read_text(encoding="utf-8") == '{"allowed": ["C:/Images"]}'
 
     ctl.uninstall(TOOL_ID)
     wait_until(lambda: ctl.view(TOOL_ID).installation is None and TOOL_ID not in ctl._tasks)
-    assert not ctl.paths.app_dir(TOOL_ID).exists()
+    assert not ctl.paths.app_dir(TOOL_ID).exists() and not os.path.lexists(ctl.paths.bin / TOOL_ID)
     assert (data / "config.json").read_text(encoding="utf-8") == '{"allowed": ["C:/Images"]}'
 
 
@@ -206,14 +211,35 @@ def test_a_tool_is_never_launched_nor_given_a_shortcut_nor_a_start_menu_entry(ct
     assert menu["prune"][-1] == set()  # the tool is not among the entries the Start menu keeps
 
 
-def test_a_tool_update_is_never_installed_automatically(ctl, transport):
+def test_a_tool_update_is_installed_automatically_even_while_its_server_runs(ctl, transport):
     install_tool(ctl, transport, "0.1.0")
+    stable = ctl.paths.bin / TOOL_ID / EXE
     ctl.settings.install_updates_automatically = True
-    publish(transport, "0.2.0")
+    ctl.installer.running = lambda folder: [folder / EXE]  # an assistant keeps the old server open
+    publish(transport, "0.2.0", exe=b"MZ-newer")
     ctl.check_updates(manual=False)
     wait_until(lambda: not ctl.checking)
-    assert ctl.view(TOOL_ID).status is Status.UPDATE_AVAILABLE and TOOL_ID not in ctl._tasks
-    assert ctl.view(TOOL_ID).installation.version == "0.1.0"
+    wait_until(lambda: TOOL_ID not in ctl._tasks and ctl.view(TOOL_ID).installation.version == "0.2.0")
+    assert stable.read_bytes() == b"MZ-newer"
+    ctl.rollback(TOOL_ID)
+    wait_until(lambda: TOOL_ID not in ctl._tasks and ctl.view(TOOL_ID).installation.version == "0.1.0")
+    assert stable.read_bytes() == b"MZ-tool"
+
+
+def test_the_stable_path_is_healed_at_start_and_never_replaces_a_real_folder(ctl, transport):
+    install_tool(ctl, transport, "0.1.0")
+    link = ctl.paths.bin / TOOL_ID
+    stable_path.remove(ctl.paths.bin, TOOL_ID)
+    assert not link.exists()
+    ctl.heal_stable_paths()
+    assert (link / EXE).read_bytes() == b"MZ-tool"
+    stable_path.remove(ctl.paths.bin, TOOL_ID)
+    link.mkdir()
+    (link / "mine.txt").write_text("keep", encoding="utf-8")
+    assert stable_path.point(ctl.paths.bin, TOOL_ID, ctl.view(TOOL_ID).installation.directory) is False
+    stable_path.remove(ctl.paths.bin, TOOL_ID)  # not a junction: left alone
+    assert (link / "mine.txt").read_text(encoding="utf-8") == "keep"
+    assert ctl.launch_point(ctl.view(TOOL_ID)) == ctl.view(TOOL_ID).installation.executable  # falls back
 
 
 # --- commands for AI assistants ----------------------------------------------------------------------------------
@@ -270,7 +296,8 @@ def test_the_tool_page_shows_commands_only_once_installed(ctl, transport):
 
     install_tool(ctl, transport)
     page.refresh()
-    exe = ctl.view(TOOL_ID).installation.executable
+    exe = ctl.launch_point(ctl.view(TOOL_ID))
+    assert exe == ctl.paths.bin / TOOL_ID / EXE
     rows = page.tool_panel.rows
     assert [row.field.text() for row in rows] == [c.text for c in tools.connections(exe)]
     assert page.primary.isHidden() and page.close_button.isHidden()  # no « Lancer », no « × »

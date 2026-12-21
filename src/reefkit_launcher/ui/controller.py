@@ -16,7 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
-from reefkit_launcher.core import processes, shortcuts, versions, windows
+from reefkit_launcher.core import processes, shortcuts, stable_path, versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
@@ -97,7 +97,7 @@ class Controller(QObject):
         self.state = StateStore(paths.state_file)
         self.github = GitHubClient(self.transport, paths.cache)
         self.installer = InstallManager(
-            paths.apps, paths.downloads, paths.logs, self.transport, self.state, self.probes
+            paths.apps, paths.downloads, paths.logs, self.transport, self.state, self.probes, bin_root=paths.bin
         )
         self.runner = TaskRunner(self)
         self.developer = developer or DeveloperAccess(GhCliProvider(), paths.developer_file, paths.downloads)
@@ -135,6 +135,7 @@ class Controller(QObject):
             self.probes,
             running=lambda folder: self.installer.running(folder),
             logs=paths.logs,
+            bin_root=paths.bin,
         )
         self.rebuild_views()
 
@@ -217,12 +218,30 @@ class Controller(QObject):
         if self.developer.configured():
             # Only a developer who created developer.json ever triggers GitHub CLI.
             QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, self.refresh_developer)
+        self.heal_stable_paths()
         self.apply_periodic_setting()
         self._scan_timer.start()
         self.scan_processes()
         self.sync_start_menu()
         uninstaller = self.uninstaller
         self.runner.start(lambda report, cancelled: uninstaller.purge_trash(), lambda _n: None, lambda _e: None)
+
+    def heal_stable_paths(self) -> None:
+        """Recreate a tool's stable launch point if it vanished or points at another version."""
+        for view in self.views.values():
+            record = self.state.record(view.app.id)
+            if view.app.is_tool and view.installation is not None and view.installation.managed and record:
+                self.installer.sync_stable_path(view.app, record)
+
+    def launch_point(self, view: AppView) -> Path | None:
+        """The path to give an assistant: the stable one when it leads to the installed version, else the real one."""
+        installation = view.installation
+        if installation is None:
+            return None
+        stable = stable_path.stable_executable(self.paths.bin, view.app.id, view.app.executable_relative_path)
+        if stable_path.target_of(self.paths.bin, view.app.id) == installation.directory.resolve() and stable.is_file():
+            return stable
+        return installation.executable
 
     def apply_periodic_setting(self) -> None:
         if self.settings.check_updates_automatically:
@@ -331,13 +350,11 @@ class Controller(QObject):
                 continue
             if view.installation.development:
                 continue  # a test build is only ever replaced by the developer's choice
-            if view.app.is_tool:
-                continue  # the command copied into an assistant's settings points at this version's folder
             if view.task is not None or self.installer.is_busy(view.app.id):
                 continue
             if view.postponed_version == (view.resolved.version if view.resolved else None):
                 continue
-            if self.installer.is_running(view.installation.directory):
+            if not view.app.is_tool and self.installer.is_running(view.installation.directory):
                 self.notify.emit(
                     "Mise à jour reportée",
                     f"{view.app.display_name} est ouverte : la mise à jour sera proposée plus tard.",
@@ -358,7 +375,8 @@ class Controller(QObject):
             return
         self._last_action[app_id] = PUBLIC
         current = view.installation
-        if current is not None and current.managed and self.installer.is_running(current.directory):
+        busy = current is not None and current.managed and not view.app.is_tool  # a tool's server may stay open
+        if busy and self.installer.is_running(current.directory):
             if automatic:
                 return
             self.running_conflict.emit(app_id)
