@@ -92,9 +92,9 @@ commande ou des serveurs MCP pour vos assistants IA. ReefKit les installe, les m
 une application, mais ne les lance pas : leur fiche porte le badge **Outil sans interface**, liste les applications
 compatibles déjà installées et propose des commandes à copier (Claude Code, Codex, fichier JSON de Claude Desktop ou
 Google Antigravity). ReefKit ne modifie jamais la configuration de vos assistants : vous collez la commande vous-même.
-Elle contient l'emplacement de la version installée : après une mise à jour de l'outil, copiez-la de nouveau. Les
-mises à jour d'un outil ne s'installent jamais automatiquement. ReefKit Tools n'est pas encore publié : sa fiche
-indique « En développement ».
+Elle contient un emplacement permanent (`%LOCALAPPDATA%\ReefKit\bin\<outil>\`) qui suit la version installée :
+une mise à jour, manuelle ou automatique, ne demande aucune reconfiguration de l'assistant. Un assistant qui garde
+l'outil ouvert pendant la mise à jour continue sur l'ancienne version jusqu'à sa prochaine ouverture.
 
 ### Le menu « ⋯ » et le clic droit
 

@@ -153,8 +153,8 @@ Ce n'est donc pas « une application de plus » : le catalogue gagne un champ fa
 - **Différent** : pas d'action principale « Lancer » ni d'action secondaire (`core/library.py`), pas de « Lancer »,
   de « Fermer » ni de « Créer un raccourci » dans les menus, `Controller.launch` et `create_shortcut` ne font rien,
   `Controller.sync_start_menu` exclut les outils (donc `prune_start_menu` retire une entrée qui existerait).
-  Le balayage des processus continue : une mise à jour ou une désinstallation attend la fin d'un serveur MCP
-  encore ouvert (même règle que pour une application).
+  Le balayage des processus continue : une désinstallation attend la fin d'un serveur MCP encore ouvert ; une mise à
+  jour, non (voir « Chemin stable »).
 - **Données** : `%LOCALAPPDATA%\ReefKit\Tools` est hors de `Apps\` ; installer, mettre à jour ou désinstaller ne
   peut pas l'atteindre (testé dans `tests/test_tools.py`).
 - **Catalogue** : l'entrée `reefkit-tools` est `available` (version 0.1.0 publiée), bloc de publication complet
@@ -163,18 +163,26 @@ Ce n'est donc pas « une application de plus » : le catalogue gagne un champ fa
 - **Applications compatibles** : champ facultatif `compatibleApps` (identifiants, entrées `tool` seulement). La fiche
   indique lesquelles sont installées d'après la détection existante ; un identifiant absent du catalogue (Claminder
   et OctoTap aujourd'hui) est signalé « Pas encore dans la bibliothèque ». Aucun accès réseau.
-- **Assistants IA : copier-coller seulement.** La fiche construit, à partir de l'exécutable enregistré dans
-  `state.json`, la ligne de commande MCP, la commande Claude Code, la commande Codex et l'extrait JSON de type
+- **Assistants IA : copier-coller seulement.** La fiche construit, à partir du chemin stable (ou, à défaut, de l'exécutable
+  enregistré dans `state.json`), la ligne de commande MCP, la commande Claude Code, la commande Codex et l'extrait JSON de type
   Claude Desktop / Antigravity (`core/tools.py`), avec un bouton « Copier » (`QApplication.clipboard()`). Le launcher
   **ne modifie jamais** la configuration d'un autre programme : la réécrire risquerait les autres serveurs MCP de
   l'utilisateur. La compatibilité avec chaque assistant est annoncée « non testée » ; aucune n'est revendiquée.
-- **Chemin stable : non.** Le launcher n'en a pas : l'exécutable vit dans `Apps\<id>\versions\<X.Y.Z>\` et change à
-  chaque mise à jour (seules la version courante et la précédente existent). Un répertoire stable (copie, lien
-  symbolique, jonction ou `PATH`) serait une nouvelle zone d'écriture hors de `Apps\<id>` pour une commodité ;
-  la fiche dit donc de recopier la commande après une mise à jour. Conséquence assumée : la mise à jour *automatique*
-  ne s'applique pas aux outils (`Controller._auto_install`), pour ne pas casser en silence la configuration d'un
-  assistant ; la notification de mise à jour et le bouton « Mettre à jour » restent. L'ancien chemin reste valable
-  tant que la version précédente est conservée.
+- **Chemin stable (décision 2026-12-21, remplace un « non » antérieur).** L'exécutable vit dans
+  `Apps\<id>\versions\<X.Y.Z>\` et son chemin change à chaque mise à jour ; un assistant qui l'aurait enregistré
+  casserait. Pour un outil, le launcher entretient donc une **jonction de répertoire** `%LOCALAPPDATA%\ReefKit\bin\<id>`
+  qui pointe toujours sur la version courante (`core/stable_path.py`) : le point de lancement permanent est
+  `…\ReefKit\bin\reefkit-tools\reefkit-tools.exe`. Une jonction ne demande aucun droit administrateur, ne copie rien
+  et n'est jamais une copie périmée. Elle est créée ou déplacée après chaque installation, mise à jour ou restauration
+  (`InstallManager.sync_stable_path`), réparée au démarrage du launcher (`Controller.heal_stable_paths`) et retirée à la
+  désinstallation (`rmdir`, la cible n'est pas touchée). Seule une jonction est remplacée ou supprimée, jamais un vrai
+  dossier. Elle est hors de `Apps\<id>`, donc la garde de la désinstallation contre les liens reste intacte. La fiche
+  donne ce chemin (`Controller.launch_point`) et se rabat sur le chemin réel si la jonction est absente ou fausse.
+  Limite : une jonction ne se remplace pas de façon atomique, un client qui démarre à cet instant précis échoue une fois.
+- **Mise à jour automatique.** Le chemin ne changeant plus, la mise à jour automatique s'applique aux outils. Un serveur
+  MCP qu'un assistant garde ouvert ne la bloque pas : la nouvelle version est un nouveau dossier, l'ancienne reste
+  (version précédente conservée, jamais supprimée tant qu'elle tourne) ; la session ouverte continue sur l'ancienne,
+  la suivante démarre sur la nouvelle. La désinstallation attend toujours la fin du serveur.
 
 ## Charte graphique
 
@@ -196,8 +204,8 @@ Fond blanc rendu transparent (seul le blanc relié aux bords), PNG compressés p
   préversions comprises ; il suffira d'autoriser `beta` dans le schéma et dans `catalog.SUPPORTED_CHANNELS`,
   puis d'ajouter un réglage.
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
-- **Chemin stable pour les outils** : à étudier avec la gestion du `PATH` si un jour les assistants ne prennent plus
-  un chemin complet (voir « Outils sans interface »).
+- **`PATH` pour les outils** : pour taper `reefkit-tools` dans un terminal ; le chemin stable
+  `…\ReefKit\bin\<id>` suffirait à l'ajouter (voir « Outils sans interface »).
 
 ## Limitations connues (V1)
 

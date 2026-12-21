@@ -1,8 +1,8 @@
 """What the page of a GUI-less tool shows: the commands that connect it to an AI assistant, and its compatible apps.
 
 No Qt, no file access. The launcher never edits another program's configuration: it only builds text the user
-copies. The executable path is the one recorded at install time; it lives in ``Apps/<id>/versions/<X.Y.Z>/`` and
-therefore changes with every update (see docs/ARCHITECTURE.md, « Outils sans interface »).
+copies. The executable path is the stable launch point (``core/stable_path.py``), which survives updates (see
+docs/ARCHITECTURE.md, « Outils sans interface »).
 """
 
 from __future__ import annotations
