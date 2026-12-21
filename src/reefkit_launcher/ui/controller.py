@@ -212,7 +212,7 @@ class Controller(QObject):
     def start(self) -> None:
         """Called once the window exists: schedule the startup check and the periodic one."""
         if self.settings.check_updates_automatically:
-            # The context object cancels the timer if the controller dies first (it fired into deleted objects in tests).
+            # The context object cancels the timer if the controller dies first (seen firing into deleted objects).
             QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, lambda: self.check_updates(manual=False))
         if self.developer.configured():
             # Only a developer who created developer.json ever triggers GitHub CLI.
