@@ -67,6 +67,19 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 40 | Mettre à jour, puis « Restaurer » la version précédente, puis relancer via la recherche Windows | L'entrée lance toujours la version courante du launcher, sans doublon |
 | 41 | Désinstaller l'application, ou supprimer son dossier `Apps\<id>` à la main puis relancer ReefKit | L'entrée disparaît ; le dossier `ReefKit` du menu Démarrer disparaît quand il est vide |
 
+### Outils sans interface
+
+Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du catalogue passée à `available`).
+
+| # | Action | Résultat attendu |
+| --- | --- | --- |
+| 42 | Bibliothèque, fiche de ReefKit Tools avant sa publication | Badge « En développement » ; « Cet outil n'est pas encore publié… » ; aucun bouton d'installation ; aucun appel GitHub pour cet outil |
+| 43 | Installer ReefKit Tools | Pas de bouton « Lancer » ni de croix ; badge « Outil sans interface » ; aucune entrée « ReefKit Tools » dans `Menu Démarrer\Programs\ReefKit` ; clic droit et « ⋯ » sans Lancer ni raccourci |
+| 44 | Section « Assistants IA » : « Copier » chaque ligne, coller dans un terminal ou le fichier de configuration d'un assistant | Le texte collé est celui du champ, avec le chemin de `reefkit-tools.exe` entre guillemets (espaces et accents compris) ; le JSON est valide une fois placé dans `mcpServers` |
+| 45 | Installer Shrimp'It, revenir sur la fiche de l'outil | Shrimp'It passe de « non installée » à « installée (version…) » ; Claminder et OctoTap : « pas encore dans la bibliothèque » |
+| 46 | Publier une version plus récente, mettre à jour l'outil, puis lire de nouveau les commandes | Le chemin contient la nouvelle version ; le dossier `%LOCALAPPDATA%\ReefKit\Tools` est intact ; l'ancien chemin fonctionne encore jusqu'à la mise à jour suivante |
+| 47 | Désinstaller l'outil | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé |
+
 ## Vérifié pendant le développement (2026-11-08)
 
 - Vraies releases GitHub, sans rien exécuter : installation portable de Shrimp'It v1.1.0 (convention 1, SHA-256

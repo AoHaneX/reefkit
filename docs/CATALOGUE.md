@@ -25,6 +25,17 @@ restent cliquables et ouvrent leur fiche. Seules les applications `available` so
 versions de test d'un testeur autorisé passent par un fichier local séparé (voir [DEVELOPPEUR.md](DEVELOPPEUR.md)) ;
 le catalogue ne contient jamais de dépôt privé.
 
+## Outils sans interface
+
+Une entrée `kind: "tool"` (aujourd'hui `reefkit-tools`) suit les mêmes règles de publication qu'une application
+portable : `install.types: ["portable"]`, `assets.installer: null`, `ReefKitTools-v{version}-win64.zip` avec
+l'exécutable à la racine et `SHA256SUMS.txt`. Le launcher l'installe, la met à jour et la désinstalle, mais **ne la
+lance pas** : pas de bouton « Lancer », pas de raccourci, pas d'entrée du menu Démarrer. Sa fiche porte le badge
+« Outil sans interface », les applications compatibles détectées et des commandes à copier pour les assistants IA.
+Une entrée `tool` sans `icon` affiche le monogramme provisoire. Ses données (`userData`) ne sont jamais supprimées.
+Pour publier : passer `status` à `available` et renseigner `availableVersion`, comme pour une application. Le dépôt
+d'un outil n'a pas à se trouver sous `apps/` : `--repos` ne le signale pas s'il est absent.
+
 ## Champs d'une application
 
 | Champ | Sens |
@@ -32,6 +43,8 @@ le catalogue ne contient jamais de dépôt privé.
 | `id` | Identifiant unique et stable, en minuscules avec tirets (`manta-layers`). Ne jamais le changer, y compris en changeant de statut. |
 | `displayName`, `description` | Nom et description affichés |
 | `status` | `available`, `in-development` ou `planned` (voir ci-dessus) |
+| `kind` | Facultatif : `app` (défaut, application avec fenêtre) ou `tool` (outil sans interface, voir ci-dessous) |
+| `compatibleApps` | Facultatif, `tool` seulement : identifiants des applications avec lesquelles l'outil fonctionne ; la fiche indique lesquelles sont installées |
 | `developmentBuilds` | Facultatif (`false`) : des versions de test existent pour des testeurs autorisés. La fiche publique le mentionne ; aucun dépôt n'est indiqué. |
 | `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée. La version grisée est calculée à l'affichage, le fichier n'est jamais modifié. |
 
