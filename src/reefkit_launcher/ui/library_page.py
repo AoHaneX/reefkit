@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from reefkit_launcher.core.library import AppView, Filter, Status, apply_filter
 from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.tool_panel import KIND_LABEL
 from reefkit_launcher.ui.widgets import (
     STATUS_TONES,
     TEST_BUILD_LABEL,
@@ -65,6 +66,8 @@ class AppTile(QFrame):
         test_row.addStretch()
         self.test_chip = Chip(TEST_BUILD_LABEL, "test")
         test_row.addWidget(self.test_chip)
+        self.kind_chip = Chip(KIND_LABEL)  # a GUI-less tool, in the same narrow row
+        test_row.addWidget(self.kind_chip)
         test_row.addStretch()
         layout.addWidget(self.icon)
         layout.addWidget(self.name)
@@ -89,8 +92,11 @@ class AppTile(QFrame):
         self.chip.setText(status_text(view))
         self.chip.set_tone(STATUS_TONES[view.status])
         self.new_chip.setVisible(view.notes_unseen)
+        self.kind_chip.setVisible(view.app.is_tool)
         self.test_chip.setVisible(view.test_build and view.task is None and view.status is not Status.TEST_INSTALLED)
         tip = f"{view.app.display_name} — {view.status.value}"
+        if view.app.is_tool:
+            tip += f"\n{KIND_LABEL} : installé par ReefKit, jamais lancé"
         if view.greyed:
             tip += "\nCliquez pour voir la fiche."
         if view.installation and view.installation.version:

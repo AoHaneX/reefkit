@@ -330,6 +330,8 @@ class Controller(QObject):
                 continue
             if view.installation.development:
                 continue  # a test build is only ever replaced by the developer's choice
+            if view.app.is_tool:
+                continue  # the command copied into an assistant's settings points at this version's folder
             if view.task is not None or self.installer.is_busy(view.app.id):
                 continue
             if view.postponed_version == (view.resolved.version if view.resolved else None):
@@ -583,7 +585,7 @@ class Controller(QObject):
 
     def launch(self, app_id: str) -> None:
         view = self.views.get(app_id)
-        if view is None or view.installation is None:
+        if view is None or view.installation is None or view.app.is_tool:
             return
         try:
             launch(view.installation.executable)
@@ -735,6 +737,7 @@ class Controller(QObject):
             view.app.display_name: view.installation.executable
             for view in self.views.values()
             if view.installation
+            and not view.app.is_tool  # a tool has nothing to launch from the Start menu
             and view.installation.kind in ("portable", "manual")
             and not self.is_pc_copy(view.app.id)
         }
@@ -763,7 +766,7 @@ class Controller(QObject):
     def create_shortcut(self, app_id: str) -> None:
         """Create a desktop shortcut to the installed executable, in a worker (PowerShell takes a second)."""
         view = self.views.get(app_id)
-        if view is None or view.installation is None:
+        if view is None or view.installation is None or view.app.is_tool:
             return
         name, executable = view.app.display_name, view.installation.executable
 

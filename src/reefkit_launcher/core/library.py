@@ -157,6 +157,8 @@ def primary_action(view: AppView) -> Action:
         return Action("install", "Installer")
     if status is Status.UPDATE_AVAILABLE and view.available:
         return Action("update", "Mettre à jour")
+    if view.app.is_tool:
+        return Action("none", "", enabled=False)  # a tool has no window: nothing to launch or open
     return Action("launch", "Lancer")
 
 
@@ -176,6 +178,8 @@ def dev_build_action(view: AppView) -> Action | None:
 
 def secondary_actions(view: AppView) -> list[Action]:
     """Launching stays possible while an update is pending or downloading."""
+    if view.app.is_tool:
+        return []
     if view.installation is not None and view.status in (Status.UPDATE_AVAILABLE, Status.DOWNLOADING, Status.ERROR):
         return [Action("launch", "Lancer la version installée")]
     return []
@@ -203,14 +207,15 @@ def menu_items(view: AppView, running: int = 0, history: bool = True, uninstall_
     busy = view.task is not None
     items = [MenuItem("open", "Voir la fiche")]
     if view.installation is not None:
-        items.append(MenuItem("launch", "Lancer", not busy, "Opération en cours" if busy else ""))
+        if not view.app.is_tool:
+            items.append(MenuItem("launch", "Lancer", not busy, "Opération en cours" if busy else ""))
         update_tip = "" if view.update_available else "Aucune mise à jour disponible"
         if view.update_available and view.resolved:
             label = f"Mettre à jour vers {view.resolved.version}"
         else:
             label = "Mettre à jour"
         items.append(MenuItem("update", label, view.update_available and not busy, update_tip))
-        if running:
+        if running and not view.app.is_tool:
             plural = "s" if running > 1 else ""
             items.append(MenuItem("close", f"Fermer {running} instance{plural} ouverte{plural}", not busy))
     else:
@@ -246,7 +251,7 @@ def manage_items(
     if installation is not None:
         if folder_exists:
             items.append(MenuItem("folder", "Ouvrir le dossier d'installation"))
-        if installation.executable.is_file():
+        if installation.executable.is_file() and not view.app.is_tool:
             items.append(MenuItem("shortcut", "Créer un raccourci sur le bureau"))
     if has_repository:
         items.append(MenuItem("github", "Voir sur GitHub"))
