@@ -102,7 +102,7 @@ def tool_data(ctl) -> Path:
 # --- the shipped entry ------------------------------------------------------------------------------------
 
 
-def test_shipped_tool_is_not_downloadable_and_never_asks_github(qapp, tmp_path, transport):
+def test_shipped_tool_is_a_downloadable_portable_without_launch_action(qapp, tmp_path, transport):
     paths = AppPaths(tmp_path / "home")
     paths.ensure()
     controller = Controller(
@@ -110,9 +110,8 @@ def test_shipped_tool_is_not_downloadable_and_never_asks_github(qapp, tmp_path, 
     )
     try:
         view = controller.view(TOOL_ID)
-        assert view.app.is_tool and view.status is Status.IN_DEVELOPMENT and not view.app.public_downloads
-        assert primary_action(view).key == "none"
-        assert all(REPO not in url for url, _ in transport.calls)
+        assert view.app.is_tool and view.app.public_downloads
+        assert primary_action(view).key != "launch"  # nothing to launch; the release is resolved later
     finally:
         controller.shutdown()
 

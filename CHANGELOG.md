@@ -11,7 +11,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   affiche le badge « Outil sans interface », les applications compatibles détectées et des commandes à copier pour
   les assistants IA (MCP, Claude Code, Codex, JSON). Leurs données ne sont jamais supprimées et leurs mises à jour
   ne s'installent pas automatiquement.
-- Entrée ReefKit Tools au catalogue, « En développement » tant qu'aucune release n'est publiée.
+- Entrée ReefKit Tools au catalogue, version 0.1.0 (portable).
 
 ## [1.0.2] - 2026-12-12
 
