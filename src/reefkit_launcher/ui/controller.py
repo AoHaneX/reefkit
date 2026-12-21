@@ -212,10 +212,11 @@ class Controller(QObject):
     def start(self) -> None:
         """Called once the window exists: schedule the startup check and the periodic one."""
         if self.settings.check_updates_automatically:
-            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, lambda: self.check_updates(manual=False))
+            # The context object cancels the timer if the controller dies first (it fired into deleted objects in tests).
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, lambda: self.check_updates(manual=False))
         if self.developer.configured():
             # Only a developer who created developer.json ever triggers GitHub CLI.
-            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self.refresh_developer)
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, self.refresh_developer)
         self.apply_periodic_setting()
         self._scan_timer.start()
         self.scan_processes()
