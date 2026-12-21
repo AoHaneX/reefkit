@@ -75,9 +75,9 @@ Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du cat
 | --- | --- | --- |
 | 42 | Bibliothèque, fiche de ReefKit Tools | Badge « Outil sans interface » ; bouton Installer ; aucun bouton Lancer |
 | 43 | Installer ReefKit Tools | Pas de bouton « Lancer » ni de croix ; badge « Outil sans interface » ; aucune entrée « ReefKit Tools » dans `Menu Démarrer\Programs\ReefKit` ; clic droit et « ⋯ » sans Lancer ni raccourci |
-| 44 | Section « Assistants IA » : « Copier » chaque ligne, coller dans un terminal ou le fichier de configuration d'un assistant | Le texte collé est celui du champ, avec le chemin de `reefkit-tools.exe` entre guillemets (espaces et accents compris) ; le JSON est valide une fois placé dans `mcpServers` |
+| 44 | Section « Assistants IA » : « Copier » chaque ligne, coller dans un terminal ou le fichier de configuration d'un assistant | Le texte collé est celui du champ, avec le chemin permanent `…\ReefKit\bin\reefkit-tools\reefkit-tools.exe` entre guillemets (espaces et accents compris) ; le JSON est valide une fois placé dans `mcpServers` |
 | 45 | Installer Shrimp'It, revenir sur la fiche de l'outil | Shrimp'It passe de « non installée » à « installée (version…) » ; Claminder et OctoTap : « pas encore dans la bibliothèque » |
-| 46 | Publier une version plus récente, mettre à jour l'outil, puis lire de nouveau les commandes | Le chemin contient la nouvelle version ; le dossier `%LOCALAPPDATA%\ReefKit\Tools` est intact ; l'ancien chemin fonctionne encore jusqu'à la mise à jour suivante |
+| 46 | Publier une version plus récente, mettre à jour l'outil, puis lire de nouveau les commandes | Les commandes sont **identiques** ; `reefkit-tools --version` lancé par ce chemin donne la nouvelle version ; le dossier `%LOCALAPPDATA%\ReefKit\Tools` est intact ; la mise à jour passe même si un assistant garde le serveur ouvert |
 | 47 | Désinstaller l'outil | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé |
 
 ## Vérifié pendant le développement (2026-11-08)

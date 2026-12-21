@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from reefkit_launcher.core import archive, windows
+from reefkit_launcher.core import archive, stable_path, windows
 from reefkit_launcher.core.catalog import AppEntry
 from reefkit_launcher.core.detection import Installation, Probes, detect
 from reefkit_launcher.core.downloader import (
@@ -101,7 +101,9 @@ class InstallManager:
         probes: Probes | None = None,
         running: Callable[[Path], list[Path]] = windows.processes_in,
         run_process: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+        bin_root: Path | None = None,
     ) -> None:
+        self.bin_root = bin_root
         self.apps_root = apps_root
         self.downloads = downloads
         self.logs = logs
@@ -222,7 +224,8 @@ class InstallManager:
         package: Path | None = None
         staging: Path | None = None
         try:
-            if current is not None and current.kind == "portable":
+            # A tool's old version may stay open (an assistant keeps its server running): the new one is a new folder.
+            if current is not None and current.kind == "portable" and not app.is_tool:
                 self.ensure_not_running(current)
             root = self.versions_dir(app.id)
             ensure_free_space(self.apps_root, asset.size * 3)
@@ -277,6 +280,7 @@ class InstallManager:
                 channel=channel,
             )
             self.state.set_record(app.id, record)
+            self.sync_stable_path(app, record)
             if displaced is not None:
                 shutil.rmtree(displaced, ignore_errors=True)
             self._prune(app.id, record)
@@ -297,6 +301,11 @@ class InstallManager:
             if package is not None:
                 package.unlink(missing_ok=True)
             self._release(app.id)
+
+    def sync_stable_path(self, app: AppEntry, record: InstallRecord) -> None:
+        """Point a tool's stable launch point at the version just made current."""
+        if app.is_tool and self.bin_root is not None and record.kind == "portable":
+            stable_path.point(self.bin_root, app.id, Path(record.directory))
 
     def _kept_previous(self, app_id: str, target: Path) -> PreviousVersion | None:
         """The restorable version already recorded, when reinstalling without a current portable copy.
@@ -338,7 +347,8 @@ class InstallManager:
             raise InstallError("La version précédente n'est plus présente sur le disque.")
         self._acquire(app.id)
         try:
-            self.ensure_not_running(current)
+            if not app.is_tool:
+                self.ensure_not_running(current)
             restored = InstallRecord(
                 kind="portable",
                 executable=str(exe),
@@ -349,6 +359,7 @@ class InstallManager:
                 channel=record.previous.channel,
             )
             self.state.set_record(app.id, restored)
+            self.sync_stable_path(app, restored)
             log.info("install.rollback app=%s from=%s to=%s", app.id, record.version, restored.version)
             return restored
         finally:

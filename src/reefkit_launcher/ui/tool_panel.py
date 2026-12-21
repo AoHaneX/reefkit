@@ -93,7 +93,7 @@ class ToolPanel(QFrame):
         self.rows: list[CommandRow] = []
         self._shown: tuple | None = None
 
-    def update_view(self, view: AppView, views: dict[str, AppView]) -> None:
+    def update_view(self, view: AppView, views: dict[str, AppView], executable: Path | None) -> None:
         name = view.app.display_name
         self.about.setText(
             f"{name} n'a pas de fenêtre. ReefKit l'installe, le met à jour et le désinstalle, mais ne le lance "
@@ -101,7 +101,6 @@ class ToolPanel(QFrame):
             "Ses données ne sont jamais supprimées."
         )
         companions = compatible_apps(view.app, views)
-        executable = view.installation.executable if view.installation else None
         key = (tuple(companions), executable)
         if key == self._shown:
             return
@@ -142,11 +141,7 @@ class ToolPanel(QFrame):
             self.rows.append(row)
             self.assistants_box.addWidget(row)
         self.assistants_box.addWidget(
-            _muted(
-                "Ces commandes contiennent l'emplacement exact de la version installée. Il change à chaque mise à "
-                "jour : copiez-les de nouveau et corrigez la configuration de votre assistant. L'ancien emplacement "
-                "n'est conservé que le temps d'une version."
-            )
+            _muted("Cet emplacement ne change pas quand l'outil est mis à jour : copiez ces commandes une seule fois.")
         )
         self.assistants_box.addWidget(
             _muted(

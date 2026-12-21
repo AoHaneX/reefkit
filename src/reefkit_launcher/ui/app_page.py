@@ -358,7 +358,7 @@ class AppPage(QWidget):
         self.kind_chip.setVisible(app.is_tool)
         self.tool_panel.setVisible(app.is_tool)
         if app.is_tool:
-            self.tool_panel.update_view(view, self.controller.views)
+            self.tool_panel.update_view(view, self.controller.views, self.controller.launch_point(view))
         if view.update_available and installation and view.resolved:
             self.versions_label.setText(f"{installation.version}  →  {view.resolved.version}")
         else:
