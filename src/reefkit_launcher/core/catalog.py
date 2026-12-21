@@ -65,6 +65,13 @@ class AppStatus(Enum):
         return {"available": "Disponible", "in-development": "En développement", "planned": "À venir"}[self.value]
 
 
+class AppKind(Enum):
+    """What an entry is: a windowed application, or a GUI-less tool (CLI / MCP server) that is only installed."""
+
+    APP = "app"
+    TOOL = "tool"
+
+
 class CatalogError(ValueError):
     """The catalogue is unusable; the message lists every problem."""
 
@@ -128,6 +135,9 @@ class AppEntry:
     status: AppStatus = AppStatus.AVAILABLE
     development_builds: bool = False
     icon: str | None = None
+    kind: AppKind = AppKind.APP
+    # Ids of the applications a tool works with (tools only; shown on its page, never used to install anything).
+    compatible_apps: tuple[str, ...] = ()
     # Publication block: empty defaults when the catalogue does not describe it (see ``published``).
     repository: str = ""
     channel: str = "latest"
@@ -142,6 +152,11 @@ class AppEntry:
     user_data: tuple[UserDataLocation, ...] = ()
     legacy: tuple[LegacyRule, ...] = ()
     first_convention_version: str = "0.0.0"
+
+    @property
+    def is_tool(self) -> bool:
+        """No window to open: installed, updated and removed like any portable app, but never launched."""
+        return self.kind is AppKind.TOOL
 
     @property
     def published(self) -> bool:
@@ -228,6 +243,17 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
     icon = data.get("icon")
     if icon is not None and not (isinstance(icon, str) and _ICON.match(icon)):
         problems.append(f"{where}.icon : nom de fichier .png en minuscules")
+    try:
+        kind = AppKind(data.get("kind", "app"))
+    except ValueError:
+        problems.append(f"{where}.kind : app ou tool")
+        kind = AppKind.APP
+    compatible = data.get("compatibleApps", [])
+    if not isinstance(compatible, list) or not all(isinstance(item, str) and _ID.match(item) for item in compatible):
+        problems.append(f"{where}.compatibleApps : liste d'identifiants d'applications")
+        compatible = []
+    elif compatible and kind is not AppKind.TOOL:
+        problems.append(f"{where}.compatibleApps : réservé aux entrées de type tool")
     identity: dict[str, Any] = {
         "id": app_id,
         "display_name": str(data["displayName"]),
@@ -235,6 +261,8 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         "status": status,
         "development_builds": development_builds is True,
         "icon": icon,
+        "kind": kind,
+        "compatible_apps": tuple(compatible),
     }
 
     present = [key for key in PUBLICATION_KEYS if key in data]

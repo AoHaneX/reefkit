@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-21",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -359,6 +359,57 @@
       "requirements": [],
       "compatibility": {
         "firstConventionVersion": "1.0.0",
+        "legacy": []
+      }
+    },
+    {
+      "id": "reefkit-tools",
+      "displayName": "ReefKit Tools",
+      "description": "Outil sans interface : une ligne de commande et un serveur MCP locaux qui permettent à vos assistants IA, ou à vous-même dans un terminal, d'utiliser les applications ReefKit déjà installées.",
+      "status": "available",
+      "kind": "tool",
+      "compatibleApps": [
+        "shrimpit",
+        "claminder",
+        "octotap"
+      ],
+      "developmentBuilds": false,
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/ReefKit-Tools",
+        "channel": "latest"
+      },
+      "availableVersion": "0.1.0",
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "ReefKitTools-v{version}-win64.zip",
+        "installer": null,
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "reefkit-tools.exe",
+        "relativePath": "reefkit-tools.exe"
+      },
+      "install": {
+        "types": [
+          "portable"
+        ],
+        "preferred": "portable"
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\ReefKit\\Tools",
+          "content": "Configuration, journaux et macros générées"
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "0.1.0",
         "legacy": []
       }
     }

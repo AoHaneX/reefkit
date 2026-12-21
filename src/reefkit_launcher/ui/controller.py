@@ -212,10 +212,11 @@ class Controller(QObject):
     def start(self) -> None:
         """Called once the window exists: schedule the startup check and the periodic one."""
         if self.settings.check_updates_automatically:
-            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, lambda: self.check_updates(manual=False))
+            # The context object cancels the timer if the controller dies first (seen firing into deleted objects).
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, lambda: self.check_updates(manual=False))
         if self.developer.configured():
             # Only a developer who created developer.json ever triggers GitHub CLI.
-            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self.refresh_developer)
+            QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, self.refresh_developer)
         self.apply_periodic_setting()
         self._scan_timer.start()
         self.scan_processes()
@@ -330,6 +331,8 @@ class Controller(QObject):
                 continue
             if view.installation.development:
                 continue  # a test build is only ever replaced by the developer's choice
+            if view.app.is_tool:
+                continue  # the command copied into an assistant's settings points at this version's folder
             if view.task is not None or self.installer.is_busy(view.app.id):
                 continue
             if view.postponed_version == (view.resolved.version if view.resolved else None):
@@ -583,7 +586,7 @@ class Controller(QObject):
 
     def launch(self, app_id: str) -> None:
         view = self.views.get(app_id)
-        if view is None or view.installation is None:
+        if view is None or view.installation is None or view.app.is_tool:
             return
         try:
             launch(view.installation.executable)
@@ -735,6 +738,7 @@ class Controller(QObject):
             view.app.display_name: view.installation.executable
             for view in self.views.values()
             if view.installation
+            and not view.app.is_tool  # a tool has nothing to launch from the Start menu
             and view.installation.kind in ("portable", "manual")
             and not self.is_pc_copy(view.app.id)
         }
@@ -763,7 +767,7 @@ class Controller(QObject):
     def create_shortcut(self, app_id: str) -> None:
         """Create a desktop shortcut to the installed executable, in a worker (PowerShell takes a second)."""
         view = self.views.get(app_id)
-        if view is None or view.installation is None:
+        if view is None or view.installation is None or view.app.is_tool:
             return
         name, executable = view.app.display_name, view.installation.executable
 
