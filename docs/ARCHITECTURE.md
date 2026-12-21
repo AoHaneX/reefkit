@@ -40,6 +40,7 @@ Deux couches strictement séparées :
 | `core/processes.py` | Instances ouvertes : correspondance exacte du chemin de l'exécutable installé, identité PID + date de création, fermeture normale (`WM_CLOSE`) puis arrêt forcé seulement sur demande |
 | `core/uninstall.py` | Désinstallation : copie portable (`Apps\<id>` vérifié, renommage atomique puis suppression) ou désinstalleur Inno Setup officiel (`unins###.exe` du dossier d'installation, journal `Logs\<id>-uninstall-*.log`) ; attend la disparition de l'entrée Windows et retire l'entrée HKCU orpheline de cet AppId si l'application a disparu |
 | `core/library.py` | Statut (installation et cycle de vie), action principale, action « version de test », filtres et recherche |
+| `core/tools.py` | Outils sans interface : commandes à copier pour les assistants IA, applications compatibles détectées (sans Qt) |
 | `core/devaccess.py` | Accès développeur : `developer.json`, `DevAccessProvider` (GitHub CLI aujourd'hui), session, droit de lecture par dépôt, choix de la release de test et de son fichier, téléchargement vérifié |
 | `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
 | `core/windows.py` | Registre (désinstallation, `Run`, `StartupApproved`), processus en cours, version de fichier, Explorateur |
@@ -47,6 +48,7 @@ Deux couches strictement séparées :
 | `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
 | `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
 | `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
+| `ui/tool_panel.py` | Section de la fiche d'un outil sans interface (applications compatibles, commandes à copier) et `copy_text` (presse-papiers) |
 | `ui/history_window.py`, `ui/dialogs.py` | Fenêtre « Historique des versions », dialogues de confirmation |
 | `ui/main_window.py`, `sidebar.py`, `library_page.py`, `app_page.py`, `settings_page.py`, `tray.py`, `widgets.py`, `markdown_view.py` | Interface |
 
@@ -136,6 +138,46 @@ cette mise à jour.
 - Quitter ReefKit est refusé pendant l'étape « Installation… » (installeur Inno Setup en cours ou échange des
   dossiers), qui ne peut pas être interrompue ; le téléchargement et l'extraction restent annulables.
 
+## Outils sans interface (`kind: "tool"`)
+
+*Décision (2026-12-21).* ReefKit Tools (dépôt `AoHaneX/ReefKit-Tools`) est un programme en ligne de commande et un
+serveur MCP, sans fenêtre. Le launcher doit pouvoir l'installer et le mettre à jour comme le reste de la suite, mais
+« Lancer », le raccourci du bureau, l'entrée du menu Démarrer et le suivi des instances n'ont aucun sens pour lui.
+Ce n'est donc pas « une application de plus » : le catalogue gagne un champ facultatif `kind` (`"app"` par défaut,
+`"tool"`), lu par `core/catalog.py` (`AppEntry.kind`, `AppEntry.is_tool`) et décrit dans `catalog.schema.json` et
+`validate_catalog.py`. Toutes les entrées existantes restent des `app` sans rien changer.
+
+- **Identique à une application portable** : résolution, téléchargement vérifié, extraction, promotion atomique,
+  version précédente gardée, restauration, désinstallation (`core/uninstall.py`), vérification des mises à jour.
+  Aucun code d'installation n'est propre aux outils.
+- **Différent** : pas d'action principale « Lancer » ni d'action secondaire (`core/library.py`), pas de « Lancer »,
+  de « Fermer » ni de « Créer un raccourci » dans les menus, `Controller.launch` et `create_shortcut` ne font rien,
+  `Controller.sync_start_menu` exclut les outils (donc `prune_start_menu` retire une entrée qui existerait).
+  Le balayage des processus continue : une mise à jour ou une désinstallation attend la fin d'un serveur MCP
+  encore ouvert (même règle que pour une application).
+- **Données** : `%LOCALAPPDATA%\ReefKit\Tools` est hors de `Apps\` ; installer, mettre à jour ou désinstaller ne
+  peut pas l'atteindre (testé dans `tests/test_tools.py`).
+- **Catalogue** : l'entrée `reefkit-tools` est `in-development`, `availableVersion: null`, bloc de publication complet
+  (portable seulement, `ReefKitTools-v{version}-win64.zip`, `reefkit-tools.exe` à la racine). Comme pour Narwhave,
+  rien n'est interrogé sur GitHub et rien n'est téléchargeable ; à la première release, le mainteneur passe
+  `status` à `available` et renseigne `availableVersion` (un test rejoue exactement ce changement).
+  Pas de PNG : le launcher affiche son monogramme provisoire, jamais une mascotte inventée.
+- **Applications compatibles** : champ facultatif `compatibleApps` (identifiants, entrées `tool` seulement). La fiche
+  indique lesquelles sont installées d'après la détection existante ; un identifiant absent du catalogue (Claminder
+  et OctoTap aujourd'hui) est signalé « Pas encore dans la bibliothèque ». Aucun accès réseau.
+- **Assistants IA : copier-coller seulement.** La fiche construit, à partir de l'exécutable enregistré dans
+  `state.json`, la ligne de commande MCP, la commande Claude Code, la commande Codex et l'extrait JSON de type
+  Claude Desktop / Antigravity (`core/tools.py`), avec un bouton « Copier » (`QApplication.clipboard()`). Le launcher
+  **ne modifie jamais** la configuration d'un autre programme : la réécrire risquerait les autres serveurs MCP de
+  l'utilisateur. La compatibilité avec chaque assistant est annoncée « non testée » ; aucune n'est revendiquée.
+- **Chemin stable : non.** Le launcher n'en a pas : l'exécutable vit dans `Apps\<id>\versions\<X.Y.Z>\` et change à
+  chaque mise à jour (seules la version courante et la précédente existent). Un répertoire stable (copie, lien
+  symbolique, jonction ou `PATH`) serait une nouvelle zone d'écriture hors de `Apps\<id>` pour une commodité ;
+  la fiche dit donc de recopier la commande après une mise à jour. Conséquence assumée : la mise à jour *automatique*
+  ne s'applique pas aux outils (`Controller._auto_install`), pour ne pas casser en silence la configuration d'un
+  assistant ; la notification de mise à jour et le bouton « Mettre à jour » restent. L'ancien chemin reste valable
+  tant que la version précédente est conservée.
+
 ## Charte graphique
 
 La charte appliquée est celle de toute la suite, le **Reef Design System v0.2** (son fichier `design-tokens.json`,
@@ -156,6 +198,8 @@ Fond blanc rendu transparent (seul le blanc relié aux bords), PNG compressés p
   préversions comprises ; il suffira d'autoriser `beta` dans le schéma et dans `catalog.SUPPORTED_CHANNELS`,
   puis d'ajouter un réglage.
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
+- **Chemin stable pour les outils** : à étudier avec la gestion du `PATH` si un jour les assistants ne prennent plus
+  un chemin complet (voir « Outils sans interface »).
 
 ## Limitations connues (V1)
 
