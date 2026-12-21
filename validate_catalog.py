@@ -28,6 +28,7 @@ REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"]
 ALLOWED_OWNERS = ("AoHaneX",)  # mirror of core/catalog.py ALLOWED_OWNERS; tests check they match
 STATUSES = ("available", "in-development", "planned")
+KINDS = ("app", "tool")
 PUBLICATION = (
     "distribution",
     "availableVersion",
@@ -85,6 +86,15 @@ def check_application(app: dict, report: Report) -> None:
         return
     if not isinstance(app.get("developmentBuilds", False), bool):
         report.error(where, "developmentBuilds : true ou false")
+    if app.get("kind", "app") not in KINDS:
+        report.error(where, f"kind : {', '.join(KINDS)}")
+    compatible = app.get("compatibleApps", [])
+    if not isinstance(compatible, list) or not all(
+        isinstance(item, str) and re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", item) for item in compatible
+    ):
+        report.error(where, "compatibleApps : liste d'identifiants d'applications")
+    elif compatible and app.get("kind", "app") != "tool":
+        report.error(where, "compatibleApps est réservé aux entrées de type tool")
     present = [key for key in PUBLICATION if key in app]
     if not present and status != "available":
         return  # planned or in development, without publication details yet
@@ -254,6 +264,8 @@ def check_repositories(catalog: dict, root: Path, report: Report) -> None:
         if "assets" not in app:
             continue  # no publication details yet: nothing to compare
         if app.get("id") not in found:
+            if app.get("kind") == "tool":
+                continue  # a tool's repository lives beside ``apps`` (..\ReefKit-Tools), not under ``root``
             report.warn(where, f"aucun packaging/release.json avec cet id sous {root}")
             continue
         folder, data = found[app["id"]]
