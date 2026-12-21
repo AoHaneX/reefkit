@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from reefkit_launcher.core import windows
+from reefkit_launcher.core import stable_path, windows
 from reefkit_launcher.core.catalog import AppEntry
 from reefkit_launcher.core.detection import Installation, Probes
 from reefkit_launcher.core.installer import AppRunning, InstallError
@@ -84,7 +84,9 @@ class Uninstaller:
         wait: float = UNINSTALL_WAIT,
         logs: Path | None = None,
         remove_entry: Callable[[str], bool] = windows.remove_user_uninstall_entry,
+        bin_root: Path | None = None,
     ) -> None:
+        self.bin_root = bin_root
         self.logs = logs
         self.remove_entry = remove_entry
         self.apps_root = apps_root
@@ -127,6 +129,8 @@ class Uninstaller:
             raise UninstallUnsupported(problem or "Cette application n'est pas installée.")
         remove = self._portable if installation.kind == "portable" else self._inno
         result = remove(app, installation)
+        if self.bin_root is not None:
+            stable_path.remove(self.bin_root, app.id)
         self.state.set_record(app.id, None)
         for mark in ("notified", "postponed", "seen_notes"):
             self.state.mark(mark, app.id, None)

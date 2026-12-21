@@ -9,8 +9,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 - Entrées de type « outil sans interface » (`kind: "tool"` du catalogue) : installées, mises à jour et désinstallées
   comme une application portable, mais sans « Lancer », sans raccourci et sans entrée du menu Démarrer. Leur fiche
   affiche le badge « Outil sans interface », les applications compatibles détectées et des commandes à copier pour
-  les assistants IA (MCP, Claude Code, Codex, JSON). Leurs données ne sont jamais supprimées et leurs mises à jour
-  ne s'installent pas automatiquement.
+  les assistants IA (MCP, Claude Code, Codex, JSON). Leurs données ne sont jamais supprimées.
+- Point de lancement permanent des outils : `%LOCALAPPDATA%\ReefKit\bin\<id>\` est une jonction vers la version
+  installée, entretenue à chaque installation, mise à jour, restauration et au démarrage. Les commandes copiées pour
+  les assistants l'utilisent ; elles ne changent plus. Les mises à jour automatiques s'appliquent donc aux outils, même
+  si un serveur MCP est ouvert.
 - Entrée ReefKit Tools au catalogue, version 0.1.0 (portable).
 
 ## [1.0.2] - 2026-12-12

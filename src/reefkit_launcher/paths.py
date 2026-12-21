@@ -71,6 +71,11 @@ class AppPaths:
         return self.home / "Apps"
 
     @property
+    def bin(self) -> Path:
+        """Stable launch points of the tools (junctions to the current version), see core/stable_path.py."""
+        return self.home / "bin"
+
+    @property
     def cache(self) -> Path:
         return self.home / "Cache"
 
