@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+## [1.1.0] - 2026-12-21
+
 ### Ajouté
 
 - Entrées de type « outil sans interface » (`kind: "tool"` du catalogue) : installées, mises à jour et désinstallées
@@ -15,6 +17,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   les assistants l'utilisent ; elles ne changent plus. Les mises à jour automatiques s'appliquent donc aux outils, même
   si un serveur MCP est ouvert.
 - Entrée ReefKit Tools au catalogue, version 0.1.0 (portable).
+- Shrimp'It 1.4.0 au catalogue : il livre son serveur MCP dans `mcp\`, que ReefKit Tools détecte sans réglage.
+
+### Corrigé
+
+- Les minuteurs de vérification au démarrage ne s'exécutent plus sur un contrôleur déjà détruit (échecs aléatoires de la suite de tests).
 
 ## [1.0.2] - 2026-12-12
 
