@@ -125,6 +125,13 @@ class SettingsPage(QWidget):
         box.addLayout(check_row)
         root.addWidget(frame)
 
+        frame, box = _section("Assistants IA")
+        self.suggestions = QCheckBox("Proposer ReefKit Tools après l'installation d'une application compatible")
+        self.suggestions.setChecked(settings.tool_suggestions)
+        self.suggestions.toggled.connect(self._set_suggestions)
+        box.addWidget(self.suggestions)
+        root.addWidget(frame)
+
         # Storage.
         frame, box = _section("Stockage")
         row, self.apps_dir = _value_row("Dossier des applications")
@@ -244,6 +251,7 @@ class SettingsPage(QWidget):
             (self.close_to_tray, settings.close_to_tray),
             (self.auto_check, settings.check_updates_automatically),
             (self.auto_install, settings.install_updates_automatically),
+            (self.suggestions, settings.tool_suggestions),
         ):
             box.blockSignals(True)
             box.setChecked(value)
@@ -353,6 +361,11 @@ class SettingsPage(QWidget):
         self.check_now.setText("Vérification…" if checking else "Vérifier maintenant")
         if not checking:
             self._show_last_check()
+
+    def _set_suggestions(self, enabled: bool) -> None:
+        if enabled:
+            self.controller.settings.tool_suggestion_after = ""  # asked again: no more waiting
+        self._save("tool_suggestions", enabled)
 
     def _save(self, name: str, value: object) -> None:
         setattr(self.controller.settings, name, value)

@@ -73,12 +73,15 @@ Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du cat
 
 | # | Action | Résultat attendu |
 | --- | --- | --- |
-| 42 | Bibliothèque, fiche de ReefKit Tools | Badge « Outil sans interface » ; bouton Installer ; aucun bouton Lancer |
-| 43 | Installer ReefKit Tools | Pas de bouton « Lancer » ni de croix ; badge « Outil sans interface » ; aucune entrée « ReefKit Tools » dans `Menu Démarrer\Programs\ReefKit` ; clic droit et « ⋯ » sans Lancer ni raccourci |
-| 44 | Section « Assistants IA » : « Copier » chaque ligne, coller dans un terminal ou le fichier de configuration d'un assistant | Le texte collé est celui du champ, avec le chemin permanent `…\ReefKit\bin\reefkit-tools\reefkit-tools.exe` entre guillemets (espaces et accents compris) ; le JSON est valide une fois placé dans `mcpServers` |
-| 45 | Installer Shrimp'It, revenir sur la fiche de l'outil | Shrimp'It passe de « non installée » à « installée (version…) » ; Claminder et OctoTap : « pas encore dans la bibliothèque » |
-| 46 | Publier une version plus récente, mettre à jour l'outil, puis lire de nouveau les commandes | Les commandes sont **identiques** ; `reefkit-tools --version` lancé par ce chemin donne la nouvelle version ; le dossier `%LOCALAPPDATA%\ReefKit\Tools` est intact ; la mise à jour passe même si un assistant garde le serveur ouvert |
-| 47 | Désinstaller l'outil | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé |
+| 42 | Ouvrir ReefKit sans ReefKit Tools | Icône de prise sous Accueil ; absent de la bibliothèque et de la liste des applications ; page avec « Installer », boutons de connexion inactifs |
+| 43 | Installer depuis la page | Ni « Lancer » ni « Fermer » ; aucune entrée dans `Menu Démarrer\Programs\ReefKit` ; les connecteurs apparaissent |
+| 44 | Connecter un assistant réel (après copie de sa configuration), puis le relancer | Confirmation avec fichiers et permissions ; sauvegarde dans `ReefKit\Backups\assistants` ; seule l'entrée `reefkit` ajoutée ; « Phrase de vérification » répond ; état « Connexion vérifiée » pour Claude Code et Grok Build seulement |
+| 45 | Déconnecter, puis « Restaurer une sauvegarde » | Seule l'entrée `reefkit` disparaît, puis revient ; autres serveurs et réglages intacts |
+| 46 | « Connecter plusieurs assistants » avec une configuration volontairement invalide | Rien coché d'avance ; l'assistant invalide échoue avec une explication, les autres sont configurés ; « Relancer les échecs » |
+| 47 | « Autres options » : prompt et configuration manuelle ; installer Shrimp'It pour la première fois | Chemin permanent, commandes et JSON/TOML valides ; bandeau de suggestion, « Plus tard » et « Ne plus afficher » respectés |
+| 47b | Connecteurs : désactiver puis réactiver ; « Autoriser les modifications » ; ajouter et retirer un dossier ; « Vérifier le fonctionnement » | L'état affiché suit ; autoriser demande une confirmation ; `reefkit-tools config show` concorde ; serveur MCP « OK » |
+| 48 | Publier une version plus récente, mettre à jour depuis la page | Point sur l'icône ; chemins copiés **identiques** ; `%LOCALAPPDATA%\ReefKit\Tools` intact |
+| 49 | Désinstaller | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé ; l'entrée sous Accueil reste |
 
 ## Vérifié pendant le développement (2026-11-08)
 

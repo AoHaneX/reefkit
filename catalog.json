@@ -365,6 +365,7 @@
     {
       "id": "reefkit-tools",
       "displayName": "ReefKit Tools",
+      "icon": "reefkit-tools.png",
       "description": "Outil sans interface : une ligne de commande et un serveur MCP locaux qui permettent à vos assistants IA, ou à vous-même dans un terminal, d'utiliser les applications ReefKit déjà installées.",
       "status": "available",
       "kind": "tool",

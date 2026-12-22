@@ -1,4 +1,5 @@
-"""GUI-less tools (kind "tool"): library rules, install / update / uninstall, data left alone, assistant commands."""
+"""GUI-less tools (kind "tool"): library rules, install / update / uninstall, data left alone, assistant texts,
+the ReefKit Tools command line and its own page."""
 
 from __future__ import annotations
 
@@ -6,13 +7,16 @@ import copy
 import gc
 import json
 import os
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QCheckBox, QFileDialog, QPushButton
 
-from reefkit_launcher.core import library, stable_path, tools
+from reefkit_launcher.core import stable_path, tools, tools_cli
 from reefkit_launcher.core.catalog import parse_catalog
 from reefkit_launcher.core.detection import Installation, Probes
 from reefkit_launcher.core.github import API
@@ -20,9 +24,13 @@ from reefkit_launcher.core.library import AppView, Status, manage_items, menu_it
 from reefkit_launcher.core.storage import Settings
 from reefkit_launcher.paths import AppPaths
 from reefkit_launcher.ui import controller as controller_module
+from reefkit_launcher.ui import dialogs
 from reefkit_launcher.ui.app_page import AppPage
 from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.main_window import MainWindow
+from reefkit_launcher.ui.navigation import Route
 from reefkit_launcher.ui.tool_panel import copy_text
+from reefkit_launcher.ui.tools_page import ToolsPage
 from tests.conftest import CATALOG_DATA, make_zip, release_payload, response, serve_release, sha
 from tests.test_ui_controller import wait_until
 
@@ -255,7 +263,6 @@ def test_command_strings_quote_the_path_and_keep_non_ascii():
     snippet = tools.json_snippet(AWKWARD)
     assert "\\\\Zoë Dupont\\\\" in snippet  # backslashes doubled, the accent not turned into \u00eb
     assert json.loads("{" + snippet + "}") == {"reefkit": {"command": str(AWKWARD), "args": ["mcp"]}}
-    assert [c.key for c in tools.connections(AWKWARD)] == ["mcp", "claude-code", "codex", "json"]
 
 
 def test_a_path_with_a_double_quote_is_refused():
@@ -283,40 +290,408 @@ def test_copy_text_uses_the_system_clipboard(qapp):
     assert QApplication.clipboard().text() == "claude mcp add reefkit"
 
 
+# --- the prompt and the manual setup -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("client", [*dict(tools.CLIENTS), tools.DETECT])
+def test_the_prompt_carries_the_path_and_the_safety_rules(client):
+    prompt = tools.connection_prompt(client, AWKWARD, "0.1.0")
+    assert str(AWKWARD) in prompt or json.dumps(str(AWKWARD), ensure_ascii=False) in prompt
+    for needed in (
+        "reefkit",
+        "mcp",
+        f'"{AWKWARD}" --version',
+        "0.1.0",
+        ".avant-reefkit",
+        "conserve tous les autres serveurs",
+        "doublons",
+        "doctor",
+        "reefkit_status",
+        "redémarr",
+        "N'autorise l'accès à aucun dossier",
+    ):
+        assert needed in prompt, needed
+    assert "add-dir" not in prompt and "approval" not in prompt  # nothing grants an access on its own
+
+
+def test_the_detect_prompt_names_every_client_and_asks_before_writing():
+    prompt = tools.connection_prompt(tools.DETECT, AWKWARD)
+    assert all(name in prompt for name in ("Claude Code", "Claude Desktop", "Codex", "Google Antigravity"))
+    assert "demande-moi lesquels" in prompt
+
+
+def test_manual_steps_give_valid_configurations():
+    codex = [step.text for step in tools.manual_steps("codex", AWKWARD) if step.text]
+    assert codex[0] == str(AWKWARD) and tools.codex_command(AWKWARD) in codex
+    table = tomllib.loads(tools.toml_config(AWKWARD))
+    assert table["mcp_servers"]["reefkit"] == {"command": str(AWKWARD), "args": ["mcp"]}
+    for client in ("claude-desktop", "antigravity", "other"):
+        assert tools.json_config(AWKWARD) in [step.text for step in tools.manual_steps(client, AWKWARD)]
+    assert json.loads(tools.json_config(AWKWARD))["mcpServers"]["reefkit"]["command"] == str(AWKWARD)
+    assert tools.claude_code_command(AWKWARD) in [s.text for s in tools.manual_steps("claude-code", AWKWARD)]
+
+
+# --- the command line of the installed tool ----------------------------------------------------------------
+
+
+ROWS = [
+    {"id": "shrimpit", "name": "Shrimp'It", "state": "available", "read_only": False, "tools": ["a", "b"]},
+    {"id": "claminder", "name": "Claminder", "state": "not_installed", "read_only": True, "tools": []},
+    {"id": "--help", "name": "injected", "state": "available"},
+]
+
+
+class FakeTool:
+    """Stands for ``subprocess.run`` on reefkit-tools.exe."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.options: dict = {}
+        self.dirs = ["C:\\Images avec espaces"]
+        self.fail: str | None = None
+
+    def __call__(self, command, **options):
+        args = command[1:]
+        self.calls.append(args)
+        self.options = options
+        if args == ["--version"]:
+            return subprocess.CompletedProcess(command, 0, "reefkit-tools 0.1.0\n", "")
+        if args == ["mcp"]:
+            answer = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": [{}, {}, {}]}})
+            return subprocess.CompletedProcess(command, 0, '{"id": 1}\n' + answer + "\n", "")
+        if self.fail and args[0] == self.fail:
+            return subprocess.CompletedProcess(command, 7, '{"error": {"message": "refusé"}}', "")
+        if args[:2] == ["connectors", "list"]:
+            payload: object = ROWS
+        elif args[:2] == ["config", "show"]:
+            payload = {"path": "C:/c.json", "connectors": {"shrimpit": {"allowed_dirs": self.dirs}}}
+        else:
+            payload = {}
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+
+def test_the_cli_is_read_without_a_shell_and_with_a_timeout(tmp_path):
+    fake = FakeTool()
+    cli = tools_cli.ToolsCli(AWKWARD, home=tmp_path, run=fake)
+    snapshot = cli.snapshot()
+    assert [c.id for c in snapshot.connectors] == ["shrimpit", "claminder"]  # an option-like id is dropped
+    assert snapshot.connectors[0].features == 2 and snapshot.connectors[1].features == 0
+    assert snapshot.connectors[1].state_label == "Non installé"
+    assert snapshot.allowed_dirs == ("C:\\Images avec espaces",)
+    assert "shell" not in fake.options and fake.options["timeout"] == tools_cli.TIMEOUT_S
+    assert fake.options["env"]["REEFKIT_TOOLS_HOME"] == str(tmp_path)  # a sandbox keeps its own configuration
+    assert cli.version() == "0.1.0" and cli.mcp_tool_count() == 3
+    folder = str(tmp_path / "Mes images & é")
+    cli.add_dir(folder)
+    assert fake.calls[-1] == ["config", "add-dir", folder, "--json"]
+    cli.set_read_only("claminder", False)
+    assert fake.calls[-1] == ["connectors", "read-only", "claminder", "off", "--json"]
+    for bad in (lambda: cli.add_dir("--help"), lambda: cli.set_enabled("--help", True)):
+        with pytest.raises(tools_cli.ToolsCliError):
+            bad()
+
+
+def test_cli_failures_become_readable_errors():
+    fake = FakeTool()
+    fake.fail = "connectors"
+    with pytest.raises(tools_cli.ToolsCliError, match="refusé"):
+        tools_cli.ToolsCli(AWKWARD, run=fake).snapshot()
+
+    def slow(command, **options):
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+
+    def absent(command, **options):
+        raise FileNotFoundError(command[0])
+
+    def garbage(command, **options):
+        return subprocess.CompletedProcess(command, 1, "boom", "")
+
+    for run in (slow, absent, garbage):
+        with pytest.raises(tools_cli.ToolsCliError):
+            tools_cli.ToolsCli(AWKWARD, run=run).snapshot()
+        with pytest.raises(tools_cli.ToolsCliError):
+            tools_cli.ToolsCli(AWKWARD, run=run).mcp_tool_count()
+
+
+def test_the_diagnosis_never_claims_an_assistant_is_connected(tmp_path):
+    exe = tmp_path / EXE
+    exe.write_bytes(b"MZ")
+    checks = tools_cli.diagnose(tools_cli.ToolsCli(exe, run=FakeTool()), "0.1.0")
+    assert [c.ok for c in checks] == [True, True, True, True, True, None]
+    assert "3 outil" in checks[3].detail and checks[4].detail == "1 sur 2"
+    missing = tools_cli.diagnose(tools_cli.ToolsCli(tmp_path / "gone.exe", run=FakeTool()), "0.1.0")
+    assert missing[-1].ok is False
+
+
+# --- navigation: an entry of its own, never an application of the library -------------------------------------
+
+
+def test_reefkit_tools_has_its_own_entry_under_home_and_no_tile(ctl, transport):
+    window = MainWindow(ctl, QIcon())
+    try:
+        side = window.sidebar
+        order = [side.layout().itemAt(i).widget() for i in range(side.layout().count())]
+        assert order.index(side.tools) == order.index(side.home) + 1
+        assert order[order.index(side.tools) + 1] is not side.apps_scroll  # the separator stays between them
+        assert not side.tools.isHidden() and side.tools.toolTip() == "ReefKit Tools"  # even when not installed
+        assert (side.tools.size(), side.tools.iconSize()) == (side.home.size(), side.home.iconSize())
+        assert TOOL_ID not in side.app_buttons and TOOL_ID not in side.order
+        assert TOOL_ID not in window.library.tiles and TOOL_ID not in ctl.app_order()
+        ctl.set_app_order([TOOL_ID, "shrimpit"])
+        assert TOOL_ID not in ctl.app_order()
+
+        side.tools.click()
+        assert window.stack.currentWidget() is window.tools_page and side.tools.isChecked()
+        window.go(Route.library())
+        window.go(Route.app(TOOL_ID))  # an old link to the application page
+        assert window.history.current == Route.tools() and window.stack.currentWidget() is window.tools_page
+        window.back()
+        assert window.stack.currentWidget() is window.library
+
+        publish(transport, "0.1.0")
+        ctl.check_updates(manual=True)
+        wait_until(lambda: not ctl.checking)
+        ctl.install(TOOL_ID)
+        wait_until(lambda: TOOL_ID not in ctl._tasks)
+        publish(transport, "0.2.0", exe=b"MZ-newer")
+        ctl.check_updates(manual=False)
+        wait_until(lambda: not ctl.checking)
+        assert "0.2.0" in side.tools.toolTip()  # the update is signalled on the entry
+    finally:
+        window._quitting = True
+        window.tray.hide()
+        window.hide()
+        window.deleteLater()
+
+
 # --- the page ------------------------------------------------------------------------------------------------------
 
 
-def test_the_tool_page_shows_commands_only_once_installed(ctl, transport):
-    page = AppPage(ctl)
-    page.show_app(TOOL_ID)
-    assert not page.kind_chip.isHidden() and not page.tool_panel.isHidden()
-    assert page.kind_chip.text() == "Outil sans interface"
-    assert page.tool_panel.rows == [] and page.secondary.isHidden()
-    assert page.primary.text() == "Indisponible" and not page.primary.isEnabled()  # no release known yet
+def buttons(page, text: str) -> list[QPushButton]:
+    return [b for b in page.findChildren(QPushButton) if b.text() == text and not b.isHidden()]
 
+
+def labels(page) -> list[str]:
+    return [label.text() for label in page.findChildren(type(page.version))]
+
+
+@pytest.fixture
+def page(ctl):
+    fake = FakeTool()
+    page = ToolsPage(ctl)
+    page.fake = fake
+    page.cli_factory = lambda executable, home=None: tools_cli.ToolsCli(executable, home=home, run=fake)
+    yield page
+    wait_until(lambda: not page.busy)
+    page.deleteLater()
+
+
+def settle(page) -> None:
+    wait_until(lambda: not page.busy and not page.assistants.busy)
+
+
+def test_before_installation_nothing_can_be_copied_and_nothing_is_run(page):
+    page.show_page()
+    settle(page)
+    assert page.primary.text() == "Rechercher la version à installer" and page.uninstall.isHidden()
+    assert page.assistants.prompt("codex") == "" and not page.check.isEnabled()
+    assert not page.assistants.connect_several.isEnabled() and not buttons(page, "Connecter")
+    assert "Shrimp'It : non installée" in labels(page)
+    assert page.fake.calls == []
+    assert not buttons(page, "Lancer") and not buttons(page, "×")
+
+
+def test_each_assistant_keeps_its_prompt_and_manual_setup(ctl, transport, page):
     install_tool(ctl, transport)
-    page.refresh()
+    page.show_page()
+    settle(page)
+    panel = page.assistants
     exe = ctl.launch_point(ctl.view(TOOL_ID))
-    assert exe == ctl.paths.bin / TOOL_ID / EXE
-    rows = page.tool_panel.rows
-    assert [row.field.text() for row in rows] == [c.text for c in tools.connections(exe)]
-    assert page.primary.isHidden() and page.close_button.isHidden()  # no « Lancer », no « × »
-    texts = [label.text() for label in page.tool_panel.findChildren(type(page.name))]
-    assert "Shrimp'It : non installée" in texts and "claminder : pas encore dans la bibliothèque" in texts
-    for row in rows:
-        row.button.click()
-        assert QApplication.clipboard().text() == row.field.text()
-    assert rows[0].button.text() == "Copié"
+    assert exe == ctl.paths.bin / TOOL_ID / EXE and panel.path_warning.isHidden()
+    entries = dict(panel.menu_entries("codex"))
+    assert "Déconnecter" not in entries and "Restaurer une sauvegarde" not in entries
+    entries["Copier le prompt de connexion"]()
+    assert QApplication.clipboard().text() == tools.connection_prompt("codex", exe, "0.1.0")
+    assert not panel.copied.isHidden()
+    entries["Configuration manuelle"]()
+    rows = [row for row in panel.command_rows() if row.text == tools.codex_command(exe)]
+    assert rows
+    rows[0].button.click()
+    assert QApplication.clipboard().text() == tools.codex_command(exe) and rows[0].button.text() == "Copié"
+    buttons(page, "Copier un prompt pour tous mes assistants")[0].click()
+    assert QApplication.clipboard().text() == tools.connection_prompt(tools.DETECT, exe, "0.1.0")
 
 
-def test_an_ordinary_app_page_has_no_tool_section(ctl):
+def test_an_assistant_is_connected_only_after_a_confirmation(ctl, transport, page, monkeypatch):
+    install_tool(ctl, transport)
+    panel = page.assistants
+    config = panel.env.home / ".codex" / "config.toml"
+    config.parent.mkdir(parents=True)
+    page.show_page()
+    settle(page)
+    assert "Non détecté" in labels(page) and "Disponible" in labels(page)
+
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: False)
+    buttons(page, "Connecter")[0].click()
+    settle(page)
+    assert not config.exists()
+
+    asked = []
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: asked.append(k.get("details", "")) or True)
+    buttons(page, "Connecter")[0].click()
+    settle(page)
+    exe = ctl.launch_point(ctl.view(TOOL_ID))
+    assert tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"]["reefkit"]["command"] == str(exe)
+    assert str(config) in asked[0] and "Permissions actuelles" in asked[0]
+    assert "Redémarrage nécessaire" in labels(page) and buttons(page, "Vérifier la connexion")
+
+    dict(panel.menu_entries("codex"))["Déconnecter"]()
+    settle(page)
+    assert "reefkit" not in config.read_text(encoding="utf-8")
+    dict(panel.menu_entries("codex"))["Restaurer une sauvegarde"]()
+    settle(page)
+    assert "[mcp_servers.reefkit]" in config.read_text(encoding="utf-8")
+
+
+def test_the_first_installation_offers_to_connect_several_and_nothing_is_ticked(ctl, transport):
+    window = MainWindow(ctl, QIcon())
+    page = window.tools_page
+    page.cli_factory = lambda executable, home=None: tools_cli.ToolsCli(executable, home=home, run=FakeTool())
+    home = page.assistants.env.home
+    try:
+        (home / ".codex").mkdir(parents=True)
+        (home / ".grok").mkdir()
+        (home / ".grok" / "config.toml").write_text("broken = [", encoding="utf-8")
+        window.show()
+        window.go(Route.tools())
+        install_tool(ctl, transport)
+        wait_until(lambda: page.assistants.dialog is not None)
+        settle(page)
+        dialog = page.assistants.dialog
+        assert ctl.settings.assistants_offered and set(dialog.boxes) == {"codex", "grok"}
+        assert not dialog.selected()
+
+        dialog.select_all.click()
+        dialog.connect_button.click()
+        wait_until(lambda: dialog.later.text() == "Fermer")
+        settle(page)
+        assert dialog.failed == ["grok"] and not dialog.retry.isHidden()
+        assert "Configuré" in dialog.results["codex"].text() and "Échec" in dialog.results["grok"].text()
+        assert "reefkit" in (home / ".codex" / "config.toml").read_text(encoding="utf-8")
+        assert (home / ".grok" / "config.toml").read_text(encoding="utf-8") == "broken = ["
+        dialog.reject()
+    finally:
+        window._quitting = True
+        window.tray.hide()
+        window.hide()
+        window.deleteLater()
+
+
+def test_an_installation_suggests_the_tool_once_and_remembers_the_answer(ctl):
+    window = MainWindow(ctl, QIcon())
+    try:
+        bar = window.suggestion
+        ctl.first_install.emit("shrimpit", True)  # an automatic task says nothing
+        assert bar.isHidden()
+        ctl.first_install.emit("shrimpit", False)
+        assert not bar.isHidden() and "Shrimp'It" in bar.heading.text() and bar.accept_button.text() == "Découvrir"
+        buttons(window, "Plus tard")[0].click()
+        assert bar.isHidden() and ctl.settings.tool_suggestion_after > "2026"
+        window._suggested = False  # a later session
+        ctl.first_install.emit("shrimpit", False)
+        assert bar.isHidden()
+
+        ctl.settings_path_check = Settings.load(ctl.paths.settings_file)
+        assert ctl.settings_path_check.tool_suggestion_after == ctl.settings.tool_suggestion_after
+        window.go(Route.settings())
+        window.settings_page.suggestions.setChecked(False)
+        window.settings_page.suggestions.setChecked(True)
+        assert ctl.settings.tool_suggestion_after == ""
+        ctl.first_install.emit("shrimpit", False)
+        buttons(window, "Découvrir")[0].click()
+        assert window.stack.currentWidget() is window.tools_page
+        window._suggested = False
+        ctl.first_install.emit("claminder", False)
+        buttons(window, "Ne plus afficher")[0].click()
+        assert not ctl.settings.tool_suggestions
+    finally:
+        window._quitting = True
+        window.tray.hide()
+        window.hide()
+        window.deleteLater()
+
+
+def test_a_compatible_application_says_so_on_demand(ctl):
     page = AppPage(ctl)
     page.show_app("shrimpit")
-    assert page.tool_panel.isHidden() and page.kind_chip.isHidden()
+    assert not page.assistant_link.isHidden() and page.assistant_info.isHidden()
+    page.assistant_link.click()
+    assert not page.assistant_info.isHidden() and "dossiers" in page.assistant_text.text()
+    opened = []
+    page.open_tools.connect(opened.append)
+    page.assistant_open.click()
+    assert opened == ["shrimpit"]
+    page.show_app("narwhave")
+    assert page.assistant_link.isHidden() and page.assistant_info.isHidden()
+    page.deleteLater()
 
 
-def test_tool_library_entry_is_part_of_the_filters(catalogue):
-    view = AppView(catalogue.get(TOOL_ID))
-    assert library.matches(view, "reefkit tools") and library.apply_filter([view], library.Filter.NOT_INSTALLED) == [
-        view
-    ]
+def test_connectors_are_asked_once_then_only_after_a_change(ctl, transport, page, monkeypatch):
+    install_tool(ctl, transport)
+    page.show_page()
+    wait_until(lambda: not page.busy)
+    calls = len(page.fake.calls)
+    page.show_page()
+    assert len(page.fake.calls) == calls  # opening the page again asks nothing
+    assert "Shrimp'It" in labels(page) and "Non installé" in labels(page)
+
+    buttons(page, "Désactiver")[0].click()
+    wait_until(lambda: not page.busy)
+    assert ["connectors", "disable", "shrimpit", "--json"] in page.fake.calls
+
+    # Granting writes asks first; refusing changes nothing.
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: False)
+
+    def writing():
+        return next(b for b in page.findChildren(QCheckBox) if b.text().endswith("— Claminder") and not b.isHidden())
+
+    assert not writing().isChecked()
+    writing().click()
+    wait_until(lambda: not page.busy)
+    assert not writing().isChecked()
+    assert not any(call[:2] == ["connectors", "read-only"] for call in page.fake.calls)
+    monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
+    writing().click()
+    wait_until(lambda: not page.busy)
+    assert ["connectors", "read-only", "claminder", "off", "--json"] in page.fake.calls
+
+    assert not buttons(page, "Retirer")  # the folders are folded away until asked
+    buttons(page, "1 dossier(s) autorisé(s) pour Shrimp'It")[0].click()
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(ctl.paths.home))
+    buttons(page, "Ajouter un dossier…")[0].click()
+    wait_until(lambda: not page.busy)
+    assert ["config", "add-dir", str(ctl.paths.home), "--json"] in page.fake.calls
+    buttons(page, "Retirer")[0].click()
+    wait_until(lambda: not page.busy)
+    assert ["config", "remove-dir", page.fake.dirs[0], "--json"] in page.fake.calls
+
+    page.fake.fail = "connectors"
+    page.refresh_connectors.click()
+    wait_until(lambda: not page.busy)
+    assert page.connectors_status.text() == "ReefKit Tools : refusé"
+
+    page.fake.fail = None
+    page.check.click()
+    wait_until(lambda: any("Serveur MCP opérationnel" in text for text in labels(page)))
+
+    ctl.uninstall(TOOL_ID)
+    wait_until(lambda: ctl.view(TOOL_ID).installation is None and TOOL_ID not in ctl._tasks)
+    page.refresh()
+    settle(page)
+    assert page.snapshot is None and page.assistants.prompt("codex") == ""
+
+
+def test_an_ordinary_app_page_has_no_tool_chip(ctl):
+    page = AppPage(ctl)
+    page.show_app("shrimpit")
+    assert page.kind_chip.isHidden()

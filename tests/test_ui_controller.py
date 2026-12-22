@@ -243,7 +243,6 @@ def test_main_window_navigation(ctl, transport):
         "narwhave",
         "squidlink",
         "coralpick",
-        "reefkit-tools",
         "future-app",
     }
     window.library.open_app.emit("shrimpit")

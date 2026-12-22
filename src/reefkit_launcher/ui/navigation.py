@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Route:
-    page: str  # library | app | settings
+    page: str  # library | tools | app | settings
     app_id: str | None = None
 
     @classmethod
@@ -17,6 +17,10 @@ class Route:
     @classmethod
     def settings(cls) -> Route:
         return cls("settings")
+
+    @classmethod
+    def tools(cls) -> Route:
+        return cls("tools")
 
     @classmethod
     def app(cls, app_id: str) -> Route:
