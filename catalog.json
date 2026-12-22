@@ -371,8 +371,8 @@
       "kind": "tool",
       "compatibleApps": [
         "shrimpit",
-        "claminder",
-        "octotap"
+        "octotap",
+        "coralpick"
       ],
       "developmentBuilds": false,
       "distribution": {

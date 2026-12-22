@@ -237,6 +237,12 @@ CONNECTORS = {
         "Aucun dossier à choisir : les fichiers sont écrits dans l'espace de ReefKit Tools.",
         "Préparez vos macros OctoTap avec votre assistant grâce à ReefKit Tools.",
     ),
+    "coralpick": ConnectorInfo(
+        "CoralPick",
+        "Extraire les couleurs d'une image, gérer vos palettes, vérifier un contraste et exporter un thème.",
+        "Les dossiers que vous choisissez pour les images et les exports ; remplacer une palette demande votre accord.",
+        "Créez et exportez vos palettes directement depuis votre assistant grâce à ReefKit Tools.",
+    ),
 }
 
 

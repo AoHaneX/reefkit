@@ -282,10 +282,10 @@ def test_compatible_apps_come_from_the_catalogue_and_the_detection(catalogue):
         "coralpick": AppView(catalogue.get("coralpick")),
     }
     found = {item.app_id: item for item in tools.compatible_apps(tool, views)}
-    assert list(found) == ["shrimpit", "claminder", "octotap"]
+    assert list(found) == ["shrimpit", "octotap", "coralpick"]
     assert found["shrimpit"].presence is tools.Presence.INSTALLED and found["shrimpit"].version == "1.3.0"
     assert found["shrimpit"].name == "Shrimp'It"
-    assert found["claminder"].presence is tools.Presence.NOT_IN_CATALOGUE
+    assert found["octotap"].presence is tools.Presence.NOT_IN_CATALOGUE
     views["shrimpit"] = AppView(catalogue.get("shrimpit"))
     assert tools.compatible_apps(tool, views)[0].presence is tools.Presence.NOT_INSTALLED
 
@@ -638,7 +638,7 @@ def test_an_installation_suggests_the_tool_once_and_remembers_the_answer(ctl):
         buttons(window, "Découvrir")[0].click()
         assert window.stack.currentWidget() is window.tools_page
         window._suggested = False
-        ctl.first_install.emit("claminder", False)
+        ctl.first_install.emit("coralpick", False)
         buttons(window, "Ne plus afficher")[0].click()
         assert not ctl.settings.tool_suggestions
     finally:
@@ -693,7 +693,7 @@ def test_connectors_are_asked_once_then_only_after_a_change(ctl, transport, page
     assert ["connectors", "read-only", "claminder", "off", "--json"] in page.fake.calls
 
     assert not buttons(page, "Retirer")  # the folders are folded away until asked
-    buttons(page, "1 dossier(s) autorisé(s) pour Shrimp'It")[0].click()
+    buttons(page, "1 dossier(s) autorisé(s) pour les images")[0].click()
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(ctl.paths.home))
     buttons(page, "Ajouter un dossier…")[0].click()
     wait_until(lambda: not page.busy)

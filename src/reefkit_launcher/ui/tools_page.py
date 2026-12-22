@@ -578,13 +578,13 @@ class ToolsPage(QWidget):
     def _add_folders(self) -> None:
         folders = self.snapshot.allowed_dirs
         if folders:
-            toggle = button(f"{len(folders)} dossier(s) autorisé(s) pour Shrimp'It", "link")
+            toggle = button(f"{len(folders)} dossier(s) autorisé(s) pour les images", "link")
             toggle.setCheckable(True)
             toggle.setChecked(self._folders_open)
             toggle.clicked.connect(self._toggle_folders)
             self.permissions_box.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
         else:
-            self.permissions_box.addWidget(muted("Aucun dossier autorisé : Shrimp'It ne peut lire aucune image."))
+            self.permissions_box.addWidget(muted("Aucun dossier autorisé : aucune image n'est lisible."))
         for folder in folders if self._folders_open else ():
             row = QWidget()
             line = QHBoxLayout(row)
@@ -619,7 +619,7 @@ class ToolsPage(QWidget):
         self.load(lambda cli: cli.set_read_only(connector.id, read_only))
 
     def _add_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Autoriser un dossier pour Shrimp'It", str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, "Autoriser un dossier", str(Path.home()))
         if folder:
             native = str(Path(folder))
             self.load(lambda cli: cli.add_dir(native))
