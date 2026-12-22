@@ -254,7 +254,10 @@ class ToolsCli:
         self._json("connectors", "read-only", self._id(connector), "on" if read_only else "off")
 
     def add_dir(self, folder: str) -> None:
-        self._json("config", "add-dir", self._folder(folder))
+        folder = self._folder(folder)
+        if Path(folder) == Path(Path(folder).anchor):
+            raise ToolsCliError("Un disque entier ne peut pas être autorisé : choisissez un dossier.")
+        self._json("config", "add-dir", folder)
 
     def remove_dir(self, folder: str) -> None:
         self._json("config", "remove-dir", self._folder(folder))
@@ -263,6 +266,4 @@ class ToolsCli:
     def _folder(folder: str) -> str:
         if not Path(folder).is_absolute():  # also keeps a value from being read as an option
             raise ToolsCliError("Choisissez un dossier avec son chemin complet.")
-        if Path(folder) == Path(Path(folder).anchor):
-            raise ToolsCliError("Un disque entier ne peut pas être autorisé : choisissez un dossier.")
         return folder

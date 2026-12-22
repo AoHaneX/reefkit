@@ -281,7 +281,10 @@ class Backups:
         folder = self.root / assistant
         return sorted(p for p in folder.iterdir() if (p / "manifest.json").is_file()) if folder.is_dir() else []
 
-    def create(self, assistant: str, documents: list[Document], names: list[str]) -> Path:
+    def create(
+        self, assistant: str, documents: list[Document], names: list[str], fields: dict[str, list[str]] | None = None
+    ) -> Path:
+        """``names``: the server entries about to change; ``fields``: per file, other top-level members."""
         folder = self.root / assistant / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         folder.mkdir(parents=True, exist_ok=True)
         files = []
@@ -290,7 +293,7 @@ class Backups:
             if copy_name:
                 (folder / copy_name).write_bytes(document.raw)
             files.append({"path": str(document.path), "copy": copy_name, "after": None})
-        self._save(folder, {"names": names, "files": files})
+        self._save(folder, {"names": names, "fields": fields or {}, "files": files})
         for old in self._folders(assistant)[:-KEPT_BACKUPS]:  # only ever our own copies
             for item in old.iterdir():
                 item.unlink()
@@ -328,7 +331,8 @@ class Backups:
             path = Path(item["path"])
             previous = (folder / item["copy"]).read_bytes() if item["copy"] else None
             plan.append((path, previous, _digest(_bytes(path)) == item["after"]))
-        undo = self.create(assistant, [read(path) for path, _, _ in plan], manifest["names"])
+        fields = manifest.get("fields", {})
+        undo = self.create(assistant, [read(path) for path, _, _ in plan], manifest["names"], fields)
         for path, previous, untouched in plan:
             current = read(path)
             if untouched:
@@ -339,6 +343,12 @@ class Backups:
                 continue
             text = (previous or b"").decode("utf-8-sig")
             old = Document(path, previous, text, _parse(path, text))
+            if str(path) in fields:  # an extension's switch, beside preferences the user may have changed
+                data = {**current.data, **{key: old.data[key] for key in fields[str(path)] if key in old.data}}
+                for key in set(fields[str(path)]) - set(old.data):
+                    data.pop(key, None)
+                write(current, _json_text(current, data))
+                continue
             changes = [
                 Change(name, old.servers.get(name), toml_block(text, name) if old.toml else None)
                 for name in manifest["names"]

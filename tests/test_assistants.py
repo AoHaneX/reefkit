@@ -246,3 +246,34 @@ def test_every_claude_desktop_profile_found_is_written(env, exe, backups):
     assert assistants.connect(env, assistant("claude-desktop"), exe, backups)
     for path in (documented, store / "claude_desktop_config.json"):
         assert json.loads(path.read_text("utf-8"))["mcpServers"]["reefkit"]["command"] == str(exe)
+
+
+def test_a_failure_on_a_later_file_keeps_what_was_written_to_the_earlier_one(env, exe, backups, monkeypatch):
+    store = env.local / "Claude-Data" / "claude_abc" / "claude_desktop_config.json"
+    documented = put(env.appdata / "Claude" / "claude_desktop_config.json", {"preferences": {"a": 1}})
+    put(store, {})
+    real = mcp_config.write
+
+    def second_fails(document, text):
+        if document.path == store:
+            put(documented, {**json.loads(documented.read_text("utf-8")), "added": True})  # the client, meanwhile
+            raise ConfigError("Écriture refusée")
+        real(document, text)
+
+    monkeypatch.setattr(mcp_config, "write", second_fails)
+    monkeypatch.setattr(assistants.mcp_config, "write", second_fails)
+    with pytest.raises(ConfigError, match="refusée"):
+        assistants.connect(env, assistant("claude-desktop"), exe, backups)
+    data = json.loads(documented.read_text("utf-8"))
+    assert data["added"] and data["preferences"] == {"a": 1} and "reefkit" not in data.get("mcpServers", {})
+
+
+def test_restoring_switches_an_extension_back_on_even_after_other_changes(env, exe, backups):
+    config = put(env.appdata / "Claude" / "claude_desktop_config.json", {"preferences": {}})
+    switch = put(config.parent / "Claude Extensions Settings" / "local.shrimpit.json", {"isEnabled": True})
+    item = assistant("claude-desktop")
+    assert assistants.disable_duplicates(env, item, backups) == 1
+    assert json.loads(switch.read_text("utf-8"))["isEnabled"] is False
+    put(switch, {"isEnabled": False, "userConfig": {"folder": "kept"}})
+    backups.restore(item.key)
+    assert json.loads(switch.read_text("utf-8")) == {"isEnabled": True, "userConfig": {"folder": "kept"}}

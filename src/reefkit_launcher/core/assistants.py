@@ -355,35 +355,44 @@ def _remove_command(item: Assistant, cli: str) -> list[str]:
     return [cli, "mcp", "remove", *scope, SERVER_NAME]
 
 
-def _put_back(documents: list[Document]) -> None:
-    """After a failed client command: only our entry goes back, the client may have written other things."""
-    for document in documents:
-        current = mcp_config.read(document.path)
-        old = document.servers.get(SERVER_NAME)
-        block = mcp_config.toml_block(document.text, SERVER_NAME) if document.toml else None
-        if current.servers.get(SERVER_NAME) != old:
-            mcp_config.write(current, mcp_config.apply(current, [Change(SERVER_NAME, old, block)]))
+def _put_back(document: Document, names: list[str]) -> None:
+    """Only our entries go back: the client may have written other things meanwhile."""
+    current = mcp_config.read(document.path)
+    changes = [
+        Change(name, document.servers.get(name), mcp_config.toml_block(document.text, name) if document.toml else None)
+        for name in names
+        if current.servers.get(name) != document.servers.get(name)
+    ]
+    if changes:
+        mcp_config.write(current, mcp_config.apply(current, changes))
 
 
-def _rollback(documents: list[Document]) -> None:
-    for document in documents:
-        if document.raw is None:
+def _undo(document: Document, ours: bytes, names: list[str]) -> None:
+    """The exact previous file when it is still as we left it, else only our entries."""
+    try:
+        if mcp_config.read(document.path).raw != ours:
+            _put_back(document, names)
+        elif document.raw is None:
             document.path.unlink(missing_ok=True)
         else:
             document.path.write_bytes(document.raw)
+    except (ConfigError, OSError):
+        log.warning("assistant.undo_failed file=%s", document.path.name)
 
 
 def _write_all(documents: list[Document], changes: Callable[[Document], list[Change]]) -> None:
     """Every file or none: what was already written is put back if a later one fails."""
-    texts = [(document, mcp_config.apply(document, changes(document))) for document in documents]
-    written: list[Document] = []
+    planned = [(document, changes(document)) for document in documents]
+    texts = [(document, wanted, mcp_config.apply(document, wanted)) for document, wanted in planned]
+    written: list[tuple[Document, bytes, list[str]]] = []
     try:
-        for document, text in texts:
+        for document, wanted, text in texts:
             if text != document.text:
                 mcp_config.write(document, text)
-                written.append(document)
+                written.append((document, mcp_config.read(document.path).raw, [change.name for change in wanted]))
     except ConfigError:
-        _rollback(written)
+        for document, ours, names in written:
+            _undo(document, ours, names)
         raise
 
 
@@ -406,7 +415,8 @@ def connect(env: Environment, item: Assistant, executable: Path, backups: Backup
             if done.returncode or not entry_ok(entry, executable):
                 raise ConfigError("La commande officielle de l'assistant a échoué : rien n'est conservé.")
         except ConfigError:
-            _put_back(documents)
+            for document in documents:
+                _put_back(document, [SERVER_NAME])
             raise
     else:
         _write_all(
@@ -429,7 +439,8 @@ def disconnect(env: Environment, item: Assistant, backups: Backups, custom: str 
     if cli:
         done = _run_cli(env, _remove_command(item, cli))
         if done.returncode or mcp_config.read(documents[0].path).servers.get(SERVER_NAME) is not None:
-            _put_back(documents)
+            for document in documents:
+                _put_back(document, [SERVER_NAME])
             raise ConfigError("La commande officielle de l'assistant a échoué : rien n'est modifié.")
     else:
         _write_all(holding, lambda d: [Change(SERVER_NAME, None)])
@@ -446,7 +457,8 @@ def disable_duplicates(env: Environment, item: Assistant, backups: Backups, cust
         return 0
     extensions = [mcp_config.read(d.path) for d in found if d.extension]
     names = [d.name for d in found if not d.extension]
-    folder = backups.create(item.key, [*documents, *extensions], names)
+    switches = {str(extension.path): ["isEnabled"] for extension in extensions}
+    folder = backups.create(item.key, [*documents, *extensions], names, switches)
 
     def changes(document: Document) -> list[Change]:
         result = []
