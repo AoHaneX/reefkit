@@ -386,7 +386,14 @@ def test_the_cli_is_read_without_a_shell_and_with_a_timeout(tmp_path):
     assert fake.calls[-1] == ["config", "add-dir", folder, "--json"]
     cli.set_read_only("claminder", False)
     assert fake.calls[-1] == ["connectors", "read-only", "claminder", "off", "--json"]
-    for bad in (lambda: cli.add_dir("--help"), lambda: cli.set_enabled("--help", True)):
+    drive = Path(tmp_path.anchor)
+    cli.remove_dir(str(drive))  # a whole drive authorised elsewhere can still be revoked
+    assert fake.calls[-1] == ["config", "remove-dir", str(drive), "--json"]
+    for bad in (
+        lambda: cli.add_dir("--help"),
+        lambda: cli.add_dir(str(drive)),
+        lambda: cli.set_enabled("--help", True),
+    ):
         with pytest.raises(tools_cli.ToolsCliError):
             bad()
 
