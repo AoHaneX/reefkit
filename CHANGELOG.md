@@ -6,6 +6,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ### Ajouté
 
+- La page ReefKit Tools présente CoralPick parmi les applications utilisables par un assistant. Claminder, pas encore
+  publié, n'y est plus annoncé.
 - Page dédiée **ReefKit Tools** : entrée fixe sous Accueil (visible même sans installation), installation et mises à
   jour, connecteurs, permissions, diagnostic (vrai échange MCP), options avancées.
 - **Connexion automatique des assistants IA** (Claude Code, Claude Desktop, Codex, Google Antigravity, Grok Build) :
