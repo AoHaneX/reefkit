@@ -45,8 +45,20 @@ CloseApplications=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+french.ToolsGroup=Assistants IA :
+english.ToolsGroup=AI assistants:
+french.ToolsTask=Installer ReefKit Tools au premier lancement (téléchargé depuis Internet)
+english.ToolsTask=Install ReefKit Tools at first launch (downloaded from the Internet)
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; Ticked by default, and only offered on a first installation: an update never brings back a removed tool.
+Name: "reefkittools"; Description: "{cm:ToolsTask}"; GroupDescription: "{cm:ToolsGroup}"; Check: IsFirstInstall
+
+[Registry]
+; Read and erased by the launcher at its next start, which downloads the tool with its usual verification.
+Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "InstallTools"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: reefkittools
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
@@ -62,6 +74,23 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  FirstInstall: Boolean;
+
+function InitializeSetup: Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7FC9E222-77EC-40C3-B5AC-4D40F7765988}_is1';
+  FirstInstall := not (RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key));
+  Result := True;
+end;
+
+function IsFirstInstall: Boolean;
+begin
+  Result := FirstInstall;
+end;
+
 // Uninstalling removes the "start with Windows" entry the launcher may have created.
 // %LOCALAPPDATA%\ReefKit (settings, cache and the applications ReefKit installed) is kept on purpose.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

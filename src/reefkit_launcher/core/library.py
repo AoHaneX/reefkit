@@ -243,7 +243,8 @@ def manage_items(
 ) -> list[MenuItem]:
     """The « ⋯ » menu of the details page: secondary actions only, impossible ones left out.
 
-    « Lancer » and « Mettre à jour » stay on the page itself, so they are never repeated here.
+    « Lancer » and « Mettre à jour » stay on the page itself, so they are never repeated here. A tool's page
+    has no version history block: its menu also searches for updates and opens the release notes.
     """
     busy = view.task is not None
     items: list[MenuItem] = []
@@ -257,6 +258,11 @@ def manage_items(
         items.append(MenuItem("github", "Voir sur GitHub"))
     if installation is not None and uninstall_reason is None:
         items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", not busy, "Opération en cours" if busy else "")]
+    if view.app.is_tool:
+        versions = [MenuItem("check", "Vérifier les mises à jour")]
+        if has_repository:
+            versions.append(MenuItem("history", "Notes de version"))
+        items = versions + ([SEPARATOR] if items else []) + items
     return items
 
 

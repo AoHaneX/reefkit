@@ -14,9 +14,10 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QCheckBox, QFileDialog, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QFileDialog, QFrame, QPushButton
 
-from reefkit_launcher.core import stable_path, tools, tools_cli
+from reefkit_launcher.core import stable_path, tools, tools_cli, windows
+from reefkit_launcher.core.assistants import ASSISTANTS
 from reefkit_launcher.core.catalog import parse_catalog
 from reefkit_launcher.core.detection import Installation, Probes
 from reefkit_launcher.core.github import API
@@ -31,6 +32,7 @@ from reefkit_launcher.ui.main_window import MainWindow
 from reefkit_launcher.ui.navigation import Route
 from reefkit_launcher.ui.tool_panel import copy_text
 from reefkit_launcher.ui.tools_page import ToolsPage
+from reefkit_launcher.ui.widgets import default_logo
 from tests.conftest import CATALOG_DATA, make_zip, release_payload, response, serve_release, sha
 from tests.test_ui_controller import wait_until
 
@@ -146,6 +148,9 @@ def test_a_tool_never_offers_launch_or_a_shortcut(catalogue):
     keys = {item.key for item in menu_items(view, running=2)}
     assert keys == {"open", "update", "history", "uninstall", "-"}  # no launch, no close
     assert "shortcut" not in {item.key for item in manage_items(view)}
+    # Its « ⋯ » menu carries what its page has no button for.
+    assert [item.key for item in manage_items(view)] == ["check", "history", "-", "folder", "github", "-", "uninstall"]
+    assert [item.key for item in manage_items(AppView(tool))] == ["check", "history", "-", "github"]
     # The same installed state for an ordinary application keeps all of them.
     plain = installed_view(app, "1.3.0")
     assert primary_action(plain).key == "launch"
@@ -500,7 +505,7 @@ def settle(page) -> None:
 def test_before_installation_nothing_can_be_copied_and_nothing_is_run(page):
     page.show_page()
     settle(page)
-    assert page.primary.text() == "Rechercher la version à installer" and page.uninstall.isHidden()
+    assert page.primary.text() == "Rechercher la version à installer" and not page.manage_button.isHidden()
     assert page.assistants.prompt("codex") == "" and not page.check.isEnabled()
     assert not page.assistants.connect_several.isEnabled() and not buttons(page, "Connecter")
     assert "Shrimp'It : non installée" in labels(page)
@@ -525,7 +530,10 @@ def test_each_assistant_keeps_its_prompt_and_manual_setup(ctl, transport, page):
     assert rows
     rows[0].button.click()
     assert QApplication.clipboard().text() == tools.codex_command(exe) and rows[0].button.text() == "Copié"
-    buttons(page, "Copier un prompt pour tous mes assistants")[0].click()
+    panel.open_group()
+    panel.dialog.prompt_link.click()
+    assert not panel.dialog.copied.isHidden()
+    panel.dialog.reject()
     assert QApplication.clipboard().text() == tools.connection_prompt(tools.DETECT, exe, "0.1.0")
 
 
@@ -714,3 +722,75 @@ def test_an_ordinary_app_page_has_no_tool_chip(ctl):
     page = AppPage(ctl)
     page.show_app("shrimpit")
     assert page.kind_chip.isHidden()
+
+
+def test_the_groups_fold_away_and_stay_folded(ctl, transport, page):
+    install_tool(ctl, transport)
+    panel = page.assistants
+    (panel.env.home / ".codex").mkdir(parents=True)
+    page.refresh()
+    panel.detect()
+    settle(page)
+
+    def heading(start):
+        return next(b for b in panel.findChildren(QPushButton, "group") if b.text().startswith(start))
+
+    def card(key):
+        return next(f for f in panel.findChildren(QFrame) if f.property("assistant") == key)
+
+    assert heading("Installés").text() == "Installés sur ce PC (1)"
+    assert not card("codex").isHidden() and card("codex").parent() is not card("grok").parent()
+    heading("Non installés").click()
+    assert card("grok").parent().isHidden() and not card("codex").parent().isHidden()
+    assert ctl.settings.assistant_groups_closed == ["others"]
+    panel.refresh()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert card("grok").parent().isHidden()
+    heading("Non installés").click()
+    assert not card("grok").parent().isHidden() and ctl.settings.assistant_groups_closed == []
+
+
+def test_every_assistant_has_its_own_default_image(qapp):
+    keys = [*(item.key for item in ASSISTANTS), "other"]
+    images = [default_logo(key, 36).toImage() for key in keys]
+    assert all(image != default_logo("", 36).toImage() for image in images)  # something is drawn
+    assert all(images.count(image) == 1 for image in images)
+
+
+def test_the_installer_box_installs_the_tool_once(ctl, transport):
+    ctl.settings.tool_install_requested = True
+    ctl.check_updates(manual=False)  # nothing published yet: the request waits
+    wait_until(lambda: not ctl.checking)
+    assert ctl.settings.tool_install_requested and ctl.view(TOOL_ID).installation is None
+    publish(transport, "0.1.0")
+    ctl.check_updates(manual=False)
+    wait_until(lambda: ctl.view(TOOL_ID).installation is not None and ctl.view(TOOL_ID).task is None)
+    assert not ctl.settings.tool_install_requested
+    ctl.uninstall(TOOL_ID)
+    wait_until(lambda: ctl.view(TOOL_ID).installation is None and ctl.view(TOOL_ID).task is None)
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    assert ctl.view(TOOL_ID).installation is None and ctl.view(TOOL_ID).task is None
+
+
+def test_the_installer_and_the_launcher_agree_on_the_request():
+    script = (Path(__file__).parents[1] / "packaging" / "reefkit.iss").read_text(encoding="utf-8-sig")
+    assert f'Subkey: "{windows.SETUP_KEY}"; ValueType: string; ValueName: "InstallTools"' in script
+
+
+def test_the_journal_button_opens_the_latest_log_and_the_menu_the_others(ctl, transport, page, monkeypatch):
+    install_tool(ctl, transport)
+    opened, shown = [], []
+    monkeypatch.setattr(windows, "open_folder", opened.append)
+    monkeypatch.setattr(windows, "reveal", shown.append)
+    folder = tools_cli.log_dir(page.cli().env)
+    folder.mkdir(parents=True, exist_ok=True)
+    for age, name in enumerate(("octotap", "shrimpit")):
+        (folder / f"{name}.log").write_text("x", encoding="utf-8")
+        os.utime(folder / f"{name}.log", (1_000 + age, 1_000 + age))
+    page._open_log()
+    assert [path.name for path in opened] == ["shrimpit.log"]
+    actions = {action.text(): action for action in page.log_menu().actions() if action.text()}
+    assert list(actions) == ["Journal de Shrimp'It", "Journal de OctoTap", "Ouvrir l'emplacement du fichier"]
+    actions["Ouvrir l'emplacement du fichier"].trigger()
+    assert [path.name for path in shown] == ["shrimpit.log"]

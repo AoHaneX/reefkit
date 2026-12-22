@@ -32,12 +32,25 @@ from reefkit_launcher.core.tools_cli import Snapshot
 from reefkit_launcher.paths import is_sandbox
 from reefkit_launcher.ui import dialogs, theme
 from reefkit_launcher.ui.tool_panel import CommandRow, copy_text, muted, text_view
-from reefkit_launcher.ui.widgets import Chip, Label, breakable, button, clear, flow, line_icon, monogram, title
+from reefkit_launcher.ui.widgets import (
+    Chip,
+    Label,
+    breakable,
+    button,
+    clear,
+    default_logo,
+    flow,
+    line_icon,
+    refresh_button,
+    split_row,
+    title,
+)
 
 COPIED_MESSAGE = "Prompt copié ! Collez-le dans votre assistant IA."
 COPIED_MS = 5000
 OTHER = "other"
 ICON_SIZE = 36
+MAIN_WIDTH = 170  # « Vérifier la connexion », « Connecter » and « Réparer » share it
 TONES = {
     State.NOT_DETECTED: "",
     State.AVAILABLE: "",
@@ -97,11 +110,9 @@ class AssistantsPanel(QFrame):
         )
         self.connect_several = button("Connecter plusieurs assistants…")
         self.connect_several.clicked.connect(self.open_group)
-        self.detect_button = button("Actualiser la détection", "link")
+        self.detect_button = refresh_button("Actualiser la détection")
         self.detect_button.clicked.connect(self.detect)
-        self.all_prompt = button("Copier un prompt pour tous mes assistants", "link")
-        self.all_prompt.clicked.connect(lambda: self.copy_prompt(tools.DETECT))
-        box.addWidget(flow(self.connect_several, self.detect_button, self.all_prompt))
+        box.addWidget(flow(self.connect_several, self.detect_button))
         self.hint = muted("")
         box.addWidget(self.hint)
         self.copied = Label(COPIED_MESSAGE)
@@ -153,20 +164,51 @@ class AssistantsPanel(QFrame):
             )
         self.path_warning.setText(warning)
         self.path_warning.setVisible(bool(warning))
-        self.all_prompt.setVisible(ready)
         self.connect_several.setEnabled(ready and not self.busy and bool(self.statuses))
         self.detect_button.setEnabled(not self.busy)
         clear(self.cards)
+        installed, others = [], []
         for item in ASSISTANTS:
             status = self.statuses.get(item.key)
             if status is not None and (ready or status.present):
-                self.cards.addWidget(self._card(item.key, item.label, status))
+                (installed if status.present else others).append(self._card(item.key, item.label, status))
         if ready:
-            self.cards.addWidget(self._other_card())
+            others.append(self._other_card())
+        self._group("installed", "Installés sur ce PC", installed)
+        self._group("others", "Non installés et autres", others)
         if not ready:
             self.copied.hide()
             if self.help is not None:
                 self.help.close()
+
+    def _group(self, key: str, label: str, cards: list[QFrame]) -> None:
+        """Cards under a heading that folds them away; open until the user closes it, then remembered."""
+        if not cards:
+            return
+        heading = button(f"{label} ({len(cards)})", "group")
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(self.cards.spacing())
+        for card in cards:
+            column.addWidget(card)
+
+        def show(closed: bool) -> None:
+            heading.setIcon(line_icon("chevron-right" if closed else "chevron-down"))
+            heading.setAccessibleDescription("Groupe replié" if closed else "Groupe ouvert")
+            body.setVisible(not closed)
+
+        def toggle() -> None:
+            folded = self.controller.settings.assistant_groups_closed
+            closed = key not in folded
+            folded.append(key) if closed else folded.remove(key)
+            self.controller.save_settings()
+            show(closed)
+
+        heading.clicked.connect(toggle)
+        self.cards.addWidget(heading)
+        self.cards.addWidget(body)
+        show(key in self.controller.settings.assistant_groups_closed)
 
     def detect(self) -> None:
         """Look for the assistants again (a few files, in a worker)."""
@@ -219,7 +261,7 @@ class AssistantsPanel(QFrame):
 
     # --- cards ----------------------------------------------------------------------------------------
 
-    def _logo(self, key: str, name: str) -> Label:
+    def _logo(self, key: str) -> Label:
         ratio = self.devicePixelRatioF()
         side = round(ICON_SIZE * ratio)
         source, pixmap = self.icons.get(key), QPixmap()
@@ -232,14 +274,14 @@ class AssistantsPanel(QFrame):
         elif source is not None:
             pixmap = QFileIconProvider().icon(QFileInfo(str(source))).pixmap(QSize(ICON_SIZE, ICON_SIZE), ratio)
         if pixmap.isNull():
-            pixmap = monogram(name, side)
+            pixmap = default_logo(key, side)
             pixmap.setDevicePixelRatio(ratio)
         logo = Label(alignment=Qt.AlignmentFlag.AlignCenter)
         logo.setFixedSize(ICON_SIZE, ICON_SIZE)
         logo.setPixmap(pixmap)
         return logo
 
-    def _frame(self, key: str, name: str) -> tuple[QFrame, QVBoxLayout]:
+    def _frame(self, key: str) -> tuple[QFrame, QVBoxLayout]:
         """A card: the logo on the left, everything else in a column beside it."""
         frame = QFrame()
         frame.setObjectName("panel")
@@ -247,32 +289,25 @@ class AssistantsPanel(QFrame):
         row = QHBoxLayout(frame)
         row.setContentsMargins(14, 12, 14, 12)
         row.setSpacing(14)
-        row.addWidget(self._logo(key, name), 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(self._logo(key), 0, Qt.AlignmentFlag.AlignTop)
         layout = QVBoxLayout()
         layout.setSpacing(8)
         row.addLayout(layout, 1)
         return frame, layout
 
     def _card(self, key: str, label: str, status: Status) -> QFrame:
-        frame, layout = self._frame(key, label)
+        frame, layout = self._frame(key)
         state = self.state_of(status)
-        head = QHBoxLayout()
-        head.setSpacing(8)
         name = Label(label)
         name.setObjectName("fieldValue")
-        head.addWidget(name)
-        head.addWidget(Chip(state.value, TONES[state]))
-        head.addStretch()
         more = button("", "manage")  # « ⋯ » drawn as an icon, as on the application pages
         more.setIcon(line_icon("more", "text.primary"))
         more.setIconSize(QSize(20, 20))
-        more.setFixedSize(34, 30)
+        more.setFixedSize(38, 38)  # as high as the buttons: every card has the same first line
         more.setToolTip(f"Autres options — {label}")
         more.setAccessibleName(f"Autres options — {label}")
         more.setEnabled(not self.busy)
         more.clicked.connect(lambda _=False, k=key, anchor=more: self._show_menu(k, anchor))
-        head.addWidget(more)
-        layout.addLayout(head)
         notes = [status.problem, self.messages.get(key, "")]
         shared = assistant(key).reads
         if state not in CONNECTED and shared and self.statuses[shared].configured:
@@ -289,6 +324,7 @@ class AssistantsPanel(QFrame):
 
         ready = self.executable() is not None
         controls: list[QWidget] = []
+        doubles = None
         if status.present:
             if state in (State.AVAILABLE, State.NOT_CONFIGURED):
                 main = button("Connecter", "accent")
@@ -303,6 +339,7 @@ class AssistantsPanel(QFrame):
                 main = None
             if main is not None:
                 main.setEnabled(ready and not self.busy)
+                main.setMinimumWidth(MAIN_WIDTH)
                 controls.append(main)
             if status.configured:
                 leave = button("Déconnecter", "danger")
@@ -310,25 +347,25 @@ class AssistantsPanel(QFrame):
                 leave.clicked.connect(lambda _=False, k=key: self.disconnect(k))
                 controls.append(leave)
             if status.duplicates:
-                doubles = button("Désactiver le doublon…")
+                doubles = button("Désactiver le doublon…", "danger")
                 doubles.setEnabled(not self.busy)
                 doubles.clicked.connect(lambda _=False, k=key: self.disable_duplicates(k))
-                controls.append(doubles)
-        if controls:
-            layout.addWidget(flow(*controls))
+        # The main action is last, next to « ⋯ »: it lines up from one card to the next.
+        layout.insertWidget(0, split_row([name, Chip(state.value, TONES[state])], [*reversed(controls), more]))
+        if doubles is not None:  # under the line that explains it; the first line stays short
+            layout.addWidget(doubles, 0, Qt.AlignmentFlag.AlignRight)
         return frame
 
     def _other_card(self) -> QFrame:
-        frame, layout = self._frame(OTHER, "+")
+        frame, layout = self._frame(OTHER)
         name = Label("Autre assistant")
         name.setObjectName("fieldValue")
-        layout.addWidget(name)
-        layout.addWidget(muted("Pour une application installée sur ce PC qui accepte les serveurs MCP."))
         prompt = button("Copier le prompt de connexion")
         prompt.clicked.connect(lambda: self.copy_prompt(OTHER))
         manual = button("Configuration manuelle")
         manual.clicked.connect(lambda: self.show_detail(OTHER, "manual"))
-        layout.addWidget(flow(prompt, manual))
+        layout.addWidget(split_row([name], [prompt, manual]))
+        layout.addWidget(muted("Pour une application installée sur ce PC qui accepte les serveurs MCP."))
         return frame
 
     def menu_entries(self, key: str) -> list[tuple[str, Callable[[], None]] | None]:
@@ -600,7 +637,7 @@ class HelpDialog(QDialog):
         self.body.setSpacing(10)
         self.body.addStretch()
         outer.addWidget(scroll, 1)
-        close = button("Fermer")
+        close = button("Fermer", "danger")
         close.clicked.connect(self.accept)
         outer.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
         self.scroll, self.close_button = scroll, close
@@ -679,6 +716,13 @@ class ConnectDialog(QDialog):
         self.later = button("Plus tard")
         self.later.clicked.connect(self.reject)
         box.addWidget(flow(self.connect_button, self.retry, self.later))
+        # The other way round, for who prefers it or when ReefKit cannot write: the assistant does the work.
+        self.prompt_link = button("Ou copier un prompt pour que mon assistant IA s'en charge", "link")
+        self.prompt_link.clicked.connect(self.copy_prompt)
+        box.addWidget(self.prompt_link, 0, Qt.AlignmentFlag.AlignLeft)
+        self.copied = muted(COPIED_MESSAGE)
+        self.copied.hide()
+        box.addWidget(self.copied)
         self.failed: list[str] = []
 
     def _tick(self, value: bool) -> None:
@@ -692,6 +736,10 @@ class ConnectDialog(QDialog):
     def _say(self, key: str, text: str) -> None:
         self.results[key].setText(text)
         self.results[key].show()
+
+    def copy_prompt(self) -> None:
+        self.panel.copy_prompt(tools.DETECT)
+        self.copied.show()  # the panel's own message is behind this window
 
     def run(self, keys: list[str]) -> None:
         executable = self.panel.executable()

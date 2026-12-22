@@ -24,6 +24,7 @@ from reefkit_launcher.ui.navigation import Route
 from reefkit_launcher.ui.widgets import Label, app_pixmap, asset_icon, badge_dot
 
 ICON_SIZE = 40
+COLUMN = theme.NAV_HEIGHT + 8  # width of a rail button; the logo and history buttons line up on it
 DRAG_MIME = "application/x-reefkit-app"
 
 
@@ -32,7 +33,7 @@ def _rail_button(icon: QIcon, tooltip: str) -> QToolButton:
     button.setObjectName("rail")
     button.setIcon(icon)
     button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
-    button.setFixedSize(theme.NAV_HEIGHT + 8, theme.NAV_HEIGHT + 8)
+    button.setFixedSize(COLUMN, COLUMN)
     button.setCheckable(True)
     button.setToolTip(tooltip)
     button.setAccessibleName(tooltip)
@@ -153,7 +154,7 @@ class Sidebar(QFrame):
             brand.setText("Reef\nKit")
             brand.setObjectName("brand")
         else:
-            side = theme.SIDEBAR_WIDTH - 20
+            side = COLUMN + 4
             ratio = self.devicePixelRatioF() or 1.0
             scaled = logo.scaled(
                 int(side * ratio),
@@ -170,7 +171,8 @@ class Sidebar(QFrame):
         layout.addWidget(rule)
 
         history = QHBoxLayout()
-        history.setSpacing(6)
+        history.setSpacing(4)
+        history.addStretch()
         self.back_button = QToolButton()
         self.forward_button = QToolButton()
         for button, text, tip, signal in (
@@ -181,10 +183,11 @@ class Sidebar(QFrame):
             button.setText(text)
             button.setToolTip(tip)
             button.setAccessibleName(tip)
-            button.setFixedSize(32, 30)
+            button.setFixedSize((COLUMN - 4) // 2, 30)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(signal)
             history.addWidget(button)
+        history.addStretch()
         layout.addLayout(history)
 
         self.group = QButtonGroup(self)
@@ -210,6 +213,8 @@ class Sidebar(QFrame):
         self.apps_scroll.setWidgetResizable(True)
         self.apps_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.apps_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # A scrollbar would push the applications off the column; the wheel still scrolls.
+        self.apps_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         host = _AppsHost(self)
         self.apps_host = host
         self.apps_layout = QVBoxLayout(host)
@@ -225,6 +230,7 @@ class Sidebar(QFrame):
         self._drag_starter = _DragStarter(self)
 
         self.settings = _rail_button(asset_icon("settings.png"), "Paramètres")
+        self.settings.setIconSize(QSize(36, 36))  # the gear fills more of its picture than the other icons
         self.settings.clicked.connect(lambda: self.navigate.emit(Route.settings()))
         self.group.addButton(self.settings)
         layout.addWidget(self.settings, 0, Qt.AlignmentFlag.AlignHCenter)

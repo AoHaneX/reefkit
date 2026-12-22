@@ -95,6 +95,8 @@ class Settings:
     tray_hint_shown: bool = False
     app_order: list = field(default_factory=list)  # sidebar order: catalogue ids, see library.ordered_ids
     assistant_files: dict = field(default_factory=dict)  # assistant key -> configuration file chosen by hand
+    assistant_groups_closed: list = field(default_factory=list)  # folded groups of the assistant cards
+    tool_install_requested: bool = False  # the installer's ReefKit Tools box, until a version can be downloaded
     assistants_offered: bool = False  # the first installation of ReefKit Tools proposed to connect them
     tool_suggestions: bool = True  # suggest ReefKit Tools after installing a compatible application
     tool_suggestion_after: str = ""  # ISO date: « Plus tard » was chosen, stay quiet until then
