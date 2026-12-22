@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, Qt
@@ -9,6 +10,8 @@ from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortc
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from reefkit_launcher import APP_NAME
+from reefkit_launcher.core import tools
+from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.paths import is_sandbox
 from reefkit_launcher.ui.app_actions import AppActions
 from reefkit_launcher.ui.app_page import AppPage
@@ -17,8 +20,9 @@ from reefkit_launcher.ui.library_page import LibraryPage
 from reefkit_launcher.ui.navigation import History, Route
 from reefkit_launcher.ui.settings_page import SettingsPage
 from reefkit_launcher.ui.sidebar import Sidebar
+from reefkit_launcher.ui.tools_page import ToolsPage
 from reefkit_launcher.ui.tray import Tray
-from reefkit_launcher.ui.widgets import Banner, OceanBackground
+from reefkit_launcher.ui.widgets import Banner, OceanBackground, SuggestionBar
 
 
 class MainWindow(QMainWindow):
@@ -53,6 +57,13 @@ class MainWindow(QMainWindow):
         self.launcher_update_button.clicked.connect(self._apply_launcher_update)
         banner_wrap.addWidget(self.launcher_update_button)
         main_layout.addLayout(banner_wrap)
+        self.suggestion = SuggestionBar()
+        self.suggestion_app = ""
+        self._suggested = False  # one per session: installing several applications never stacks them
+        suggestion_wrap = QVBoxLayout()
+        suggestion_wrap.setContentsMargins(32, 0, 32, 0)
+        suggestion_wrap.addWidget(self.suggestion)
+        main_layout.addLayout(suggestion_wrap)
         self.stack = QStackedWidget()
         main_layout.addWidget(self.stack, 1)
         layout.addWidget(main, 1)
@@ -60,11 +71,13 @@ class MainWindow(QMainWindow):
         self.library = LibraryPage(controller)
         self.app_page = AppPage(controller)
         self.settings_page = SettingsPage(controller)
-        for page in (self.library, self.app_page, self.settings_page):
+        self.tools_page = ToolsPage(controller)
+        for page in (self.library, self.tools_page, self.app_page, self.settings_page):
             self.stack.addWidget(page)
 
         self.actions = AppActions(controller, self)
         self.app_page.set_actions(self.actions)
+        self.tools_page.set_actions(self.actions)
         self.actions.open_app.connect(lambda app_id: self.go(Route.app(app_id)))
         self.library.menu_requested.connect(self.actions.show_menu)
         self.sidebar.menu_requested.connect(self.actions.show_menu)
@@ -78,6 +91,12 @@ class MainWindow(QMainWindow):
         self.sidebar.back.connect(self.back)
         self.sidebar.forward.connect(self.forward)
         self.settings_page.settings_changed.connect(self._settings_changed)
+        self.app_page.connector_state = self.tools_page.connector_state
+        self.app_page.open_tools.connect(self._open_connector)
+        self.suggestion.accepted.connect(lambda: self._open_connector(self.suggestion_app))
+        self.suggestion.snoozed.connect(self._snooze_suggestion)
+        self.suggestion.dismissed.connect(self._dismiss_suggestion)
+        controller.first_install.connect(self._first_install)
 
         controller.views_changed.connect(self._views_changed)
         controller.view_changed.connect(self._view_changed)
@@ -106,6 +125,8 @@ class MainWindow(QMainWindow):
     # --- navigation ---------------------------------------------------------------------------------
 
     def go(self, route: Route) -> None:
+        if route == Route.app(TOOL_ID):  # it has its own page, not an application's
+            route = Route.tools()
         if route.page == "app" and self.controller.view(route.app_id or "") is None:
             route = Route.library()
         self.history.visit(route)
@@ -125,6 +146,9 @@ class MainWindow(QMainWindow):
         if route.page == "app" and route.app_id:
             self.app_page.show_app(route.app_id)
             self.stack.setCurrentWidget(self.app_page)
+        elif route.page == "tools":
+            self.stack.setCurrentWidget(self.tools_page)
+            self.tools_page.show_page()
         elif route.page == "settings":
             self.settings_page.refresh()
             self.stack.setCurrentWidget(self.settings_page)
@@ -132,6 +156,45 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.library)
         self.sidebar.select(route)
         self.sidebar.set_history(self.history.can_go_back(), self.history.can_go_forward())
+
+    # --- assistant suggestions ------------------------------------------------------------------------
+
+    def _open_connector(self, app_id: str) -> None:
+        self.go(Route.tools())
+        self.tools_page.show_connector(app_id)
+
+    def _first_install(self, app_id: str, automatic: bool) -> None:
+        if automatic:
+            return
+        settings = self.controller.settings
+        if app_id == TOOL_ID:
+            self.suggestion.hide()
+            if not settings.assistants_offered:
+                settings.assistants_offered = True
+                self.controller.save_settings()
+                self.tools_page.offer_connections()
+            return
+        kind = tools.suggestion(app_id, self.controller.views, settings, datetime.now())
+        if kind is None or self._suggested:
+            return
+        self._suggested = True
+        self.suggestion_app = app_id
+        info = tools.connector_info(app_id, self.controller.views)
+        if kind == "discover":
+            self.suggestion.propose(f"Utilisez {info.name} avec votre assistant IA !", info.pitch, "Découvrir")
+        else:
+            self.suggestion.propose(
+                f"{info.name} est disponible pour vos assistants IA", f"À autoriser : {info.needs}", "Configurer"
+            )
+
+    def _snooze_suggestion(self) -> None:
+        later = datetime.now() + tools.SNOOZE
+        self.controller.settings.tool_suggestion_after = later.isoformat(timespec="seconds")
+        self.controller.save_settings()
+
+    def _dismiss_suggestion(self) -> None:
+        self.controller.settings.tool_suggestions = False
+        self.controller.save_settings()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.BackButton:
@@ -148,6 +211,7 @@ class MainWindow(QMainWindow):
     def _views_changed(self) -> None:
         views = [self.controller.views[app_id] for app_id in self.controller.app_order()]
         self.sidebar.set_apps(views)
+        self.sidebar.set_tool(self.controller.view(TOOL_ID))
         known = set(self.controller.views)
         for route_app in {r.app_id for r in [self.history.current] if r.app_id}:
             if route_app not in known:

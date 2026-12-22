@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -26,11 +27,13 @@ from PySide6.QtWidgets import (
 from reefkit_launcher.core import windows
 from reefkit_launcher.core.catalog import AppStatus
 from reefkit_launcher.core.library import Status, dev_build_action, human_size, primary_action, secondary_actions
+from reefkit_launcher.core.tools import connector_info
 from reefkit_launcher.ui import dialogs, theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
-from reefkit_launcher.ui.tool_panel import KIND_LABEL, ToolPanel
+from reefkit_launcher.ui.tool_panel import KIND_LABEL
 from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, Label, app_pixmap, line_icon, status_text
+from reefkit_launcher.ui.widgets import button as text_button
 
 STAGES = {
     "verify": "Vérification des empreintes…",
@@ -71,13 +74,37 @@ def panel() -> tuple[QFrame, QVBoxLayout]:
     return frame, layout
 
 
+def pick_executable(parent: QWidget, controller: Controller, app_id: str) -> None:
+    """Point ReefKit at a copy it did not detect."""
+    view = controller.view(app_id)
+    if view is None:
+        return
+    start = str(Path.home())
+    if view.app.installer and view.app.installer.default_directory:
+        candidate = Path(windows.expand(view.app.installer.default_directory))
+        start = str(candidate if candidate.is_dir() else candidate.parent)
+    path, _ = QFileDialog.getOpenFileName(
+        parent,
+        f"Exécutable de {view.app.display_name}",
+        start,
+        f"{view.app.executable_name} ({view.app.executable_name})",
+    )
+    if not path:
+        return
+    problem = controller.set_manual_executable(view.app.id, Path(path))
+    if problem:
+        QMessageBox.warning(parent, "Exécutable refusé", problem)
+
+
 class AppPage(QWidget):
     back_to_library = Signal()
+    open_tools = Signal(str)  # app id: ReefKit Tools, at this application's connector
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.controller = controller
         self.app_id: str | None = None
+        self.connector_state: Callable[[str], str] = lambda app_id: ""  # set by the main window
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -176,13 +203,26 @@ class AppPage(QWidget):
         info.addWidget(self.progress)
         info.addWidget(self.progress_label)
         info.addWidget(self.error)
+        # Discreet: only for applications the tool declares, detailed on demand.
+        self.assistant_link = text_button("Compatible avec les assistants IA", "link")
+        self.assistant_link.setCheckable(True)
+        self.assistant_info = QWidget()
+        assistant_box = QVBoxLayout(self.assistant_info)
+        assistant_box.setContentsMargins(0, 0, 0, 0)
+        self.assistant_text = Label()
+        self.assistant_text.setObjectName("muted")
+        self.assistant_text.setWordWrap(True)
+        self.assistant_open = text_button("Ouvrir ReefKit Tools")
+        self.assistant_open.clicked.connect(lambda: self.open_tools.emit(self.app_id or ""))
+        assistant_box.addWidget(self.assistant_text)
+        assistant_box.addWidget(self.assistant_open, 0, Qt.AlignmentFlag.AlignLeft)
+        self.assistant_link.toggled.connect(self.assistant_info.setVisible)
+        self.assistant_info.hide()
+        info.addWidget(self.assistant_link, 0, Qt.AlignmentFlag.AlignLeft)
+        info.addWidget(self.assistant_info)
         info.addStretch()
         self.header.addLayout(info, 1)
         root.addWidget(header_frame)
-
-        # GUI-less tool: what it is, compatible apps, commands for AI assistants (hidden for ordinary apps).
-        self.tool_panel = ToolPanel()
-        root.addWidget(self.tool_panel)
 
         # Developer test build: only built when GitHub confirmed access to the private repository.
         self.dev_frame, dev_box = panel()
@@ -318,6 +358,8 @@ class AppPage(QWidget):
     # --- binding --------------------------------------------------------------------------------------
 
     def show_app(self, app_id: str) -> None:
+        if app_id != self.app_id:
+            self.assistant_link.setChecked(False)
         self.app_id = app_id
         self.refresh()
         self.controller.mark_notes_seen(app_id)
@@ -356,9 +398,13 @@ class AppPage(QWidget):
         self.status_chip.set_tone(STATUS_TONES[view.status])
         self.new_chip.setVisible(view.notes_unseen)
         self.kind_chip.setVisible(app.is_tool)
-        self.tool_panel.setVisible(app.is_tool)
-        if app.is_tool:
-            self.tool_panel.update_view(view, self.controller.views, self.controller.launch_point(view))
+        known = connector_info(app.id, self.controller.views)
+        self.assistant_link.setVisible(known is not None)
+        self.assistant_info.setVisible(known is not None and self.assistant_link.isChecked())
+        if known:
+            self.assistant_text.setText(
+                f"{known.features}\nÀ autoriser : {known.needs}\n{self.connector_state(app.id)}"
+            )
         if view.update_available and installation and view.resolved:
             self.versions_label.setText(f"{installation.version}  →  {view.resolved.version}")
         else:
@@ -627,24 +673,8 @@ class AppPage(QWidget):
             self.controller.rollback(self.app_id)
 
     def _pick_executable(self) -> None:
-        view = self.controller.view(self.app_id) if self.app_id else None
-        if view is None:
-            return
-        start = str(Path.home())
-        if view.app.installer and view.app.installer.default_directory:
-            candidate = Path(windows.expand(view.app.installer.default_directory))
-            start = str(candidate if candidate.is_dir() else candidate.parent)
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            f"Exécutable de {view.app.display_name}",
-            start,
-            f"{view.app.executable_name} ({view.app.executable_name})",
-        )
-        if not path:
-            return
-        problem = self.controller.set_manual_executable(view.app.id, Path(path))
-        if problem:
-            QMessageBox.warning(self, "Exécutable refusé", problem)
+        if self.app_id:
+            pick_executable(self, self.controller, self.app_id)
 
 
 __all__ = ["AppPage", "Status"]
