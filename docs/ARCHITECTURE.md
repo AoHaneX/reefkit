@@ -52,7 +52,7 @@ Deux couches strictement séparées :
 | `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
 | `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
 | `ui/tools_page.py` | Page ReefKit Tools : en-tête, connecteurs, permissions, diagnostic, options avancées |
-| `ui/assistants_panel.py` | Cartes des assistants, confirmations, connexion groupée, prompt et configuration manuelle |
+| `ui/assistants_panel.py` | Cartes des assistants (logos lus dans les applications installées, aucun logo de marque dans le dépôt), confirmations, connexion groupée, fenêtres de résultat, de prompt et de configuration manuelle |
 | `ui/tool_panel.py` | Ligne « texte à copier » et `copy_text` (presse-papiers) |
 | `ui/history_window.py`, `ui/dialogs.py` | Fenêtre « Historique des versions », dialogues de confirmation |
 | `ui/main_window.py`, `sidebar.py`, `library_page.py`, `app_page.py`, `settings_page.py`, `tray.py`, `widgets.py`, `markdown_view.py` | Interface |
