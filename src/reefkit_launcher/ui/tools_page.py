@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QMenu,
     QProgressBar,
     QScrollArea,
     QVBoxLayout,
@@ -29,6 +30,7 @@ from reefkit_launcher.core.library import AppView, human_size, primary_action
 from reefkit_launcher.core.tools_cli import SOLUTIONS, Connector, Snapshot, ToolsCli, ToolsCliError, diagnose, log_dir
 from reefkit_launcher.paths import asset, is_sandbox
 from reefkit_launcher.ui import dialogs
+from reefkit_launcher.ui.app_actions import menu_origin
 from reefkit_launcher.ui.app_page import STAGES, panel, pick_executable
 from reefkit_launcher.ui.assistants_panel import AssistantsPanel
 from reefkit_launcher.ui.controller import Controller
@@ -42,6 +44,8 @@ from reefkit_launcher.ui.widgets import (
     button,
     clear,
     flow,
+    line_icon,
+    refresh_button,
     status_text,
     title,
 )
@@ -98,6 +102,7 @@ class ToolsPage(QWidget):
         self._build_permissions(root)
         self._build_check(root)
         self._build_advanced(root)
+        self._build_documentation(root)
         root.addStretch()
 
         controller.view_changed.connect(self._view_changed)
@@ -132,14 +137,23 @@ class ToolsPage(QWidget):
         info.addLayout(chips)
         self.primary = button("", "primary")
         self.primary.clicked.connect(self._primary_clicked)
-        self.check_updates = button("Vérifier les mises à jour", "link")
-        self.check_updates.clicked.connect(lambda: self.controller.check_updates(manual=True))
-        self.notes = button("Notes de version", "link")
-        self.notes.clicked.connect(lambda: self._act("history"))
-        self.uninstall = button("Désinstaller…", "link")
-        self.uninstall.clicked.connect(lambda: self._act("uninstall"))
-        info.addWidget(flow(self.primary))
-        info.addWidget(flow(self.check_updates, self.notes, self.uninstall))
+        self.primary.setMinimumWidth(190)
+        # « ⋯ », as on the application pages: updates, release notes, folder, GitHub, uninstall.
+        self.manage_button = button("", "manage")
+        self.manage_button.setToolTip("Gérer ReefKit Tools")
+        self.manage_button.setAccessibleName("Gérer ReefKit Tools")
+        self.manage_button.clicked.connect(self._show_manage_menu)
+        height = self.primary.sizeHint().height()
+        self.manage_button.setFixedSize(height, height)
+        self.manage_button.setIcon(line_icon("more", "text.primary"))
+        self.manage_button.setIconSize(QSize(22, 22))
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        actions.addWidget(self.primary)
+        actions.addWidget(self.manage_button)
+        actions.addStretch()
+        info.addSpacing(4)
+        info.addLayout(actions)
         self.progress = QProgressBar()
         self.progress_label = muted("")
         self.error = Label()
@@ -153,10 +167,16 @@ class ToolsPage(QWidget):
 
     def _build_connectors(self, root: QVBoxLayout) -> None:
         frame, box = panel()
-        box.addWidget(title("Applications et connecteurs"))
-        self.refresh_connectors = button("Actualiser les connecteurs")
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        heading = title("Applications et connecteurs")
+        heading.setWordWrap(False)
+        self.refresh_connectors = refresh_button("Actualiser les connecteurs")
         self.refresh_connectors.clicked.connect(lambda: self.load())
-        box.addWidget(flow(self.refresh_connectors))
+        head.addWidget(heading)
+        head.addWidget(self.refresh_connectors)
+        head.addStretch()
+        box.addLayout(head)
         self.connectors_status = muted("")
         box.addWidget(self.connectors_status)
         self.connectors_box = QVBoxLayout()
@@ -191,44 +211,81 @@ class ToolsPage(QWidget):
 
     def _build_advanced(self, root: QVBoxLayout) -> None:
         frame, box = panel()
-        self.advanced_toggle = button("Options avancées", "link")
+        self.advanced_toggle = button("Options avancées", "sectionToggle")
         self.advanced_toggle.setCheckable(True)
+        self.advanced_toggle.toggled.connect(self._show_advanced)
         box.addWidget(self.advanced_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        box.addWidget(muted("Installation, journaux et commandes à copier."))
         self.advanced = QWidget()
         advanced = QVBoxLayout(self.advanced)
         advanced.setContentsMargins(0, 0, 0, 0)
-        advanced.setSpacing(10)
+        advanced.setSpacing(12)
+
+        def block(heading: str) -> tuple[QFrame, QVBoxLayout]:
+            inner, column = panel()
+            label = Label(heading)
+            label.setObjectName("fieldValue")
+            column.addWidget(label)
+            advanced.addWidget(inner)
+            return inner, column
+
+        _, installation = block("Installation")
         self.advanced_info = muted("")
-        advanced.addWidget(self.advanced_info)
-        self.commands = QVBoxLayout()
-        self.commands.setSpacing(10)
-        advanced.addLayout(self.commands)
-        self.open_folder = button("Dossier d'installation")
-        self.open_folder.clicked.connect(lambda: self._act("folder"))
-        self.open_logs = button("Journaux")
-        self.open_logs.clicked.connect(self._open_logs)
+        installation.addWidget(self.advanced_info)
+        # One log per application the tool runs: the button opens the latest, « ⋯ » offers the rest.
+        self.open_logs = button("Ouvrir le journal (log)")
+        self.open_logs.setIcon(line_icon("notes"))
+        self.open_logs.clicked.connect(lambda: self._open_log())
+        self.log_more = button("", "manage")
+        self.log_more.setToolTip("Autres journaux et emplacement du fichier")
+        self.log_more.setAccessibleName("Autres journaux et emplacement du fichier")
+        side = self.open_logs.sizeHint().height()
+        self.log_more.setFixedSize(side, side)
+        self.log_more.setIcon(line_icon("more", "text.primary"))
+        self.log_more.setIconSize(QSize(20, 20))
+        self.log_more.clicked.connect(self._show_log_menu)
+        self.logs = QWidget()
+        pair = QHBoxLayout(self.logs)
+        pair.setContentsMargins(0, 0, 0, 0)
+        pair.setSpacing(6)
+        pair.addWidget(self.open_logs)
+        pair.addWidget(self.log_more)
         self.rollback = button("")
         self.rollback.clicked.connect(self._rollback)
         self.postpone = button("Reporter la mise à jour")
         self.postpone.clicked.connect(lambda: self.controller.postpone(tools.TOOL_ID))
         self.pick_exe = button("Choisir l'exécutable…")
         self.pick_exe.clicked.connect(lambda: pick_executable(self, self.controller, tools.TOOL_ID))
-        advanced.addWidget(flow(self.open_folder, self.open_logs, self.rollback, self.postpone, self.pick_exe))
+        installation.addWidget(flow(self.logs, self.rollback, self.postpone, self.pick_exe))
+
+        self.commands_block, column = block("Commandes à copier")
+        self.commands = QVBoxLayout()
+        self.commands.setSpacing(10)
+        column.addLayout(self.commands)
+
+        box.addWidget(self.advanced)
+        self._show_advanced(False)
+        root.addWidget(frame)
+
+    def _build_documentation(self, root: QVBoxLayout) -> None:
+        frame, box = panel()
+        box.addWidget(title("Documentation"))
         links = []
         for label, url in (
             ("Documentation MCP", f"{DOCS}/mcp.md"),
             ("Documentation CLI", f"{DOCS}/cli.md"),
             ("Guide de connexion complet", f"{DOCS}/connexion-assistants.md"),
-            ("Dépôt GitHub", REPOSITORY),
         ):
-            link = button(label, "link")
+            link = button(label)
+            link.setIcon(line_icon("shortcut"))  # opens the browser
             link.clicked.connect(lambda _=False, u=url: _open(u))
             links.append(link)
-        advanced.addWidget(flow(*links))
-        self.advanced.hide()
-        self.advanced_toggle.toggled.connect(self.advanced.setVisible)
-        box.addWidget(self.advanced)
+        box.addWidget(flow(*links))
         root.addWidget(frame)
+
+    def _show_advanced(self, opened: bool) -> None:
+        self.advanced.setVisible(opened)
+        self.advanced_toggle.setIcon(line_icon("chevron-down" if opened else "chevron-right"))
 
     # --- state ----------------------------------------------------------------------------------------
 
@@ -356,13 +413,7 @@ class ToolsPage(QWidget):
         self.primary.setText(label)
         self.primary.setEnabled(enabled)
         self.primary.setProperty("action", key)
-        self.check_updates.setVisible(key != "check")  # already the main button
         self.primary.setVisible(action.key != "none")
-        checking = self.controller.checking
-        self.check_updates.setEnabled(not checking)
-        self.check_updates.setText("Vérification…" if checking else "Vérifier les mises à jour")
-        self.notes.setVisible(self.controller.has_history(view.app.id))
-        self.uninstall.setVisible(installation is not None and view.task is None)
 
         task = view.task
         self.progress.setVisible(task is not None)
@@ -484,11 +535,10 @@ class ToolsPage(QWidget):
             info.addWidget(solution)
         elif connector.extra.get("octotap_installed") is False:
             info.addWidget(muted("OctoTap n'est pas installé : les fichiers sont créés, à importer plus tard."))
-        controls = self._connector_controls(connector)
-        for control in controls:
-            control.setEnabled(not self.busy)
-        info.addWidget(flow(*controls))
         layout.addLayout(info, 1)
+        for control in self._connector_controls(connector):  # against the right edge, at mid-height
+            control.setEnabled(not self.busy)
+            layout.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
         return row
 
     def _connector_controls(self, connector: Connector) -> list[QWidget]:
@@ -505,7 +555,8 @@ class ToolsPage(QWidget):
                 install.clicked.connect(lambda _=False, app_id=connector.id: self.actions.install(app_id))
                 controls.append(install)
         enabled = connector.state != "disabled"
-        toggle = button("Désactiver" if enabled else "Activer")
+        toggle = button("Désactiver" if enabled else "Activer", "danger" if enabled else "")
+        toggle.setMinimumWidth(110)  # both labels, so the buttons line up from one card to the next
         toggle.clicked.connect(
             lambda _=False, c=connector.id, value=not enabled: self.load(lambda cli: cli.set_enabled(c, value))
         )
@@ -622,8 +673,9 @@ class ToolsPage(QWidget):
         info = [f"Dernière version : {view.latest_version or 'inconnue'}"]
         if installation is not None:
             info.append(f"Version installée : {installation.version or 'inconnue'} ({installation.source})")
-            info.append(f"Dossier : {installation.directory}")
+            info.append(f"Dossier : {breakable(str(installation.directory))}")
         self.advanced_info.setText("\n".join(info))
+        self.commands_block.setVisible(executable is not None)
         shown = [self.commands.itemAt(i).widget() for i in range(self.commands.count())]
         if executable is None:
             clear(self.commands)
@@ -637,8 +689,7 @@ class ToolsPage(QWidget):
             ):
                 self.commands.addWidget(CommandRow(heading, text))
         busy = view.task is not None
-        self.open_folder.setVisible(installation is not None and installation.directory.is_dir())
-        self.open_logs.setVisible(installation is not None)
+        self.logs.setVisible(installation is not None)
         previous = self.controller.previous_version(view.app.id)
         self.rollback.setVisible(bool(previous) and not busy)
         self.rollback.setText(f"Restaurer la version {previous}" if previous else "")
@@ -647,13 +698,48 @@ class ToolsPage(QWidget):
         )
         self.pick_exe.setVisible(installation is None and not busy and view.app.published)
 
-    def _open_logs(self) -> None:
+    def log_files(self) -> list[Path]:
+        """The tool's logs, the most recently written first."""
         cli = self.cli()
         folder = log_dir(cli.env) if cli else None
-        if folder and folder.is_dir():
-            windows.open_folder(folder)
-        else:
-            dialogs.inform(self, "Journaux", "ReefKit Tools n'a pas encore écrit de journal.")
+        if folder is None or not folder.is_dir():
+            return []
+        return sorted(folder.glob("*.log"), key=lambda path: path.stat().st_mtime, reverse=True)
+
+    def _open_log(self, path: Path | None = None) -> None:
+        found = self.log_files()
+        path = path or (found[0] if found else None)
+        if path is None:
+            dialogs.inform(self, "Journal", "ReefKit Tools n'a pas encore écrit de journal.")
+            return
+        try:
+            windows.open_folder(path)  # opens a file with its usual program too
+        except OSError:  # no program for .log files: show where it is
+            windows.reveal(path)
+
+    def log_menu(self) -> QMenu:
+        found = self.log_files()
+        menu = QMenu(self)
+        menu.setObjectName("manageMenu")
+        if len(found) > 1:
+            for path in found:
+                known = tools.CONNECTORS.get(path.stem)
+                name = known.name if known else path.stem
+                action = menu.addAction(line_icon("notes"), f"Journal de {name}")
+                action.triggered.connect(lambda _=False, p=path: self._open_log(p))
+            menu.addSeparator()
+        action = menu.addAction(line_icon("folder"), "Ouvrir l'emplacement du fichier")
+        action.setEnabled(bool(found))
+        if found:
+            action.triggered.connect(lambda: windows.reveal(found[0]))
+        return menu
+
+    def _show_log_menu(self) -> None:
+        menu = self.log_menu()
+        top_left = self.log_more.mapToGlobal(QPoint(0, 0))
+        area = QRect(self.window().mapToGlobal(QPoint(0, 0)), self.window().size())
+        menu.exec(menu_origin(QRect(top_left, self.log_more.size()), menu.sizeHint(), area))
+        menu.deleteLater()
 
     def _rollback(self) -> None:
         previous = self.controller.previous_version(tools.TOOL_ID)
@@ -664,9 +750,9 @@ class ToolsPage(QWidget):
         ):
             self.controller.rollback(tools.TOOL_ID)
 
-    def _act(self, key: str) -> None:
+    def _show_manage_menu(self) -> None:
         if self.actions is not None:
-            self.actions.run(key, tools.TOOL_ID)
+            self.actions.show_manage_menu(tools.TOOL_ID, self.manage_button)
 
     def _primary_clicked(self) -> None:
         action = self.primary.property("action")

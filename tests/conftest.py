@@ -52,6 +52,14 @@ def fake_profile(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_setup_request(monkeypatch):
+    """A test never consumes the request a real installation left in the registry."""
+    from reefkit_launcher.core import windows
+
+    monkeypatch.setattr(windows, "take_setup_request", lambda name: False)
+
+
+@pytest.fixture(autouse=True)
 def test_catalogue(tmp_path_factory, monkeypatch):
     """Controllers read CATALOG_DATA (shipped catalogue + PLANNED_APP) instead of the bundled file."""
     path = tmp_path_factory.getbasetemp() / "catalog.test.json"
