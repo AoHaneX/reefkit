@@ -118,7 +118,7 @@ class FlowLayout(QLayout):
         return y - self._spacing - rect.y()
 
 
-def monogram(app: AppEntry, size: int) -> QPixmap:
+def monogram(name: str, size: int) -> QPixmap:
     """Placeholder for an application without an icon in the launcher assets: its initial, charter colours.
 
     This is deliberately not a mascot: the official mascot of a new application must be added to
@@ -135,7 +135,7 @@ def monogram(app: AppEntry, size: int) -> QPixmap:
     painter.drawPath(path)
     painter.setFont(theme.title_font(int(size * 0.5)))
     painter.setPen(theme.color("text.accent"))
-    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, app.display_name[:1].upper())
+    painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, name[:1].upper())
     painter.end()
     return pixmap
 
@@ -174,7 +174,7 @@ def desaturated(pixmap: QPixmap, opacity: float = GREYED_OPACITY) -> QPixmap:
 def app_pixmap(app: AppEntry, size: int, greyed: bool = False) -> QPixmap:
     image = _icon_image(app.icon)
     if image is None:
-        pixmap = monogram(app, size)
+        pixmap = monogram(app.display_name, size)
     else:
         pixmap = QPixmap.fromImage(
             image.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)

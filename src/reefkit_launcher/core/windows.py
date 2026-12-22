@@ -64,6 +64,24 @@ def read_registry_values(key: str) -> dict[str, object] | None:
     return None
 
 
+PACKAGES_KEY = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+
+
+def package_root(name: str) -> Path | None:
+    """The folder of an installed Microsoft Store package, from its name (without version or publisher)."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PACKAGES_KEY) as packages:
+            count = winreg.QueryInfoKey(packages)[0]
+            names = sorted(n for n in (winreg.EnumKey(packages, i) for i in range(count)) if n.startswith(f"{name}_"))
+    except OSError:
+        return None
+    values = read_registry_values(f"HKCU\\{PACKAGES_KEY}\\{names[-1]}") if names else None
+    folder = (values or {}).get("PackageRootFolder")
+    return Path(folder) if isinstance(folder, str) else None
+
+
 def uninstall_entries(app_id: str, declared_key: str) -> list[dict[str, object]]:
     """Inno Setup uninstall entries for ``app_id``: the declared key, then the other hive."""
     suffix = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{app_id}_is1"

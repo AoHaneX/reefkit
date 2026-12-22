@@ -515,13 +515,13 @@ def test_each_assistant_keeps_its_prompt_and_manual_setup(ctl, transport, page):
     panel = page.assistants
     exe = ctl.launch_point(ctl.view(TOOL_ID))
     assert exe == ctl.paths.bin / TOOL_ID / EXE and panel.path_warning.isHidden()
-    entries = dict(panel.menu_entries("codex"))
+    entries = dict(filter(None, panel.menu_entries("codex")))
     assert "Déconnecter" not in entries and "Restaurer une sauvegarde" not in entries
     entries["Copier le prompt de connexion"]()
     assert QApplication.clipboard().text() == tools.connection_prompt("codex", exe, "0.1.0")
     assert not panel.copied.isHidden()
     entries["Configuration manuelle"]()
-    rows = [row for row in panel.command_rows() if row.text == tools.codex_command(exe)]
+    rows = [row for row in panel.help.command_rows() if row.text == tools.codex_command(exe)]
     assert rows
     rows[0].button.click()
     assert QApplication.clipboard().text() == tools.codex_command(exe) and rows[0].button.text() == "Copié"
@@ -550,12 +550,24 @@ def test_an_assistant_is_connected_only_after_a_confirmation(ctl, transport, pag
     exe = ctl.launch_point(ctl.view(TOOL_ID))
     assert tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"]["reefkit"]["command"] == str(exe)
     assert str(config) in asked[0] and "Permissions actuelles" in asked[0]
-    assert "Redémarrage nécessaire" in labels(page) and buttons(page, "Vérifier la connexion")
+    assert "Redémarrage nécessaire" in labels(page)
+    assert panel.help.isVisible()  # the connection opens the result, with the sentence to send
+    assert panel.help.sentence.toPlainText() == tools.CHECK_SENTENCE
+    panel.help.accept()
 
-    dict(panel.menu_entries("codex"))["Déconnecter"]()
+    buttons(page, "Vérifier la connexion")[0].click()
     settle(page)
-    assert "reefkit" not in config.read_text(encoding="utf-8")
-    dict(panel.menu_entries("codex"))["Restaurer une sauvegarde"]()
+    assert panel.help.isVisible() and panel.help.heading.text() == "Tout est prêt pour Codex"
+    buttons(panel.help, "Copier la phrase")[0].click()
+    assert QApplication.clipboard().text() == tools.CHECK_SENTENCE
+    panel.help.accept()
+
+    [leave] = buttons(page, "Déconnecter")
+    assert leave.objectName() == "danger"
+    leave.click()
+    settle(page)
+    assert "reefkit" not in config.read_text(encoding="utf-8") and not buttons(page, "Déconnecter")
+    dict(filter(None, panel.menu_entries("codex")))["Restaurer une sauvegarde"]()
     settle(page)
     assert "[mcp_servers.reefkit]" in config.read_text(encoding="utf-8")
 

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
-from reefkit_launcher.core import mcp_config
+from reefkit_launcher.core import mcp_config, windows
 from reefkit_launcher.core.mcp_config import Backups, Change, ConfigError, Document
 from reefkit_launcher.core.tools import MCP_ARGUMENT, SERVER_NAME
 
@@ -49,6 +49,7 @@ class Environment:
     local: Path
     which: Callable[[str], str | None] = shutil.which
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run
+    package_root: Callable[[str], Path | None] = windows.package_root
 
     @classmethod
     def system(cls) -> Environment:
@@ -62,7 +63,13 @@ class Environment:
     @classmethod
     def isolated(cls, root: Path) -> Environment:
         """A made-up profile under ``root``: the sandbox never reads nor writes a real configuration."""
-        return cls(root, root / "AppData" / "Roaming", root / "AppData" / "Local", which=lambda name: None)
+        return cls(
+            root,
+            root / "AppData" / "Roaming",
+            root / "AppData" / "Local",
+            which=lambda name: None,
+            package_root=lambda name: None,
+        )
 
     def paths(self, pattern: str) -> list[Path]:
         """``{home}/…``, ``{appdata}/…`` or ``{local}/…``, with ``*`` wildcards: the existing matches."""
@@ -93,7 +100,13 @@ class Assistant:
     disabled: tuple[str, bool] | None = None  # how an entry is switched off without removing it
     live: tuple[str, ...] = ()  # profile folders the client really reads: configured even without a file yet
     reads: str = ""  # another assistant whose configuration this one also reads
+    package: tuple[str, str] | None = None  # Store package and the logo inside it
+    programs: tuple[str, ...] = ()  # programs whose own icon stands for the assistant
 
+
+# The logos are read from the installed applications: no brand file is shipped with ReefKit.
+CLAUDE_LOGO = ("Claude", "assets/Square44x44Logo.targetsize-256_altform-unplated.png")
+CLAUDE_PROGRAMS = ("{local}/AnthropicClaude/claude.exe",)
 
 ASSISTANTS: tuple[Assistant, ...] = (
     Assistant(
@@ -105,6 +118,8 @@ ASSISTANTS: tuple[Assistant, ...] = (
         cli="claude",
         binaries=("{home}/.local/bin/claude.exe",),
         extra={"type": "stdio"},
+        package=CLAUDE_LOGO,
+        programs=CLAUDE_PROGRAMS,
     ),
     Assistant(
         "claude-desktop",
@@ -118,6 +133,8 @@ ASSISTANTS: tuple[Assistant, ...] = (
         markers=("{local}/Packages/Claude_*", "{local}/AnthropicClaude", "{appdata}/Claude"),
         restart="Quittez complètement Claude Desktop (icône près de l'horloge), puis relancez-le.",
         live=("{local}/Claude-Data/claude_*",),
+        package=CLAUDE_LOGO,
+        programs=CLAUDE_PROGRAMS,
     ),
     Assistant(
         "codex",
@@ -128,6 +145,7 @@ ASSISTANTS: tuple[Assistant, ...] = (
         cli="codex",
         binaries=("{local}/Programs/OpenAI/Codex/bin/codex.exe",),
         disabled=("enabled", False),
+        package=("OpenAI.Codex", "assets/Square44x44Logo.targetsize-256_altform-unplated.png"),
     ),
     Assistant(
         "antigravity",
@@ -141,6 +159,10 @@ ASSISTANTS: tuple[Assistant, ...] = (
         ),
         restart="Redémarrez Antigravity.",
         disabled=("disabled", True),
+        programs=(
+            "{local}/Programs/antigravity/Antigravity.exe",
+            "{local}/Programs/Antigravity IDE/Antigravity IDE.exe",
+        ),
     ),
     Assistant(
         "grok",
@@ -208,6 +230,18 @@ def detected(env: Environment, item: Assistant, custom: str | None = None) -> bo
     if custom:
         return Path(custom).parent.is_dir()
     return command_of(env, item) is not None or any(env.paths(pattern) for pattern in item.markers)
+
+
+def icon_file(env: Environment, item: Assistant) -> Path | None:
+    """A picture or a program showing the assistant's logo, on this PC; ``None`` when there is none."""
+    try:
+        if item.package:
+            root = env.package_root(item.package[0])
+            if root and (root / item.package[1]).is_file():
+                return root / item.package[1]
+        return next((path for pattern in item.programs for path in env.paths(pattern)), None)
+    except OSError:  # a protected folder: an initial is shown, detection goes on
+        return None
 
 
 def command_of(env: Environment, item: Assistant) -> str | None:

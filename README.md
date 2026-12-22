@@ -95,9 +95,11 @@ assistants IA d'utiliser les applications ReefKit. Il a sa propre entrée, sous 
   configuration, n'ajoute que l'entrée `reefkit` et vérifie le résultat. Plusieurs assistants peuvent être connectés
   en une fois ; l'échec de l'un n'arrête pas les autres. Il faut ensuite ouvrir une nouvelle session ou relancer
   l'assistant : ReefKit ne le ferme jamais à votre place.
-- **Autres options**, par assistant : réparer, déconnecter (seule l'entrée `reefkit` est retirée), restaurer la
-  dernière sauvegarde, indiquer un fichier de configuration placé ailleurs, copier un prompt de connexion ou suivre la
-  configuration manuelle. Ces deux dernières marchent hors ligne.
+- Sur chaque carte : **Vérifier la connexion** ouvre une fenêtre avec le résultat et la phrase à envoyer à
+  l'assistant ; **Déconnecter** ne retire que l'entrée `reefkit`. Le bouton **⋯** donne le reste : réparer, restaurer
+  la dernière sauvegarde, indiquer un fichier de configuration placé ailleurs, copier un prompt de connexion ou suivre
+  la configuration manuelle (ces deux dernières marchent hors ligne). Les logos affichés sont lus dans les
+  applications installées sur ce PC ; sans logo, une initiale.
 - « Configuré » veut dire que le fichier est correct. « Connexion vérifiée » n'apparaît que quand l'assistant le
   confirme lui-même (Claude Code et Grok Build, par leur ligne de commande).
 - Un assistant utilisé seulement dans un navigateur ne peut pas lancer un serveur local.
