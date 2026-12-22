@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import cache
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -27,13 +27,17 @@ from reefkit_launcher.ui import theme
 class FlowLayout(QLayout):
     """Left-to-right layout that wraps to the next row (Qt's classic flow layout example).
 
-    ``grid`` gives every item the same width (tiles); without it each keeps its own (rows of actions)."""
+    ``grid`` gives every item the same width (tiles); without it each keeps its own (rows of actions).
+    ``apart`` then pushes the last one to the right edge, wrapped or not."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 16, grid: bool = True) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, spacing: int = 16, grid: bool = True, apart: bool = False
+    ) -> None:
         super().__init__(parent)
         self._items: list[QWidgetItem] = []
         self._spacing = spacing
         self._grid = grid
+        self._apart = apart
 
     def addItem(self, item) -> None:
         self._items.append(item)
@@ -112,18 +116,16 @@ class FlowLayout(QLayout):
                 hint = item.sizeHint()
                 if apply:  # links are lower than buttons: centred on the row
                     size = QSize(min(hint.width(), area.width()), hint.height())
+                    if self._apart and item is items[-1]:
+                        x = max(x, area.x() + area.width() - size.width())
                     item.setGeometry(QRect(QPoint(x, y + (height - hint.height()) // 2), size))
                 x += hint.width() + self._spacing
             y += height + self._spacing
         return y - self._spacing - rect.y()
 
 
-def monogram(name: str, size: int) -> QPixmap:
-    """Placeholder for an application without an icon in the launcher assets: its initial, charter colours.
-
-    This is deliberately not a mascot: the official mascot of a new application must be added to
-    ``assets/apps/<id>.png`` and referenced by the catalogue's ``icon`` field.
-    """
+def _tile(size: int) -> QPixmap:
+    """The empty rounded square behind a placeholder image."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -133,6 +135,29 @@ def monogram(name: str, size: int) -> QPixmap:
     painter.fillPath(path, theme.color("button.default.background"))
     painter.setPen(theme.color("navigation.selected.border"))
     painter.drawPath(path)
+    painter.end()
+    return pixmap
+
+
+def default_logo(name: str, size: int) -> QPixmap:
+    """Image of an assistant without a logo on this PC: a neutral pictogram (no brand logo, no mascot)."""
+    pixmap = _tile(size)
+    inner = round(size * 0.7)
+    painter = QPainter(pixmap)
+    painter.drawPixmap((size - inner) // 2, (size - inner) // 2, _pictogram(name, "text.accent", inner))
+    painter.end()
+    return pixmap
+
+
+def monogram(name: str, size: int) -> QPixmap:
+    """Placeholder for an application without an icon in the launcher assets: its initial, charter colours.
+
+    This is deliberately not a mascot: the official mascot of a new application must be added to
+    ``assets/apps/<id>.png`` and referenced by the catalogue's ``icon`` field.
+    """
+    pixmap = _tile(size)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setFont(theme.title_font(int(size * 0.5)))
     painter.setPen(theme.color("text.accent"))
     painter.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, name[:1].upper())
@@ -312,7 +337,14 @@ class OceanBackground(QWidget):
 
 def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
     """Small line pictograms in the charter colours (same family as Narwhave's icons): folder, shortcut,
-    external link, trash. Drawn at runtime, so no extra asset file is needed."""
+    external link, trash… Drawn at runtime, so no extra asset file is needed."""
+    pixmap = _pictogram(name, colour, size)
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
+    return icon
+
+
+def _pictogram(name: str, colour: str, size: int) -> QPixmap:
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -324,6 +356,10 @@ def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
     s = size / 32
+
+    def stroke(*points: tuple[int, int]) -> None:
+        painter.drawPolyline([QPointF(x * s, y * s) for x, y in points])
+
     if name == "folder":
         path = QPainterPath()
         path.moveTo(4 * s, 9 * s)
@@ -358,16 +394,57 @@ def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
         painter.drawPath(path)
         painter.drawLine(QPoint(int(14 * s), int(13 * s)), QPoint(int(14 * s), int(23 * s)))
         painter.drawLine(QPoint(int(18 * s), int(13 * s)), QPoint(int(18 * s), int(23 * s)))
+    elif name == "notes":  # a sheet with lines
+        painter.drawRoundedRect(QRectF(7 * s, 4 * s, 18 * s, 24 * s), 3 * s, 3 * s)
+        for y in (11, 16, 21):
+            stroke((12, y), (20, y))
+    elif name == "refresh":
+        painter.drawArc(QRectF(7 * s, 7 * s, 18 * s, 18 * s), 40 * 16, 300 * 16)
+        stroke((23, 5), (23, 11), (17, 11))
+    elif name == "chevron-down":
+        stroke((9, 13), (16, 20), (23, 13))
+    elif name == "chevron-right":
+        stroke((13, 9), (20, 16), (13, 23))
+    elif name == "claude-code":  # a terminal
+        painter.drawRoundedRect(QRectF(3 * s, 6 * s, 26 * s, 20 * s), 3 * s, 3 * s)
+        stroke((8, 12), (13, 16), (8, 20))
+        stroke((16, 21), (23, 21))
+    elif name == "claude-desktop":  # a window
+        painter.drawRoundedRect(QRectF(3 * s, 6 * s, 26 * s, 20 * s), 3 * s, 3 * s)
+        stroke((3, 12), (29, 12))
+        stroke((8, 9), (9, 9))
+    elif name == "codex":  # code
+        stroke((10, 9), (3, 16), (10, 23))
+        stroke((22, 9), (29, 16), (22, 23))
+        stroke((19, 7), (13, 25))
+    elif name == "antigravity":  # lifting off
+        stroke((8, 15), (16, 7), (24, 15))
+        stroke((8, 23), (16, 15), (24, 23))
+    elif name == "grok":  # building blocks
+        for x, y in ((11, 5), (4, 18), (18, 18)):
+            painter.drawRoundedRect(QRectF(x * s, y * s, 10 * s, 9 * s), 2 * s, 2 * s)
+    elif name == "other":
+        stroke((16, 7), (16, 25))
+        stroke((7, 16), (25, 16))
     painter.end()
-    icon = QIcon(pixmap)
-    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
-    return icon
+    return pixmap
 
 
 def button(text: str, object_name: str = "") -> QPushButton:
     result = QPushButton(text)
     result.setObjectName(object_name)
     result.setCursor(Qt.CursorShape.PointingHandCursor)
+    return result
+
+
+def refresh_button(what: str) -> QPushButton:
+    """The round arrow; what it refreshes shows on hover."""
+    result = button("", "manage")
+    result.setIcon(line_icon("refresh", "text.primary"))
+    result.setIconSize(QSize(20, 20))
+    result.setFixedSize(34, 30)
+    result.setToolTip(what)
+    result.setAccessibleName(what)
     return result
 
 
@@ -385,6 +462,22 @@ def flow(*controls: QWidget) -> QWidget:
     layout.setContentsMargins(0, 0, 0, 0)
     for control in controls:
         layout.addWidget(control)
+    return host
+
+
+def split_row(left: list[QWidget], right: list[QWidget]) -> QWidget:
+    """Two groups on one line, the second against the right edge; it goes below on narrow windows."""
+    host = QWidget()
+    outer = FlowLayout(host, spacing=14, grid=False, apart=True)
+    outer.setContentsMargins(0, 0, 0, 0)
+    for controls in (left, right):
+        group = QWidget()
+        row = QHBoxLayout(group)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        for control in controls:
+            row.addWidget(control)
+        outer.addWidget(group)
     return host
 
 

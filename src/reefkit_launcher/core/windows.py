@@ -10,6 +10,7 @@ import ctypes
 import logging
 import os
 import re
+import subprocess
 import sys
 from ctypes import wintypes
 from pathlib import Path
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+SETUP_KEY = r"Software\BlueShrimp\ReefKit"
 STARTUP_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 if IS_WINDOWS:
@@ -114,6 +116,18 @@ def remove_user_uninstall_entry(app_id: str) -> bool:
 
 
 # --- Start with Windows (per-user Run key, no administrator rights) ---------------------------------
+
+
+def take_setup_request(name: str) -> bool:
+    """Read and erase a request the installer left for the first launch (see packaging/reefkit.iss)."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SETUP_KEY, 0, winreg.KEY_SET_VALUE) as handle:
+            winreg.DeleteValue(handle, name)  # fails when there is none
+    except OSError:
+        return False
+    return True
 
 
 def get_run_entry(name: str) -> str | None:
@@ -385,6 +399,12 @@ def file_version(path: Path) -> str | None:
         return None
     ms, ls = info.file_version_ms, info.file_version_ls
     return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+
+
+def reveal(path: Path) -> None:
+    """Open Explorer on the folder of ``path`` with the file selected."""
+    if IS_WINDOWS:
+        subprocess.Popen(f'explorer /select,"{path}"')  # our own file, and a Windows path cannot hold a quote
 
 
 def open_folder(path: Path) -> None:
