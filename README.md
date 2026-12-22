@@ -85,16 +85,31 @@ Une fois l'application installée, le bouton principal devient **Lancer**.
   se fermer normalement, comme si vous cliquiez sur sa croix, et vous laisse enregistrer votre travail. Il ne force la
   fermeture qu'après une seconde confirmation de votre part.
 
-### Les outils sans interface
+### ReefKit Tools : connecter votre assistant IA
 
-Certaines entrées de la bibliothèque, comme **ReefKit Tools**, n'ont pas de fenêtre : ce sont des outils en ligne de
-commande ou des serveurs MCP pour vos assistants IA. ReefKit les installe, les met à jour et les désinstalle comme
-une application, mais ne les lance pas : leur fiche porte le badge **Outil sans interface**, liste les applications
-compatibles déjà installées et propose des commandes à copier (Claude Code, Codex, fichier JSON de Claude Desktop ou
-Google Antigravity). ReefKit ne modifie jamais la configuration de vos assistants : vous collez la commande vous-même.
-Elle contient un emplacement permanent (`%LOCALAPPDATA%\ReefKit\bin\<outil>\`) qui suit la version installée :
-une mise à jour, manuelle ou automatique, ne demande aucune reconfiguration de l'assistant. Un assistant qui garde
-l'outil ouvert pendant la mise à jour continue sur l'ancienne version jusqu'à sa prochaine ouverture.
+**ReefKit Tools** n'a pas de fenêtre : c'est un serveur MCP local et une ligne de commande qui permettent à vos
+assistants IA d'utiliser les applications ReefKit. Il a sa propre entrée, sous **Accueil** (icône de prise), et sa page.
+
+- **Connecter** : ReefKit repère Claude Code, Claude Desktop, Codex, Google Antigravity et Grok Build installés sur ce
+  PC. Un bouton montre ce qui va changer et les permissions actuelles ; après confirmation, ReefKit sauvegarde la
+  configuration, n'ajoute que l'entrée `reefkit` et vérifie le résultat. Plusieurs assistants peuvent être connectés
+  en une fois ; l'échec de l'un n'arrête pas les autres. Il faut ensuite ouvrir une nouvelle session ou relancer
+  l'assistant : ReefKit ne le ferme jamais à votre place.
+- **Autres options**, par assistant : réparer, déconnecter (seule l'entrée `reefkit` est retirée), restaurer la
+  dernière sauvegarde, indiquer un fichier de configuration placé ailleurs, copier un prompt de connexion ou suivre la
+  configuration manuelle. Ces deux dernières marchent hors ligne.
+- « Configuré » veut dire que le fichier est correct. « Connexion vérifiée » n'apparaît que quand l'assistant le
+  confirme lui-même (Claude Code et Grok Build, par leur ligne de commande).
+- Un assistant utilisé seulement dans un navigateur ne peut pas lancer un serveur local.
+
+Connecter un assistant n'accorde **aucun droit nouveau**. L'activation des connecteurs, les dossiers accessibles à
+Shrimp'It et l'autorisation de modifier se règlent sur la même page, et valent pour tous les assistants. Les copies de
+sauvegarde restent dans `%LOCALAPPDATA%\ReefKit\Backups\assistants` ; elles peuvent contenir les secrets que vos
+fichiers de configuration contenaient déjà. Le chemin enregistré
+(`%LOCALAPPDATA%\ReefKit\bin\reefkit-tools\reefkit-tools.exe`) ne change pas avec les mises à jour.
+
+Après la première installation d'une application compatible, ReefKit peut proposer ReefKit Tools dans un bandeau
+discret (« Plus tard » ou « Ne plus afficher » ; réglage dans les paramètres).
 
 ### Le menu « ⋯ » et le clic droit
 

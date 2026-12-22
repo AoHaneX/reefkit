@@ -206,6 +206,8 @@ QPushButton#danger:disabled {{ background: {c["button.disabled.background"]}; co
 QPushButton#link {{ background: transparent; border: none; color: {c["text.accent"]}; padding: 2px 0;
     text-align: left; }}
 QPushButton#link:hover {{ text-decoration: underline; }}
+/* A link that folds a section open stays a link: the selected style would clip its text. */
+QPushButton#link:checked {{ background: transparent; border: none; color: {c["text.accent"]}; font-weight: normal; }}
 
 QLineEdit {{ background: {c["surface.input"]}; border: 1px solid {c["border.input"]};
     border-radius: {RADIUS_INPUT}px; padding: 8px 11px; selection-background-color: {c["selection.input"]}; }}

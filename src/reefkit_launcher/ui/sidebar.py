@@ -1,4 +1,4 @@
-"""Left icon rail: brand, history buttons, home, one button per application, settings."""
+"""Left icon rail: brand, history buttons, home and ReefKit Tools, one button per application, settings."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from reefkit_launcher.core.library import AppView
+from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.navigation import Route
@@ -192,6 +193,13 @@ class Sidebar(QFrame):
         self.home.clicked.connect(lambda: self.navigate.emit(Route.library()))
         self.group.addButton(self.home)
         layout.addWidget(self.home, 0, Qt.AlignmentFlag.AlignHCenter)
+        # ReefKit Tools: a part of the suite, not one of the applications. Fixed: outside the scrolling,
+        # draggable list, and present whether it is installed or not.
+        self.tools = _rail_button(QIcon(), "ReefKit Tools")
+        self.tools.clicked.connect(lambda: self.navigate.emit(Route.tools()))
+        self.group.addButton(self.tools)
+        layout.addWidget(self.tools, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.tools.hide()  # until the catalogue is known to describe it
 
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
@@ -224,6 +232,18 @@ class Sidebar(QFrame):
     def set_history(self, can_back: bool, can_forward: bool) -> None:
         self.back_button.setEnabled(can_back)
         self.forward_button.setEnabled(can_forward)
+
+    def set_tool(self, view: AppView | None) -> None:
+        self.tools.setVisible(view is not None)
+        if view is None:
+            return
+        pixmap = app_pixmap(view.app, ICON_SIZE * 2)
+        tip = view.app.display_name
+        if view.update_available and view.resolved:
+            pixmap = badge_dot(pixmap)
+            tip += f" — mise à jour {view.resolved.version} disponible"
+        self.tools.setIcon(QIcon(pixmap))
+        self.tools.setToolTip(tip)
 
     def set_apps(self, views: list[AppView]) -> None:
         """Show ``views`` in this order (the controller applies the user's saved order)."""
@@ -298,6 +318,8 @@ class Sidebar(QFrame):
         self.reordered.emit(order)
 
     def update_app(self, view: AppView) -> None:
+        if view.app.id == TOOL_ID:
+            self.set_tool(view)
         button = self.app_buttons.get(view.app.id)
         if button is None:
             return
@@ -322,6 +344,8 @@ class Sidebar(QFrame):
             target = self.home
         elif route.page == "settings":
             target = self.settings
+        elif route.page == "tools":
+            target = self.tools
         else:
             target = self.app_buttons.get(route.app_id or "")
         if target is None:

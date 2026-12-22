@@ -30,6 +30,7 @@ from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessPro
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
 from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
+from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, is_sandbox, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
@@ -74,6 +75,7 @@ class Controller(QObject):
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
     launcher_update_changed = Signal(object)
     launcher_download_changed = Signal()
+    first_install = Signal(str, bool)  # app id installed for the first time, by an automatic task
 
     def __init__(
         self,
@@ -422,6 +424,8 @@ class Controller(QObject):
         if automatic:
             self.notify.emit("Mise à jour installée", text)
         self.sync_start_menu()
+        if previous is None and not record.development:
+            self.first_install.emit(app_id, automatic)
 
     def _on_install_failed(self, app_id: str, error: BaseException, automatic: bool = False) -> None:
         self._tasks.pop(app_id, None)
@@ -823,8 +827,12 @@ class Controller(QObject):
 
     # --- sidebar order --------------------------------------------------------------------------------------
 
+    def library_views(self) -> list[AppView]:
+        """The applications of the library and the sidebar: ReefKit Tools has its own entry and page."""
+        return [view for view in self.views.values() if view.app.id != TOOL_ID]
+
     def _alphabetical_ids(self) -> list[str]:
-        return [view.app.id for view in sorted(self.views.values(), key=lambda v: v.app.display_name.casefold())]
+        return [view.app.id for view in sorted(self.library_views(), key=lambda v: v.app.display_name.casefold())]
 
     def app_order(self) -> list[str]:
         """Sidebar order: installed applications first, then the others, each group alphabetical by default.
