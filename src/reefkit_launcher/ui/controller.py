@@ -214,7 +214,10 @@ class Controller(QObject):
 
     def start(self) -> None:
         """Called once the window exists: schedule the startup check and the periodic one."""
-        if self.settings.check_updates_automatically:
+        if not is_sandbox() and windows.take_setup_request("InstallTools"):
+            self.settings.tool_install_requested = True
+            self.save_settings()
+        if self.settings.check_updates_automatically or self.settings.tool_install_requested:
             # The context object cancels the timer if the controller dies first (seen firing into deleted objects).
             QTimer.singleShot(STARTUP_CHECK_DELAY_MS, self, lambda: self.check_updates(manual=False))
         if self.developer.configured():
@@ -279,6 +282,18 @@ class Controller(QObject):
 
         self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
 
+    def _install_requested_tool(self) -> None:
+        """The installer's ReefKit Tools box: install it once, as soon as a version can be downloaded."""
+        if not self.settings.tool_install_requested:
+            return
+        view = self.views.get(TOOL_ID)
+        if view is None or (view.installation is None and view.resolved is None):
+            return  # offline: asked again at the next check
+        self.settings.tool_install_requested = False
+        self.save_settings()
+        if view.installation is None:
+            self.install(TOOL_ID)
+
     def _on_check_failed(self, error: BaseException) -> None:
         self._checking = False
         self.checking_changed.emit(False)
@@ -327,6 +342,7 @@ class Controller(QObject):
                 self.message.emit("error", f"Vérification de ReefKit impossible : {user_message(launcher.error)}")
             else:
                 self.message.emit("info", "Toutes les applications sont à jour.")
+        self._install_requested_tool()
         self._announce_updates()
         if self.settings.install_updates_automatically:
             self._auto_install()

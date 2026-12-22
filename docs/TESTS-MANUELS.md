@@ -76,9 +76,9 @@ Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du cat
 | 42 | Ouvrir ReefKit sans ReefKit Tools | Icône de prise sous Accueil ; absent de la bibliothèque et de la liste des applications ; page avec « Installer », boutons de connexion inactifs |
 | 43 | Installer depuis la page | Ni « Lancer » ni « Fermer » ; aucune entrée dans `Menu Démarrer\Programs\ReefKit` ; les connecteurs apparaissent |
 | 44 | Connecter un assistant réel (après copie de sa configuration), puis le relancer | Confirmation avec fichiers et permissions ; sauvegarde dans `ReefKit\Backups\assistants` ; seule l'entrée `reefkit` ajoutée ; « Phrase de vérification » répond ; état « Connexion vérifiée » pour Claude Code et Grok Build seulement |
-| 45 | Déconnecter, puis « Restaurer une sauvegarde » | Seule l'entrée `reefkit` disparaît, puis revient ; autres serveurs et réglages intacts |
+| 45 | Vérifier la connexion (fenêtre avec la phrase à copier), Déconnecter, puis « Restaurer une sauvegarde » | Seule l'entrée `reefkit` disparaît, puis revient ; autres serveurs et réglages intacts |
 | 46 | « Connecter plusieurs assistants » avec une configuration volontairement invalide | Rien coché d'avance ; l'assistant invalide échoue avec une explication, les autres sont configurés ; « Relancer les échecs » |
-| 47 | « Autres options » : prompt et configuration manuelle ; installer Shrimp'It pour la première fois | Chemin permanent, commandes et JSON/TOML valides ; bandeau de suggestion, « Plus tard » et « Ne plus afficher » respectés |
+| 47 | « ⋯ » d'une carte : prompt et configuration manuelle ; installer Shrimp'It pour la première fois | Chemin permanent, commandes et JSON/TOML valides ; bandeau de suggestion, « Plus tard » et « Ne plus afficher » respectés |
 | 47b | Connecteurs : désactiver puis réactiver ; « Autoriser les modifications » ; ajouter et retirer un dossier ; « Vérifier le fonctionnement » | L'état affiché suit ; autoriser demande une confirmation ; `reefkit-tools config show` concorde ; serveur MCP « OK » |
 | 48 | Publier une version plus récente, mettre à jour depuis la page | Point sur l'icône ; chemins copiés **identiques** ; `%LOCALAPPDATA%\ReefKit\Tools` intact |
 | 49 | Désinstaller | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé ; l'entrée sous Accueil reste |

@@ -277,3 +277,20 @@ def test_restoring_switches_an_extension_back_on_even_after_other_changes(env, e
     put(switch, {"isEnabled": False, "userConfig": {"folder": "kept"}})
     backups.restore(item.key)
     assert json.loads(switch.read_text("utf-8")) == {"isEnabled": True, "userConfig": {"folder": "kept"}}
+
+
+def test_each_logo_comes_from_the_installed_application(env, tmp_path):
+    assert all(assistants.icon_file(env, item) is None for item in ASSISTANTS)  # nothing is shipped
+    package = tmp_path / "Claude_1"
+    logo = put(package / assistants.CLAUDE_LOGO[1], "png")
+    program = put(env.local / "Programs" / "antigravity" / "Antigravity.exe", "MZ")
+    env = Environment(env.home, env.appdata, env.local, env.which, env.run, {"Claude": package}.get)
+    found = {item.key: assistants.icon_file(env, item) for item in ASSISTANTS}
+    assert found["claude-code"] == found["claude-desktop"] == logo and found["antigravity"] == program
+    assert found["codex"] is None and found["grok"] is None
+
+    def refused(_name):
+        raise PermissionError(13, "denied")
+
+    env = Environment(env.home, env.appdata, env.local, env.which, env.run, refused)
+    assert assistants.icon_file(env, assistant("claude-code")) is None

@@ -10,15 +10,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   jour, connecteurs, permissions, diagnostic (vrai échange MCP), options avancées.
 - **Connexion automatique des assistants IA** (Claude Code, Claude Desktop, Codex, Google Antigravity, Grok Build) :
   détection, confirmation, sauvegarde, connexion seule ou groupée, réparation, déconnexion, restauration, désactivation
-  d'un ancien serveur en double. Prompt de connexion et configuration manuelle conservés.
+  d'un ancien serveur en double. Prompt de connexion et configuration manuelle conservés. Cartes avec le logo de
+  l'application installée (sinon un pictogramme), rangées en groupes repliables ; résultat, prompt et étapes manuelles dans une fenêtre.
 - Bandeau discret après la première installation d'une application compatible, et mention « Compatible avec les
   assistants IA » sur sa fiche.
+
+- Installateur : case « Installer ReefKit Tools au premier lancement », cochée par défaut (première installation
+  seulement) ; le launcher le télécharge ensuite avec ses vérifications habituelles.
 
 ### Modifié
 
 - ReefKit peut désormais modifier la configuration d'un assistant, uniquement après confirmation et pour l'entrée
   `reefkit`.
 - ReefKit Tools ne figure plus dans la bibliothèque, ses filtres ni la liste des applications de la barre latérale.
+- Cases à cocher avec une vraie coche et un contour visible au clavier ; boutons « Désactiver » et « Déconnecter »
+  d'un rouge plus vif.
+- Barre latérale : logo, boutons Retour / Suivant et icônes alignés sur une même colonne ; plus de barre de défilement
+  (la molette fait défiler les applications).
 
 ## [1.1.0] - 2026-12-21
 

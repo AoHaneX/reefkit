@@ -99,6 +99,12 @@ QToolTip {{ background: {c["tooltip.background"]}; color: {c["tooltip.text"]};
 
 QFrame#sidebar {{ background: {c["surface.status"]}; border-right: 1px solid {c["border.panel"]}; }}
 QLabel#brand {{ font-family: "{title}"; font-size: 17px; color: {c["text.accent"]}; }}
+QPushButton#group, QPushButton#sectionToggle, QPushButton#sectionToggle:checked {{ background: transparent;
+    border: 1px solid transparent; padding: 3px 0; text-align: left; font-weight: bold; color: {c["text.primary"]}; }}
+QPushButton#sectionToggle, QPushButton#sectionToggle:checked {{ font-size: {TYPOGRAPHY["section"]["size"]}px;
+    font-weight: 600; }}
+QPushButton#group:hover, QPushButton#sectionToggle:hover {{ color: {c["text.accent"]}; }}
+QPushButton#group:focus, QPushButton#sectionToggle:focus {{ border: 1px solid {c["border.focus"]}; }}
 QFrame#metalRule {{ background: {c["metal.rule"]}; min-height: 2px; max-height: 2px; border: none; }}
 QToolButton#rail {{ background: transparent; border: 1px solid transparent; border-radius: {RADIUS_BUTTON}px;
     padding: 4px; }}
@@ -197,10 +203,10 @@ QListWidget#versionList {{ background: {c["surface.panel"]}; border: 1px solid {
 QListWidget#versionList::item {{ padding: 7px 8px; border-radius: 6px; }}
 QListWidget#versionList::item:selected {{ background: {c["navigation.selected.background"]};
     color: {c["navigation.selected.text"]}; border: 1px solid {c["navigation.selected.border"]}; }}
-QPushButton#danger {{ background: {c["danger.background"]}; border: 1px solid {c["danger.border"]};
+QPushButton#danger {{ background: {c["danger.hover.background"]}; border: 1px solid {c["danger.hover.border"]};
     color: {c["danger.text"]}; }}
-QPushButton#danger:hover {{ background: {c["danger.hover.background"]}; border-color: {c["danger.hover.border"]}; }}
-QPushButton#danger:pressed {{ background: {c["danger.pressed"]}; }}
+QPushButton#danger:hover {{ background: {c["danger.hover.border"]}; }}
+QPushButton#danger:pressed {{ background: {c["danger.background"]}; }}
 QPushButton#danger:disabled {{ background: {c["button.disabled.background"]}; color: {c["text.disabled"]};
     border-color: {c["button.disabled.border"]}; }}
 QPushButton#link {{ background: transparent; border: none; color: {c["text.accent"]}; padding: 2px 0;
@@ -217,9 +223,13 @@ QCheckBox {{ spacing: 10px; }}
 QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid {c["border.input"]};
     background: {c["surface.input"]}; }}
 QCheckBox::indicator:hover {{ border-color: {c["button.hover.border"]}; }}
-QCheckBox::indicator:checked {{ background: {c["progress.fill"]}; border-color: {c["border.focus"]}; }}
+QCheckBox::indicator:checked {{ background: {c["progress.fill"]}; border-color: {c["border.focus"]};
+    image: url("{asset("icons", "check.png").as_posix()}"); }}
+QCheckBox::indicator:focus {{ width: 16px; height: 16px; border: 2px solid {c["border.focus"]}; }}
+QCheckBox::indicator:checked:focus {{ border-color: {c["text.primary"]}; }}
 QCheckBox::indicator:disabled {{ background: {c["button.disabled.background"]};
     border-color: {c["button.disabled.border"]}; }}
+QCheckBox::indicator:checked:disabled {{ background: {c["text.disabled"]}; }}
 QCheckBox:disabled {{ color: {c["text.disabled"]}; }}
 
 QProgressBar {{ background: {c["progress.track"]}; border: 1px solid {c["border.input"]}; border-radius: 7px;
