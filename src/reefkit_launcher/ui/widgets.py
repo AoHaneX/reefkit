@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QPushButton,
     QSizePolicy,
+    QVBoxLayout,
     QWidget,
     QWidgetItem,
 )
@@ -24,12 +25,15 @@ from reefkit_launcher.ui import theme
 
 
 class FlowLayout(QLayout):
-    """Left-to-right layout that wraps to the next row (Qt's classic flow layout example)."""
+    """Left-to-right layout that wraps to the next row (Qt's classic flow layout example).
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 16) -> None:
+    ``grid`` gives every item the same width (tiles); without it each keeps its own (rows of actions)."""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 16, grid: bool = True) -> None:
         super().__init__(parent)
         self._items: list[QWidgetItem] = []
         self._spacing = spacing
+        self._grid = grid
 
     def addItem(self, item) -> None:
         self._items.append(item)
@@ -72,6 +76,8 @@ class FlowLayout(QLayout):
         visible = [item for item in self._items if not item.widget() or not item.widget().isHidden()]
         if not visible:
             return margins.top() + margins.bottom()
+        if not self._grid:
+            return self._rows(rect, area, visible, apply) + margins.bottom()
         item_width = max(item.sizeHint().width() for item in visible)
         columns = max(1, (area.width() + self._spacing) // (item_width + self._spacing))
         # Spread the free space evenly so rows stay aligned to the grid when the window is resized.
@@ -89,6 +95,27 @@ class FlowLayout(QLayout):
             row_height = max(row_height, hint.height())
             column += 1
         return y + row_height - rect.y() + margins.bottom()
+
+    def _rows(self, rect: QRect, area: QRect, items: list, apply: bool) -> int:
+        rows, used = [[]], 0
+        for item in items:
+            width = item.sizeHint().width()
+            if rows[-1] and used + width > area.width():
+                rows.append([])
+                used = 0
+            rows[-1].append(item)
+            used += width + self._spacing
+        y = area.y()
+        for row in rows:
+            x, height = area.x(), max(item.sizeHint().height() for item in row)
+            for item in row:
+                hint = item.sizeHint()
+                if apply:  # links are lower than buttons: centred on the row
+                    size = QSize(min(hint.width(), area.width()), hint.height())
+                    item.setGeometry(QRect(QPoint(x, y + (height - hint.height()) // 2), size))
+                x += hint.width() + self._spacing
+            y += height + self._spacing
+        return y - self._spacing - rect.y()
 
 
 def monogram(app: AppEntry, size: int) -> QPixmap:
@@ -335,3 +362,80 @@ def line_icon(name: str, colour: str = "text.accent", size: int = 32) -> QIcon:
     icon = QIcon(pixmap)
     icon.addPixmap(pixmap, QIcon.Mode.Disabled)
     return icon
+
+
+def button(text: str, object_name: str = "") -> QPushButton:
+    result = QPushButton(text)
+    result.setObjectName(object_name)
+    result.setCursor(Qt.CursorShape.PointingHandCursor)
+    return result
+
+
+def title(text: str) -> Label:
+    label = Label(text)
+    label.setObjectName("section")
+    label.setWordWrap(True)
+    return label
+
+
+def flow(*controls: QWidget) -> QWidget:
+    """A row of actions that wraps on narrow windows."""
+    host = QWidget()
+    layout = FlowLayout(host, spacing=14, grid=False)
+    layout.setContentsMargins(0, 0, 0, 0)
+    for control in controls:
+        layout.addWidget(control)
+    return host
+
+
+def clear(layout) -> None:
+    """Remove and delete every widget of a box layout."""
+    while layout.count():
+        widget = layout.takeAt(0).widget()
+        if widget is not None:
+            widget.hide()
+            widget.deleteLater()
+
+
+def breakable(text: str) -> str:
+    """A long path may wrap after its separators instead of widening the window."""
+    return text.replace("\\", "\\\u200b").replace("/", "/\u200b")
+
+
+class SuggestionBar(QFrame):
+    """A discreet, non-blocking proposal under the banner; it stays until the user answers."""
+
+    accepted = Signal()
+    snoozed = Signal()
+    dismissed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("panel")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(8)
+        self.heading = Label()
+        self.heading.setObjectName("accent")
+        self.heading.setWordWrap(True)
+        self.text = Label()
+        self.text.setObjectName("muted")
+        self.text.setWordWrap(True)
+        self.accept_button = button("Découvrir", "accent")
+        later = button("Plus tard")
+        never = button("Ne plus afficher", "link")
+        for control, signal in (
+            (self.accept_button, self.accepted),
+            (later, self.snoozed),
+            (never, self.dismissed),
+        ):
+            control.clicked.connect(lambda _=False, signal=signal: (self.hide(), signal.emit()))
+        for widget in (self.heading, self.text, flow(self.accept_button, later, never)):
+            layout.addWidget(widget)
+        self.hide()
+
+    def propose(self, heading: str, text: str, accept_label: str) -> None:
+        self.heading.setText(heading)
+        self.text.setText(text)
+        self.accept_button.setText(accept_label)
+        self.show()

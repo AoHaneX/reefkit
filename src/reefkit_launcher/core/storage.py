@@ -94,6 +94,10 @@ class Settings:
     window_geometry: str = ""  # base64 QByteArray
     tray_hint_shown: bool = False
     app_order: list = field(default_factory=list)  # sidebar order: catalogue ids, see library.ordered_ids
+    assistant_files: dict = field(default_factory=dict)  # assistant key -> configuration file chosen by hand
+    assistants_offered: bool = False  # the first installation of ReefKit Tools proposed to connect them
+    tool_suggestions: bool = True  # suggest ReefKit Tools after installing a compatible application
+    tool_suggestion_after: str = ""  # ISO date: « Plus tard » was chosen, stay quiet until then
 
     @classmethod
     def load(cls, path: Path) -> Settings:

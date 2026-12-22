@@ -42,6 +42,16 @@ def isolated_appdata(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fake_profile(tmp_path_factory, monkeypatch):
+    """Assistant detection and connection only ever see this made-up profile, never the real configurations."""
+    from reefkit_launcher.core.assistants import Environment
+
+    profile = Environment.isolated(tmp_path_factory.mktemp("profile"))
+    monkeypatch.setattr(Environment, "system", classmethod(lambda cls: profile))
+    return profile
+
+
+@pytest.fixture(autouse=True)
 def test_catalogue(tmp_path_factory, monkeypatch):
     """Controllers read CATALOG_DATA (shipped catalogue + PLANNED_APP) instead of the bundled file."""
     path = tmp_path_factory.getbasetemp() / "catalog.test.json"

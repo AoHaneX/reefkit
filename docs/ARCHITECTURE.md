@@ -40,7 +40,10 @@ Deux couches strictement séparées :
 | `core/processes.py` | Instances ouvertes : correspondance exacte du chemin de l'exécutable installé, identité PID + date de création, fermeture normale (`WM_CLOSE`) puis arrêt forcé seulement sur demande |
 | `core/uninstall.py` | Désinstallation : copie portable (`Apps\<id>` vérifié, renommage atomique puis suppression) ou désinstalleur Inno Setup officiel (`unins###.exe` du dossier d'installation, journal `Logs\<id>-uninstall-*.log`) ; attend la disparition de l'entrée Windows et retire l'entrée HKCU orpheline de cet AppId si l'application a disparu |
 | `core/library.py` | Statut (installation et cycle de vie), action principale, action « version de test », filtres et recherche |
-| `core/tools.py` | Outils sans interface : commandes à copier pour les assistants IA, applications compatibles détectées (sans Qt) |
+| `core/tools.py` | ReefKit Tools : prompt de connexion, étapes manuelles, applications compatibles détectées (sans Qt) |
+| `core/tools_cli.py` | Interroge et règle ReefKit Tools par sa CLI (sans Qt, sans shell, avec délai), diagnostic |
+| `core/assistants.py` | Détection des assistants IA, connexion, réparation, déconnexion, doublons, vérification (sans Qt) |
+| `core/mcp_config.py` | Modification d'une configuration JSON ou TOML : entrées nommées seulement, écriture atomique, sauvegardes |
 | `core/devaccess.py` | Accès développeur : `developer.json`, `DevAccessProvider` (GitHub CLI aujourd'hui), session, droit de lecture par dépôt, choix de la release de test et de son fichier, téléchargement vérifié |
 | `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
 | `core/windows.py` | Registre (désinstallation, `Run`, `StartupApproved`), processus en cours, version de fichier, Explorateur |
@@ -48,7 +51,9 @@ Deux couches strictement séparées :
 | `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
 | `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
 | `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
-| `ui/tool_panel.py` | Section de la fiche d'un outil sans interface (applications compatibles, commandes à copier) et `copy_text` (presse-papiers) |
+| `ui/tools_page.py` | Page ReefKit Tools : en-tête, connecteurs, permissions, diagnostic, options avancées |
+| `ui/assistants_panel.py` | Cartes des assistants, confirmations, connexion groupée, prompt et configuration manuelle |
+| `ui/tool_panel.py` | Ligne « texte à copier » et `copy_text` (presse-papiers) |
 | `ui/history_window.py`, `ui/dialogs.py` | Fenêtre « Historique des versions », dialogues de confirmation |
 | `ui/main_window.py`, `sidebar.py`, `library_page.py`, `app_page.py`, `settings_page.py`, `tray.py`, `widgets.py`, `markdown_view.py` | Interface |
 
@@ -159,15 +164,40 @@ Ce n'est donc pas « une application de plus » : le catalogue gagne un champ fa
   peut pas l'atteindre (testé dans `tests/test_tools.py`).
 - **Catalogue** : l'entrée `reefkit-tools` est `available` (version 0.1.0 publiée), bloc de publication complet
   (portable seulement, `ReefKitTools-v{version}-win64.zip`, `reefkit-tools.exe` à la racine).
-  Pas de PNG : le launcher affiche son monogramme provisoire, jamais une mascotte inventée.
-- **Applications compatibles** : champ facultatif `compatibleApps` (identifiants, entrées `tool` seulement). La fiche
-  indique lesquelles sont installées d'après la détection existante ; un identifiant absent du catalogue (Claminder
-  et OctoTap aujourd'hui) est signalé « Pas encore dans la bibliothèque ». Aucun accès réseau.
-- **Assistants IA : copier-coller seulement.** La fiche construit, à partir du chemin stable (ou, à défaut, de l'exécutable
-  enregistré dans `state.json`), la ligne de commande MCP, la commande Claude Code, la commande Codex et l'extrait JSON de type
-  Claude Desktop / Antigravity (`core/tools.py`), avec un bouton « Copier » (`QApplication.clipboard()`). Le launcher
-  **ne modifie jamais** la configuration d'un autre programme : la réécrire risquerait les autres serveurs MCP de
-  l'utilisateur. La compatibilité avec chaque assistant est annoncée « non testée » ; aucune n'est revendiquée.
+  Icône officielle `reefkit-tools.png` (la prise).
+- **Page propre (décision 2026-12-22).** ReefKit Tools est un composant transversal : il a une entrée fixe sous
+  Accueil (`Sidebar.tools`, hors de la liste déplaçable, visible même non installé) et une page (`Route.tools()`,
+  `ui/tools_page.py`). `Controller.library_views()` et `app_order()` l'excluent de la bibliothèque et de la barre ;
+  `Route.app("reefkit-tools")` est redirigée. L'identifiant est fixé dans `core/tools.TOOL_ID` : un autre outil futur
+  resterait une entrée ordinaire de la bibliothèque. Installation, mise à jour, désinstallation et menus sont inchangés.
+- **Connecteurs et permissions** : lus par `connectors list --json` et `config show --json`, modifiés par
+  `connectors enable|disable|read-only` et `config add-dir|remove-dir` (`core/tools_cli.py`). Le launcher n'écrit jamais
+  le fichier de configuration. Chaque appel : liste d'arguments (pas de shell), délai de 40 s, dans un `TaskRunner`.
+  Interrogation seulement après installation, mise à jour, changement d'une application compatible ou clic ; jamais à
+  chaque ouverture. Autoriser l'écriture demande une confirmation. Dans le bac à sable, `REEFKIT_TOOLS_HOME` pointe sous
+  le dossier d'essai.
+- **Diagnostic** : `--version`, puis un vrai échange MCP (`initialize`, `tools/list`) avec le serveur.
+- **Connexion automatique (décision 2026-12-22, remplace « le launcher ne modifie jamais la configuration d'un autre
+  programme »).** Seulement sur confirmation, et seulement l'entrée `reefkit` (ou un doublon désigné à l'utilisateur).
+  Un assistant = une entrée `Assistant` dans `core/assistants.py` : fichiers, indices de présence, commande officielle,
+  clé de désactivation.
+  - La commande officielle (`claude`, `codex`, `grok` : `mcp add` / `remove`) n'est utilisée que si c'est un `.exe`
+    (un script `.cmd` passerait par un shell) ; sinon le fichier est modifié directement. Claude Desktop et Antigravity :
+    fichier seulement.
+  - `core/mcp_config.py` : le nouveau texte doit se relire exactement comme l'ancien plus le changement voulu, sinon
+    rien n'est écrit ; en TOML, seul le bloc du serveur est réécrit. Écriture atomique, refusée si le fichier a changé
+    depuis la lecture. Sauvegarde horodatée avant (10 par assistant).
+  - Restaurer : fichier intact depuis → contenu exact d'avant ; modifié depuis → seules les entrées touchées par
+    ReefKit sont remises.
+  - Claude Desktop : chaque fichier trouvé (documenté, Microsoft Store, `Claude-Data`) est écrit ; les emplacements
+    Store viennent de signalements d'utilisateurs, pas de sa documentation.
+  - États : « Configuré » vient des fichiers ; « Connexion vérifiée » seulement de `claude mcp get` ou
+    `grok mcp doctor`. « Redémarrage nécessaire » est la mémoire de la session, ReefKit ne surveille ni ne ferme
+    aucun assistant.
+  - Bac à sable et tests : profil fictif (`Environment.isolated`), jamais les configurations réelles.
+- **Prompt et configuration manuelle** restent disponibles (`core/tools.py`, hors ligne).
+- **Suggestions** : après une première installation (`Controller.first_install`), un bandeau au plus par session ;
+  « Plus tard » = 14 jours ; la compatibilité vient de `compatibleApps`.
 - **Chemin stable (décision 2026-12-21, remplace un « non » antérieur).** L'exécutable vit dans
   `Apps\<id>\versions\<X.Y.Z>\` et son chemin change à chaque mise à jour ; un assistant qui l'aurait enregistré
   casserait. Pour un outil, le launcher entretient donc une **jonction de répertoire** `%LOCALAPPDATA%\ReefKit\bin\<id>`

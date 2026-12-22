@@ -4,6 +4,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+### Ajouté
+
+- Page dédiée **ReefKit Tools** : entrée fixe sous Accueil (visible même sans installation), installation et mises à
+  jour, connecteurs, permissions, diagnostic (vrai échange MCP), options avancées.
+- **Connexion automatique des assistants IA** (Claude Code, Claude Desktop, Codex, Google Antigravity, Grok Build) :
+  détection, confirmation, sauvegarde, connexion seule ou groupée, réparation, déconnexion, restauration, désactivation
+  d'un ancien serveur en double. Prompt de connexion et configuration manuelle conservés.
+- Bandeau discret après la première installation d'une application compatible, et mention « Compatible avec les
+  assistants IA » sur sa fiche.
+
+### Modifié
+
+- ReefKit peut désormais modifier la configuration d'un assistant, uniquement après confirmation et pour l'entrée
+  `reefkit`.
+- ReefKit Tools ne figure plus dans la bibliothèque, ses filtres ni la liste des applications de la barre latérale.
+
 ## [1.1.0] - 2026-12-21
 
 ### Ajouté

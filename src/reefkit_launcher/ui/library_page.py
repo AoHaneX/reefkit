@@ -243,10 +243,10 @@ class LibraryPage(QWidget):
         self.refresh.setText("Vérification…" if checking else "Vérifier les mises à jour")
 
     def populate(self) -> None:
-        views = list(self.controller.views.values())
+        views = self.controller.library_views()
         shown = apply_filter(views, self.filter, self.search.text())
         for app_id in list(self.tiles):
-            if app_id not in self.controller.views:
+            if app_id not in {view.app.id for view in views}:
                 tile = self.tiles.pop(app_id)
                 self.grid.removeWidget(tile)
                 tile.deleteLater()
@@ -268,7 +268,7 @@ class LibraryPage(QWidget):
         self.grid.invalidate()
 
         installed = sum(1 for view in views if view.installed)
-        updates = self.controller.update_count()
+        updates = sum(1 for view in views if view.update_available)
         parts = [f"{len(views)} application(s)", f"{installed} installée(s)"]
         if updates:
             parts.append(f"{updates} mise(s) à jour disponible(s)")
