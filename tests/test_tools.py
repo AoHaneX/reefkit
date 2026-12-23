@@ -773,6 +773,28 @@ def test_the_installer_box_installs_the_tool_once(ctl, transport):
     assert ctl.view(TOOL_ID).installation is None and ctl.view(TOOL_ID).task is None
 
 
+def test_the_stable_path_is_still_read_when_windows_refuses_to_follow_it(ctl, transport, monkeypatch):
+    """Started by an installer, the launcher may read a junction but not traverse it (WinError 448)."""
+    install_tool(ctl, transport, "0.1.0")
+    real = os.path.realpath
+
+    def guarded(path, *args, **kwargs):
+        if str(ctl.paths.bin) in str(path):
+            raise OSError(22, "untrusted mount point")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", guarded)
+    ctl.heal_stable_paths()
+    assert ctl.launch_point(ctl.view(TOOL_ID)) == ctl.paths.bin / TOOL_ID / EXE
+
+
+def test_setup_starts_the_launcher_through_explorer():
+    """Started by Setup itself, it would inherit RedirectionGuard and lose the tools' permanent path."""
+    script = (Path(__file__).parents[1] / "packaging" / "reefkit.iss").read_text(encoding="utf-8-sig")
+    run = script.split("[Run]", 1)[1].split("[Code]", 1)[0]
+    assert '''Filename: "{win}\\explorer.exe"; Parameters: """{app}\\{#AppExe}""";''' in run
+
+
 def test_the_installer_and_the_launcher_agree_on_the_request():
     script = (Path(__file__).parents[1] / "packaging" / "reefkit.iss").read_text(encoding="utf-8-sig")
     assert f'Subkey: "{windows.SETUP_KEY}"; ValueType: string; ValueName: "InstallTools"' in script

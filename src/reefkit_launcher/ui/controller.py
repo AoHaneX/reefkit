@@ -244,7 +244,8 @@ class Controller(QObject):
         if installation is None:
             return None
         stable = stable_path.stable_executable(self.paths.bin, view.app.id, view.app.executable_relative_path)
-        if stable_path.target_of(self.paths.bin, view.app.id) == installation.directory.resolve() and stable.is_file():
+        current = stable_path.target_of(self.paths.bin, view.app.id) == installation.directory.resolve()
+        if current and installation.executable.is_file():
             return stable
         return installation.executable
 
