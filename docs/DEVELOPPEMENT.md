@@ -90,7 +90,10 @@ sont figées dans `packaging/requirements-build.txt`.
 - `packaging/reefkit.spec` : un dossier, sans console, ressources et `catalog.json` embarqués sous
   `_internal\reefkit_launcher\`, informations de version Windows.
 - `packaging/reefkit.iss` : AppId `{7FC9E222-77EC-40C3-B5AC-4D40F7765988}` (**ne jamais le changer**) ; la
-  désinstallation retire l'entrée « démarrage avec Windows » mais conserve `%LOCALAPPDATA%\ReefKit`.
+  désinstallation retire l'entrée « démarrage avec Windows » mais conserve `%LOCALAPPDATA%\ReefKit`. La page
+  « Applications à installer » (première installation seulement) écrit une valeur `Install-<id>` (`InstallTools` pour
+  ReefKit Tools) sous `HKCU\Software\BlueShrimp\ReefKit`, que le launcher lit puis efface à son démarrage. Sa liste
+  et ses tailles approximatives sont écrites dans le script ; un test les compare à `catalog.json`.
 - Logo : `assets/brand/reefkit-logo.png`, `assets/brand/reefkit.png` et `packaging/reefkit.ico`, tirés du logo officiel.
 - `ReefKit.exe --self-test` vérifie, sans fenêtre ni réseau, que le catalogue et les ressources sont lisibles.
 

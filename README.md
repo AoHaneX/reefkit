@@ -25,6 +25,12 @@ deux versions :
 
 L'installeur fonctionne pour votre seul compte Windows : il ne demande jamais de droits d'administrateur.
 
+À la première installation, il propose aussi les applications à installer avec ReefKit (Shrimp'It, Manta Layers,
+CoralPick, et ReefKit Tools, coché par défaut). Il ne télécharge rien lui-même : ReefKit le fait à son premier
+lancement, avec ses vérifications habituelles. Installation sans interface : `/COMPONENTS="shrimpit,coralpick"`
+choisit la liste (`shrimpit`, `mantalayers`, `coralpick`, `reefkittools`), `/COMPONENTS="!reefkittools"` n'installe
+rien de plus.
+
 > **Windows affiche « Windows a protégé votre ordinateur » ?** C'est normal : ReefKit n'est pas signé
 > numériquement. Cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
 
@@ -128,9 +134,6 @@ regroupe les autres actions :
 
 Sur la page **ReefKit Tools**, le même bouton **⋯** propose : vérifier les mises à jour, les notes de version,
 ouvrir le dossier d'installation, voir sur GitHub et désinstaller.
-
-L'installateur propose une case **Installer ReefKit Tools au premier lancement**, cochée par défaut, à la première
-installation seulement. Installation sans interface : `/MERGETASKS=!reefkittools` pour ne pas l'installer.
 
 Vous pouvez aussi réorganiser la barre de gauche par glisser-déposer ; l'ordre est mémorisé.
 
