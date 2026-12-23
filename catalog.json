@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-12-21",
+  "updated": "2026-12-23",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -315,7 +315,7 @@
         "repository": "AoHaneX/coralpick",
         "channel": "latest"
       },
-      "availableVersion": "1.0.0",
+      "availableVersion": "1.1.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
@@ -371,8 +371,8 @@
       "kind": "tool",
       "compatibleApps": [
         "shrimpit",
-        "claminder",
-        "octotap"
+        "octotap",
+        "coralpick"
       ],
       "developmentBuilds": false,
       "distribution": {
@@ -380,7 +380,7 @@
         "repository": "AoHaneX/ReefKit-Tools",
         "channel": "latest"
       },
-      "availableVersion": "0.1.0",
+      "availableVersion": "1.0.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
