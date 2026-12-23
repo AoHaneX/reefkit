@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+### Modifié
+
+- Installateur : page « Applications à installer » à la première installation (Shrimp'It, Manta Layers, CoralPick,
+  ReefKit Tools), avec l'espace disque approximatif ; une application déjà installée est signalée. ReefKit télécharge
+  les applications cochées à son premier lancement. Installation silencieuse : `/COMPONENTS=` remplace
+  `/MERGETASKS=!reefkittools`.
+
 ## [1.2.0] - 2026-12-23
 
 ### Ajouté
