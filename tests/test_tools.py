@@ -7,6 +7,7 @@ import copy
 import gc
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -33,7 +34,7 @@ from reefkit_launcher.ui.navigation import Route
 from reefkit_launcher.ui.tool_panel import copy_text
 from reefkit_launcher.ui.tools_page import ToolsPage
 from reefkit_launcher.ui.widgets import default_logo
-from tests.conftest import CATALOG_DATA, make_zip, release_payload, response, serve_release, sha
+from tests.conftest import CATALOG_DATA, SHIPPED_CATALOG_DATA, make_zip, release_payload, response, serve_release, sha
 from tests.test_ui_controller import wait_until
 
 REPO = "AoHaneX/ReefKit-Tools"
@@ -758,14 +759,14 @@ def test_every_assistant_has_its_own_default_image(qapp):
 
 
 def test_the_installer_box_installs_the_tool_once(ctl, transport):
-    ctl.settings.tool_install_requested = True
+    ctl.settings.requested_installs = [TOOL_ID]
     ctl.check_updates(manual=False)  # nothing published yet: the request waits
     wait_until(lambda: not ctl.checking)
-    assert ctl.settings.tool_install_requested and ctl.view(TOOL_ID).installation is None
+    assert ctl.settings.requested_installs == [TOOL_ID] and ctl.view(TOOL_ID).installation is None
     publish(transport, "0.1.0")
     ctl.check_updates(manual=False)
     wait_until(lambda: ctl.view(TOOL_ID).installation is not None and ctl.view(TOOL_ID).task is None)
-    assert not ctl.settings.tool_install_requested
+    assert not ctl.settings.requested_installs
     ctl.uninstall(TOOL_ID)
     wait_until(lambda: ctl.view(TOOL_ID).installation is None and ctl.view(TOOL_ID).task is None)
     ctl.check_updates(manual=False)
@@ -795,9 +796,37 @@ def test_setup_starts_the_launcher_through_explorer():
     assert '''Filename: "{win}\\explorer.exe"; Parameters: """{app}\\{#AppExe}""";''' in run
 
 
-def test_the_installer_and_the_launcher_agree_on_the_request():
+def test_the_installer_and_the_launcher_agree_on_the_requests():
     script = (Path(__file__).parents[1] / "packaging" / "reefkit.iss").read_text(encoding="utf-8-sig")
-    assert f'Subkey: "{windows.SETUP_KEY}"; ValueType: string; ValueName: "InstallTools"' in script
+    apps = [app for app in SHIPPED_CATALOG_DATA["applications"] if app["status"] == "available"]
+    values = {TOOL_ID: "InstallTools"} | {app["id"]: f"Install-{app['id']}" for app in apps if app["id"] != TOOL_ID}
+    # One box and one registry value per available application, none for the others.
+    written = re.findall(rf'Subkey: "{re.escape(windows.SETUP_KEY)}"; ValueType: string; ValueName: "([^"]+)"', script)
+    assert sorted(written) == sorted(values.values())
+    assert len(re.findall(r'^Name: "[a-z]+"; Description: "\{cm:\w+App\}"', script, re.M)) == len(values)
+    # "Already installed" looks where the launcher looks.
+    for app in apps:
+        if "installer" not in app["install"]:
+            continue
+        setup = app["install"]["installer"]
+        folder = setup["defaultDirectory"].removeprefix("%LOCALAPPDATA%\\Programs\\")
+        call = f"'{app['id']}', '{setup['appId']}', '{folder}', '{app['executable']['name']}'"
+        assert call in script
+    tool = next(app for app in apps if app["id"] == TOOL_ID)
+    assert f"'{TOOL_ID}', '', '', '{tool['executable']['name']}'" in script
+
+
+def test_requests_left_by_the_installer_are_queued_once(ctl, monkeypatch):
+    monkeypatch.setattr(windows, "take_setup_request", lambda app_id: app_id in ("coralpick", TOOL_ID))
+    ctl.settings.requested_installs = [TOOL_ID]
+    ctl._take_setup_requests()
+    assert sorted(ctl.settings.requested_installs) == ["coralpick", TOOL_ID]
+
+
+def test_a_waiting_request_of_1_2_0_is_kept(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"tool_install_requested": true}', encoding="utf-8")
+    assert Settings.load(path).requested_installs == [TOOL_ID]
 
 
 def test_the_journal_button_opens_the_latest_log_and_the_menu_the_others(ctl, transport, page, monkeypatch):
