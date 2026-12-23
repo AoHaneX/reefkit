@@ -162,7 +162,7 @@ Ce n'est donc pas « une application de plus » : le catalogue gagne un champ fa
   jour, non (voir « Chemin stable »).
 - **Données** : `%LOCALAPPDATA%\ReefKit\Tools` est hors de `Apps\` ; installer, mettre à jour ou désinstaller ne
   peut pas l'atteindre (testé dans `tests/test_tools.py`).
-- **Catalogue** : l'entrée `reefkit-tools` est `available` (version 0.1.0 publiée), bloc de publication complet
+- **Catalogue** : l'entrée `reefkit-tools` est `available` (version 1.0.0 publiée), bloc de publication complet
   (portable seulement, `ReefKitTools-v{version}-win64.zip`, `reefkit-tools.exe` à la racine).
   Icône officielle `reefkit-tools.png` (la prise).
 - **Page propre (décision 2026-12-22).** ReefKit Tools est un composant transversal : il a une entrée fixe sous
@@ -223,10 +223,9 @@ officiel (boutons destructifs, texte sombre du bouton principal, filet métal) s
 
 Ressources reprises (même auteur) : mascottes officielles réduites en 256 px (`assets/apps/`), fond océan de Narwhave,
 icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licence jointe).
-**Logo officiel** (fourni le 2026-11-21) : `assets/brand/reefkit-logo.png` (512 px, haut de la barre latérale),
-`assets/brand/reefkit.png` (256 px, fenêtre et zone de notification) et `packaging/reefkit.ico` (16 à 256 px).
-Fond blanc rendu transparent (seul le blanc relié aux bords), PNG compressés par le moteur de Shrimp'It
-(`png_compression.choose_png`, palette affinée contrôlée en fidélité).
+**Logo officiel** (vague et corail, fourni le 2026-12-23) : `assets/brand/reefkit-logo.png` (512 px, haut de la barre
+latérale), `assets/brand/reefkit.png` (256 px, fenêtre et zone de notification) et `packaging/reefkit.ico` (16 à 256 px).
+Image fournie sur fond transparent, seulement redimensionnée.
 
 ## Évolutions préparées
 

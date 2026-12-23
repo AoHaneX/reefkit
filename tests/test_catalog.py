@@ -215,11 +215,11 @@ def test_kind_defaults_to_app_and_the_tool_entry_is_a_published_portable(catalog
     assert all(entry.kind is AppKind.APP for entry in catalog.applications if entry.id != "reefkit-tools")
     tools = catalog.get("reefkit-tools")
     assert tools.status is AppStatus.AVAILABLE and tools.published and tools.public_downloads
-    assert tools.available_version == "0.1.0" and tools.icon == "reefkit-tools.png"
+    assert tools.available_version == "1.0.0" and tools.icon == "reefkit-tools.png"
     assert tools.repository == "AoHaneX/ReefKit-Tools" and tools.executable_name == "reefkit-tools.exe"
     assert tools.install_types == ("portable",) and tools.installer is None and tools.assets.installer is None
-    assert tools.assets.format("0.1.0").portable == "ReefKitTools-v0.1.0-win64.zip"
-    assert tools.compatible_apps == ("shrimpit", "claminder", "octotap")
+    assert tools.assets.format("1.0.0").portable == "ReefKitTools-v1.0.0-win64.zip"
+    assert tools.compatible_apps == ("shrimpit", "octotap", "coralpick")
     assert tools.user_data[0].path == "%LOCALAPPDATA%\\ReefKit\\Tools"
 
 

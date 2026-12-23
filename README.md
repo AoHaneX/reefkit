@@ -43,7 +43,7 @@ disponible, cliquez sur **Télécharger ReefKit**, puis sur **Installer** ou **O
 L’installeur met à jour le dossier d’installation sur place. La version portable extrait la nouvelle copie
 dans un dossier voisin `ReefKit-vX.Y.Z`. Utilisez le `ReefKit.exe` de ce dossier à vos prochains lancements.
 
-Pour passer de la v1.0.0 ou de la v1.0.1 à la v1.0.2, téléchargez l’installeur ou le ZIP depuis la
+La v1.0.0 et la v1.0.1 ne se vérifient pas elles-mêmes : pour les quitter, téléchargez l’installeur ou le ZIP depuis la
 [dernière release](https://github.com/AoHaneX/reefkit/releases/latest). Vos applications et réglages sont conservés.
 
 ## Prise en main

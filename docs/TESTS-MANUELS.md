@@ -69,8 +69,6 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 
 ### Outils sans interface
 
-Ces scénarios demandent une release publiée de ReefKit Tools (l'entrée du catalogue passée à `available`).
-
 | # | Action | Résultat attendu |
 | --- | --- | --- |
 | 42 | Ouvrir ReefKit sans ReefKit Tools | Icône de prise sous Accueil ; absent de la bibliothèque et de la liste des applications ; page avec « Installer », boutons de connexion inactifs |
