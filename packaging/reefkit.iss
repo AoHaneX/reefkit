@@ -126,12 +126,31 @@ begin
   Result := FirstInstall;
 end;
 
-// Same places as core/detection.py (catalog.json), plus the portable copies ReefKit keeps after its uninstallation.
+// A portable copy ReefKit keeps after its uninstallation. The executable must be there: a failed installation
+// leaves an empty versions folder behind.
+function HasPortableCopy(Id, Exe: String): Boolean;
+var
+  Root: String;
+  Found: TFindRec;
+begin
+  Result := False;
+  Root := ExpandConstant('{localappdata}\ReefKit\Apps\') + Id + '\versions\';
+  if FindFirst(Root + '*', Found) then
+  try
+    repeat
+      Result := FileExists(Root + Found.Name + '\' + Exe);
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The portable copy, then the same places as core/detection.py (catalog.json).
 function IsInstalled(Id, AppId, Folder, Exe: String): Boolean;
 var
   Key, Location: String;
 begin
-  Result := DirExists(ExpandConstant('{localappdata}\ReefKit\Apps\') + Id + '\versions');
+  Result := HasPortableCopy(Id, Exe);
   if Result or (AppId = '') then
     Exit;
   Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + AppId + '_is1';
@@ -161,7 +180,7 @@ begin
   MarkIfInstalled(0, 'shrimpit', '{4EA00032-3707-4362-B2D3-699D21C4FA44}', 'Shrimpit', 'ShrimpIt.exe');
   MarkIfInstalled(1, 'manta-layers', '{A45B9C86-92FC-4E16-816E-068F492BA26A}', 'Manta Layers', 'MantaLayers.exe');
   MarkIfInstalled(2, 'coralpick', '{E2EF4EFE-3639-4EBC-84D7-753BD385D9AF}', 'CoralPick', 'CoralPick.exe');
-  MarkIfInstalled(3, 'reefkit-tools', '', '', '');
+  MarkIfInstalled(3, 'reefkit-tools', '', '', 'reefkit-tools.exe');
   // Recomputes the disk space label after the boxes changed by code.
   WizardForm.ComponentsList.OnClickCheck(WizardForm.ComponentsList);
 end;

@@ -812,6 +812,8 @@ def test_the_installer_and_the_launcher_agree_on_the_requests():
         folder = setup["defaultDirectory"].removeprefix("%LOCALAPPDATA%\\Programs\\")
         call = f"'{app['id']}', '{setup['appId']}', '{folder}', '{app['executable']['name']}'"
         assert call in script
+    tool = next(app for app in apps if app["id"] == TOOL_ID)
+    assert f"'{TOOL_ID}', '', '', '{tool['executable']['name']}'" in script
 
 
 def test_requests_left_by_the_installer_are_queued_once(ctl, monkeypatch):
