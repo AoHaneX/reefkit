@@ -31,6 +31,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 - Barre latérale : logo, boutons Retour / Suivant et icônes alignés sur une même colonne ; plus de barre de défilement
   (la molette fait défiler les applications).
 
+### Corrigé
+
+- Ouvert par la case « Lancer ReefKit » à la fin de l'installation, ReefKit ne pouvait pas suivre le chemin permanent
+  de ReefKit Tools (Windows le lui refusait) et sa page restait à moitié vide. L'installateur le lance désormais par
+  l'Explorateur.
+- Désinstaller ReefKit Tools pendant qu'un assistant l'utilise explique maintenant qu'il faut fermer l'assistant.
+
 ## [1.1.0] - 2026-12-21
 
 ### Ajouté
