@@ -25,11 +25,15 @@ def stable_executable(bin_root: Path, app_id: str, executable_relative_path: str
 
 
 def target_of(bin_root: Path, app_id: str) -> Path | None:
-    """Where the link points now, or ``None`` when there is no link."""
+    """Where the link points now, or ``None`` when there is no link.
+
+    The link is read, never followed: a process under Windows' RedirectionGuard (inherited from an installer) may
+    read a junction but not traverse it, and ``realpath`` then raises.
+    """
     link = link_path(bin_root, app_id)
     if not os.path.isjunction(link):
         return None
-    return Path(os.path.realpath(link))
+    return Path(os.readlink(link).removeprefix("\\\\?\\"))
 
 
 def point(bin_root: Path, app_id: str, target: Path) -> bool:
@@ -44,7 +48,7 @@ def point(bin_root: Path, app_id: str, target: Path) -> bool:
             if not os.path.isjunction(link):
                 log.warning("stable_path.refused app=%s reason=not_a_junction", app_id)
                 return False
-            if Path(os.path.realpath(link)) == target.resolve():
+            if target_of(bin_root, app_id) == target.resolve():
                 return True
             os.rmdir(link)
         bin_root.mkdir(parents=True, exist_ok=True)

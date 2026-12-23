@@ -311,7 +311,13 @@ class AppActions(QObject):
             return
         name = view.app.display_name
         if not count:
-            dialogs.inform(self.window, f"Désinstaller {name}", f"{name} est ouverte : fermez-la puis réessayez.")
+            # A tool has no window to close: the assistants that started its server are what keeps it open.
+            reason = (
+                f"Un assistant IA utilise {name}. Fermez complètement vos assistants (Claude, Codex…), puis réessayez."
+                if view.app.is_tool
+                else f"{name} est ouverte : fermez-la puis réessayez."
+            )
+            dialogs.inform(self.window, f"Désinstaller {name}", reason)
             return
         if dialogs.confirm(
             self.window,
