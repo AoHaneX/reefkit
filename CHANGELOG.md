@@ -22,6 +22,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ### Modifié
 
+- Nouveau logo ReefKit (vague et corail) : barre latérale, fenêtre, zone de notification, exécutable et installateur.
 - ReefKit peut désormais modifier la configuration d'un assistant, uniquement après confirmation et pour l'entrée
   `reefkit`.
 - ReefKit Tools ne figure plus dans la bibliothèque, ses filtres ni la liste des applications de la barre latérale.
