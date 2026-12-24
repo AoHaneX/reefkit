@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+## [1.2.1] - 2026-12-24
+
+### Modifié
+
+- Page ReefKit Tools : une seule case **Autoriser les modifications** et une seule liste de dossiers, valables pour
+  toutes les applications.
+
 ## [1.2.0] - 2026-12-23
 
 ### Ajouté
