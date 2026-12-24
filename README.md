@@ -105,8 +105,8 @@ deux groupes repliables : installés sur ce PC, puis non installés et autres.
   confirme lui-même (Claude Code et Grok Build, par leur ligne de commande).
 - Un assistant utilisé seulement dans un navigateur ne peut pas lancer un serveur local.
 
-Connecter un assistant n'accorde **aucun droit nouveau**. L'activation des connecteurs, les dossiers accessibles à
-Shrimp'It et l'autorisation de modifier se règlent sur la même page, et valent pour tous les assistants. Les copies de
+Connecter un assistant n'accorde **aucun droit nouveau**. L'activation des connecteurs, les dossiers autorisés
+et l'autorisation de modifier se règlent sur la même page, une fois pour toutes les applications et tous les assistants. Les copies de
 sauvegarde restent dans `%LOCALAPPDATA%\ReefKit\Backups\assistants` ; elles peuvent contenir les secrets que vos
 fichiers de configuration contenaient déjà. Le chemin enregistré
 (`%LOCALAPPDATA%\ReefKit\bin\reefkit-tools\reefkit-tools.exe`) ne change pas avec les mises à jour.

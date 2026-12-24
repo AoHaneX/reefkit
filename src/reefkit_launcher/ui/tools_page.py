@@ -564,27 +564,32 @@ class ToolsPage(QWidget):
         return controls
 
     def _render_permissions(self) -> None:
-        for connector in self.snapshot.connectors:
-            if connector.state == "disabled":
-                continue
-            writing = QCheckBox(f"Autoriser les modifications — {connector.name}")
-            writing.setChecked(not connector.read_only)
-            writing.setEnabled(not self.busy)
-            writing.clicked.connect(lambda checked, c=connector: self._set_read_only(c, not checked))
-            self.permissions_box.addWidget(writing)
-            if connector.id == "shrimpit":
-                self._add_folders()
+        """One switch and one folder list for every application: nothing is set application by application."""
+        connectors = [c for c in self.snapshot.connectors if c.state != "disabled"]
+        if not connectors:
+            return
+        writable = [c.name for c in connectors if not c.read_only]
+        writing = QCheckBox("Autoriser les modifications")
+        writing.setChecked(len(writable) == len(connectors))
+        writing.setEnabled(not self.busy)
+        writing.clicked.connect(lambda checked: self._set_read_only(connectors, not checked))
+        self.permissions_box.addWidget(writing)
+        if 0 < len(writable) < len(connectors):  # set application by application before: say what is allowed
+            allowed = ", ".join(writable)
+            note = f"Pour l'instant, les modifications sont autorisées seulement pour : {allowed}."
+            self.permissions_box.addWidget(muted(note))
+        self._add_folders()
 
     def _add_folders(self) -> None:
         folders = self.snapshot.allowed_dirs
         if folders:
-            toggle = button(f"{len(folders)} dossier(s) autorisé(s) pour les images", "link")
+            toggle = button(f"{len(folders)} dossier(s) autorisé(s)", "link")
             toggle.setCheckable(True)
             toggle.setChecked(self._folders_open)
             toggle.clicked.connect(self._toggle_folders)
             self.permissions_box.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
         else:
-            self.permissions_box.addWidget(muted("Aucun dossier autorisé : aucune image n'est lisible."))
+            self.permissions_box.addWidget(muted("Aucun dossier autorisé : aucun fichier n'est lisible."))
         for folder in folders if self._folders_open else ():
             row = QWidget()
             line = QHBoxLayout(row)
@@ -606,17 +611,23 @@ class ToolsPage(QWidget):
         self._folders_open = opened
         self._render_connectors()
 
-    def _set_read_only(self, connector: Connector, read_only: bool) -> None:
+    def _set_read_only(self, connectors: list[Connector], read_only: bool) -> None:
+        names = ", ".join(c.name for c in connectors)
         if not read_only and not dialogs.confirm(
             self,
-            f"Autoriser les modifications — {connector.name}",
-            f"Permettre aux assistants connectés de modifier ou créer des données avec {connector.name} ?",
+            "Autoriser les modifications",
+            f"Permettre aux assistants connectés de modifier ou créer des données avec : {names} ?",
             "Autoriser",
             destructive=False,
         ):
             self._render_connectors()
             return
-        self.load(lambda cli: cli.set_read_only(connector.id, read_only))
+
+        def apply(cli: ToolsCli) -> None:
+            for connector in connectors:
+                cli.set_read_only(connector.id, read_only)
+
+        self.load(apply)
 
     def _add_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Autoriser un dossier", str(Path.home()))

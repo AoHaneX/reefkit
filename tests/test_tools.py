@@ -680,9 +680,12 @@ def test_connectors_are_asked_once_then_only_after_a_change(ctl, transport, page
     monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: False)
 
     def writing():
-        return next(b for b in page.findChildren(QCheckBox) if b.text().endswith("— Claminder") and not b.isHidden())
+        boxes = [b for b in page.findChildren(QCheckBox) if b.text().startswith("Autoriser") and not b.isHidden()]
+        assert len(boxes) == 1  # one switch for every application
+        return boxes[0]
 
     assert not writing().isChecked()
+    assert "Pour l'instant, les modifications sont autorisées seulement pour : Shrimp'It." in labels(page)
     writing().click()
     wait_until(lambda: not page.busy)
     assert not writing().isChecked()
@@ -690,10 +693,11 @@ def test_connectors_are_asked_once_then_only_after_a_change(ctl, transport, page
     monkeypatch.setattr(dialogs, "confirm", lambda *a, **k: True)
     writing().click()
     wait_until(lambda: not page.busy)
-    assert ["connectors", "read-only", "claminder", "off", "--json"] in page.fake.calls
+    for connector in ("shrimpit", "claminder"):
+        assert ["connectors", "read-only", connector, "off", "--json"] in page.fake.calls
 
     assert not buttons(page, "Retirer")  # the folders are folded away until asked
-    buttons(page, "1 dossier(s) autorisé(s) pour les images")[0].click()
+    buttons(page, "1 dossier(s) autorisé(s)")[0].click()
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(ctl.paths.home))
     buttons(page, "Ajouter un dossier…")[0].click()
     wait_until(lambda: not page.busy)
