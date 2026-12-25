@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
 from reefkit_launcher.core import processes, shortcuts, stable_path, versions, windows
-from reefkit_launcher.core.catalog import AppEntry, Catalog, CatalogStore
+from reefkit_launcher.core.catalog import AppEntry, Catalog
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
@@ -27,6 +27,7 @@ from reefkit_launcher.core.installer import AppRunning, InstallCancelled, Instal
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
 from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
+from reefkit_launcher.core.remote_catalog import CatalogStore, RefreshOutcome, source_for
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
 from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
@@ -34,13 +35,13 @@ from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, is_sandbox, sandbox_isolated
 from reefkit_launcher.ui.tasks import Task, TaskRunner
+from reefkit_launcher.ui.widgets import set_remote_icons
 
 log = logging.getLogger(__name__)
 
 PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
 PROCESS_SCAN_MS = 3000  # light: one process list every 3 s, in a worker
-MAX_CATALOG_SIZE = 2 * 1024 * 1024
 RUN_VALUE_NAME = APP_NAME
 # What an install request was, so "Réessayer" runs the same one again.
 PUBLIC = "public"
@@ -73,6 +74,7 @@ class Controller(QObject):
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
+    catalog_changed = Signal()  # a catalogue was adopted, or its status (source, date, last error) moved
     launcher_update_changed = Signal(object)
     launcher_download_changed = Signal()
     first_install = Signal(str, bool)  # app id installed for the first time, by an automatic task
@@ -108,7 +110,12 @@ class Controller(QObject):
         # Last install requested per application ("public" or "dev"): what "Réessayer" must run again.
         self._last_action: dict[str, str] = {}
         self.catalog_store = self._make_catalog_store()
-        self.catalog: Catalog = self.catalog_store.load_offline()
+        self.catalog_error: str | None = None  # why the last remote catalogue was not adopted
+        # Every application seen this session (bundled included): an installed one dropped by a newer catalogue
+        # stays in the library so it can still be launched, updated or uninstalled.
+        self._known_apps: dict[str, AppEntry] = {app.id: app for app in self.catalog_store.bundled().applications}
+        self.catalog: Catalog = self._retain_installed(self.catalog_store.load_offline())
+        set_remote_icons(self._icons_dir())
         self.views: dict[str, AppView] = {}
         self._tasks: dict[str, Task] = {}
         self._checking = False
@@ -144,7 +151,32 @@ class Controller(QObject):
     # --- catalogue and views -----------------------------------------------------------------------
 
     def _make_catalog_store(self) -> CatalogStore:
-        return CatalogStore(bundled_catalog(), self.paths.cache, self.settings.remote_catalog_url or None)
+        source = source_for(self.settings.official_catalog, self.settings.remote_catalog_url)
+        return CatalogStore(bundled_catalog(), self.paths.cache, source)
+
+    def _icons_dir(self) -> Path | None:
+        """Mascots downloaded with the catalogue in use; none when that catalogue is the bundled one."""
+        return self.catalog_store.icons_dir if self.catalog.source in ("cache", "remote") else None
+
+    def _retain_installed(self, catalog: Catalog) -> Catalog:
+        """Never hide an installed application because a catalogue no longer lists it (nothing is uninstalled)."""
+        self._known_apps.update({app.id: app for app in catalog.applications})
+        listed = {app.id for app in catalog.applications}
+        kept = tuple(
+            app
+            for app in self._known_apps.values()
+            if app.id not in listed and detect(app, self.state.record(app.id), self.probes) is not None
+        )
+        return dataclasses.replace(catalog, applications=(*catalog.applications, *kept)) if kept else catalog
+
+    def _reload_catalog(self) -> None:
+        """Use the offline catalogue of the current settings at once (source turned on, off or changed)."""
+        self.catalog_store = self._make_catalog_store()
+        self.catalog = self._retain_installed(self.catalog_store.load_offline())
+        self.catalog_error = None
+        set_remote_icons(self._icons_dir())
+        self.rebuild_views()
+        self.catalog_changed.emit()
 
     def apps(self) -> list[AppEntry]:
         return list(self.catalog.visible)
@@ -267,9 +299,9 @@ class Controller(QObject):
         )
 
         def work(report, cancelled):
-            catalog = store.refresh(_fetch_json(self.transport))
+            outcome = store.refresh(self.transport)
             results: dict[str, FetchResult] = {}
-            for app in catalog.visible:
+            for app in outcome.catalog.visible:
                 if cancelled():
                     break
                 if app.public_downloads:  # planned and in-development apps have nothing public to check
@@ -279,7 +311,7 @@ class Controller(QObject):
             if launcher_executable is not None and not cancelled():
                 launcher = github.fetch_latest(LAUNCHER_REPOSITORY)
                 update = find_update(launcher, launcher_executable)
-            return catalog, results, launcher, update
+            return outcome, results, launcher, update
 
         self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
 
@@ -301,13 +333,22 @@ class Controller(QObject):
         self.message.emit("error", f"Vérification impossible : {user_message(error)}")
 
     def _on_checked(
-        self, result: tuple[Catalog, dict[str, FetchResult], FetchResult | None, LauncherUpdate | None], manual: bool
+        self,
+        result: tuple[RefreshOutcome, dict[str, FetchResult], FetchResult | None, LauncherUpdate | None],
+        manual: bool,
     ) -> None:
-        catalog, results, launcher, update = result
+        outcome, results, launcher, update = result
         self._checking = False
-        if catalog.applications != self.catalog.applications:
-            self.catalog = catalog
+        catalog = self._retain_installed(outcome.catalog)
+        self.catalog_error = outcome.error
+        if outcome.refreshed:
+            self.settings.catalog_last_refresh = datetime.now().isoformat(timespec="seconds")
+        redraw = outcome.changed or catalog.applications != self.catalog.applications
+        self.catalog = catalog
+        if redraw:
+            set_remote_icons(self._icons_dir())
             self.rebuild_views()
+        self.catalog_changed.emit()
         for app_id, fetched in results.items():
             view = self.views.get(app_id)
             if view is None:
@@ -974,7 +1015,15 @@ class Controller(QObject):
     def set_remote_catalog(self, url: str) -> None:
         self.settings.remote_catalog_url = url.strip()
         self.save_settings()
-        self.catalog_store = self._make_catalog_store()
+        self._reload_catalog()
+        self.check_updates(manual=False)
+
+    def set_official_catalog(self, enabled: bool) -> None:
+        self.settings.official_catalog = enabled
+        self.save_settings()
+        self._reload_catalog()
+        if enabled:
+            self.check_updates(manual=False)
 
     @staticmethod
     def startup_enabled() -> bool:
@@ -999,7 +1048,7 @@ class Controller(QObject):
         self.settings.window_geometry = geometry
         self.save_settings()
         self.set_startup(False)
-        self.catalog_store = self._make_catalog_store()
+        self._reload_catalog()
         self.apply_periodic_setting()
 
     def clean_cache(self) -> None:
@@ -1054,24 +1103,6 @@ def _dev_resolved(app: AppEntry, release: DevRelease) -> ResolvedRelease:
     portable = asset if release.asset.kind == "portable" else None
     setup = asset if release.asset.kind == "installer" else None
     return ResolvedRelease(info, portable, setup, None, app.executable_relative_path, "none", legacy=False)
-
-
-def _fetch_json(transport: Transport):
-    import json
-
-    def fetch(url: str) -> object:
-        response = transport.get(url, {"Accept": "application/json"})
-        try:
-            if response.status != 200:
-                raise ValueError(f"HTTP {response.status}")
-            body = response.read(limit=MAX_CATALOG_SIZE)
-            if len(body) > MAX_CATALOG_SIZE:
-                raise ValueError("catalogue trop volumineux")
-            return json.loads(body.decode("utf-8"))
-        finally:
-            response.close()
-
-    return fetch
 
 
 __all__ = ["Controller", "Status"]

@@ -4,14 +4,32 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
-## [1.3.0] - 2026-12-25
+## [1.4.0] - 2026-12-25
 
 ### Ajouté
 
+- **Catalogue officiel en ligne**, activé par défaut : la liste des applications, leurs statuts et leurs mascottes
+  s'actualisent sans nouvelle version de ReefKit (dépôt public `AoHaneX/reefkit-catalog`). Actualisé au démarrage en
+  arrière-plan puis toutes les 6 h, ou à la demande, avec `ETag` ; la bibliothèque, les fiches et la barre latérale se
+  mettent à jour sans redémarrer ; aucun compte ni jeton.
+- Catalogue signé (Ed25519, clé publique embarquée), entièrement validé avant adoption, jamais plus ancien que celui
+  déjà connu (`updated`, `revision`), avec prise en charge de l'évolution du schéma (`minLauncherVersion`, champs
+  inconnus ignorés).
+- Mascottes téléchargées avec le catalogue : empreinte SHA-256, taille et format PNG vérifiés, mises en cache ;
+  repli sur la mascotte embarquée puis sur le monogramme.
+- Hors ligne : catalogue en ligne valide, sinon dernière copie valide en cache, sinon catalogue embarqué. Une
+  application installée retirée du catalogue reste dans la bibliothèque ; rien n'est désinstallé.
+- Paramètres → Catalogue : case pour désactiver le catalogue officiel, dernière actualisation réussie, dernière
+  raison de refus. Une adresse de catalogue personnalisée déjà saisie est conservée.
 - **OctoTap** (automatisation locale des clics et des touches) et **JellyTimer** (minuteurs, chronomètre, alarmes et
   Pomodoro) rejoignent la bibliothèque avec leur mascotte officielle, au statut « En développement » : leur fiche
   décrit déjà l'application, l'installeur, les données conservées et les mises à jour, mais aucun téléchargement
   n'est proposé tant que leur première release publique n'existe pas.
+
+### Modifié
+
+- `CatalogStore` déplacé dans `core/remote_catalog.py` ; le cache du catalogue passe dans `Cache\catalog\`
+  (l'ancien `Cache\catalog.json`, jamais signé, n'est plus lu).
 
 ## [1.2.1] - 2026-12-24
 

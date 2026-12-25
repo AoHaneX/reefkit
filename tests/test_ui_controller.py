@@ -14,6 +14,7 @@ from PySide6.QtGui import QIcon
 from reefkit_launcher.core.detection import Probes
 from reefkit_launcher.core.github import API
 from reefkit_launcher.core.library import Status
+from reefkit_launcher.core.remote_catalog import OFFICIAL_CATALOG_URL
 from reefkit_launcher.core.storage import Settings
 from reefkit_launcher.paths import AppPaths
 from reefkit_launcher.ui import controller as controller_module
@@ -350,3 +351,162 @@ def test_retry_runs_the_last_requested_install(ctl, transport, monkeypatch):
     ctl.retry("shrimpit")
     ctl.retry_after_conflict("shrimpit")
     assert calls == [("install", "shrimpit"), ("install", "shrimpit")]
+
+
+# --- remote catalogue through the controller ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def signed(monkeypatch):
+    from reefkit_launcher.core import remote_catalog
+    from tests import test_remote_catalog as remote
+
+    monkeypatch.setattr(remote_catalog, "TRUSTED_KEYS", {"test": remote.PUBLIC.hex()})
+    return remote
+
+
+def check(ctl):
+    ctl.check_updates(manual=True)
+    wait_until(lambda: not ctl.checking)
+
+
+def test_a_new_application_and_its_mascot_appear_without_restarting(ctl, transport, signed, catalog_data):
+    from reefkit_launcher.ui import widgets
+
+    mascot = signed.png()
+    data = signed.remote_data(catalog_data, apps=[signed.NEW_APP], icons={"new-app.png": mascot})
+    data["applications"] = [a for a in data["applications"] if a["id"] != "squidlink"]
+    data["applications"] += [{**signed.NEW_APP, "id": "squidlink", "status": "in-development", "icon": "squidlink.png"}]
+    signed.serve(transport, data, icons={"new-app.png": mascot})
+    changes, views = [], []
+    ctl.catalog_changed.connect(lambda: changes.append(1))
+    ctl.views_changed.connect(lambda: views.append(1))
+    assert ctl.view("new-app") is None and ctl.catalog.source == "bundled"
+    check(ctl)
+    assert ctl.catalog.source == "remote" and ctl.view("new-app").app.display_name == "New App"
+    assert changes and views and ctl.settings.catalog_last_refresh and ctl.catalog_error is None
+    assert widgets._icon_image("new-app.png") is not None  # its own mascot, never invented
+    assert widgets._icon_image("never-published.png") is None  # monogram territory
+
+
+def test_an_application_can_go_from_planned_to_available_without_a_launcher_release(
+    ctl, transport, signed, catalog_data
+):
+    assert ctl.view("future-app").status is Status.PLANNED
+    squid = next(a for a in catalog_data["applications"] if a["id"] == "squidlink")
+    data = signed.remote_data(catalog_data)
+    next(a for a in data["applications"] if a["id"] == "squidlink").update(status="available", availableVersion="0.1.0")
+    signed.serve(transport, data)
+    assert ctl.view("squidlink").status is Status.IN_DEVELOPMENT and squid["status"] == "in-development"
+    check(ctl)
+    assert ctl.catalog.get("squidlink").status.value == "available"
+    assert ctl.view("squidlink").status is not Status.IN_DEVELOPMENT
+
+
+def test_an_installed_application_dropped_by_the_catalogue_stays_and_keeps_its_data(
+    ctl, transport, signed, catalog_data
+):
+    publish(transport, "1.1.0")
+    check(ctl)
+    ctl.install("shrimpit")
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    folder = ctl.view("shrimpit").installation.directory
+    data = signed.remote_data(catalog_data)
+    data["applications"] = [a for a in data["applications"] if a["id"] != "shrimpit"]
+    signed.serve(transport, data)
+    check(ctl)
+    assert ctl.catalog.source == "remote" and ctl.view("shrimpit").installed and folder.is_dir()
+    assert ctl.view("shrimpit").app.id in {app.id for app in ctl.apps()}  # still in the library
+    ctl.set_official_catalog(False)  # back to the bundled copy: nothing disappears either
+    assert ctl.view("shrimpit").installed
+
+
+def test_an_application_not_installed_disappears_with_the_catalogue(ctl, transport, signed, catalog_data):
+    data = signed.remote_data(catalog_data)
+    data["applications"] = [a for a in data["applications"] if a["id"] != "narwhave"]
+    signed.serve(transport, data)
+    check(ctl)
+    assert ctl.view("narwhave") is None
+
+
+def test_turning_the_official_catalogue_off_goes_back_to_the_bundled_one_at_once(ctl, transport, signed, catalog_data):
+    from reefkit_launcher.ui import widgets
+
+    mascot = signed.png()
+    signed.serve(
+        transport,
+        signed.remote_data(catalog_data, apps=[signed.NEW_APP], icons={"new-app.png": mascot}),
+        icons={"new-app.png": mascot},
+    )
+    check(ctl)
+    assert ctl.view("new-app") is not None
+    calls = len(transport.calls)
+    ctl.set_official_catalog(False)
+    assert ctl.view("new-app") is None and ctl.catalog.source == "bundled"
+    assert widgets._icon_image("new-app.png") is None
+    assert Settings.load(ctl.paths.settings_file).official_catalog is False
+    assert len(transport.calls) == calls  # nothing fetched while it is off
+    check(ctl)
+    assert ctl.catalog.source == "bundled" and not any(u == OFFICIAL_CATALOG_URL for u, _ in transport.calls[calls:])
+    ctl.set_official_catalog(True)
+    wait_until(lambda: not ctl.checking)
+    assert ctl.view("new-app") is not None
+
+
+def test_a_forged_catalogue_changes_nothing_and_the_installed_apps_keep_working(ctl, transport, signed, catalog_data):
+    data = signed.remote_data(catalog_data, apps=[signed.NEW_APP])
+    signed.serve(transport, data, sig=signed.signature_file(b"something else"))
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append((level, text)))
+    publish(transport, "1.1.0")
+    check(ctl)
+    assert ctl.catalog.source == "bundled" and ctl.view("new-app") is None
+    assert "signature" in ctl.catalog_error and not ctl.settings.catalog_last_refresh
+    assert ctl.view("shrimpit").latest_version == "1.1.0"  # the rest of the check went through
+    ctl.install("shrimpit")
+    wait_until(lambda: "shrimpit" not in ctl._tasks)
+    assert ctl.view("shrimpit").installed
+
+
+def test_the_catalogue_survives_a_restart_and_works_offline(ctl, transport, signed, catalog_data):
+    signed.serve(transport, signed.remote_data(catalog_data, apps=[signed.NEW_APP]))
+    check(ctl)
+    transport.routes.clear()
+    again = Controller(ctl.paths, Settings.load(ctl.paths.settings_file), transport, ctl.probes)
+    assert again.catalog.source == "cache" and again.view("new-app") is not None
+    again.check_updates()
+    wait_until(lambda: not again.checking)
+    assert again.catalog.source == "cache" and again.view("new-app") is not None and again.catalog_error
+    again.shutdown()
+
+
+def test_a_custom_catalogue_address_replaces_the_official_one(ctl, transport, signed, catalog_data):
+    url = "https://raw.githubusercontent.com/AoHaneX/other/main/catalog.json"
+    data = signed.remote_data(catalog_data, apps=[signed.NEW_APP])
+    signed.serve(transport, data, url=url)
+    ctl.set_remote_catalog(url)
+    wait_until(lambda: not ctl.checking)
+    assert ctl.catalog.source == "remote" and ctl.view("new-app") is not None
+    assert OFFICIAL_CATALOG_URL not in [u for u, _ in transport.calls]
+    ctl.set_remote_catalog("")
+    assert ctl.view("new-app") is None
+
+
+def test_library_sidebar_and_page_follow_the_catalogue_without_restarting(ctl, transport, signed, catalog_data):
+    from reefkit_launcher.ui.main_window import MainWindow
+
+    window = MainWindow(ctl, QIcon())
+    window.show()
+    window.go(Route.app("narwhave"))
+    assert "new-app" not in window.library.tiles and "new-app" not in window.sidebar.app_items
+    mascot = signed.png()
+    data = signed.remote_data(catalog_data, apps=[signed.NEW_APP], icons={"new-app.png": mascot})
+    data["applications"] = [a for a in data["applications"] if a["id"] != "narwhave"]
+    signed.serve(transport, data, icons={"new-app.png": mascot})
+    check(ctl)
+    assert "new-app" in window.library.tiles and "new-app" in window.sidebar.app_items
+    assert "narwhave" not in window.library.tiles and "narwhave" not in window.sidebar.app_items
+    assert window.stack.currentWidget() is window.library  # the page of a removed application is left
+    ctl.set_official_catalog(False)
+    assert "new-app" not in window.library.tiles and "narwhave" in window.sidebar.app_items
+    window.close()

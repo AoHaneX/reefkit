@@ -27,10 +27,19 @@ def write_text_atomic(path: Path, text: str) -> None:
     rename is retried while an antivirus or a backup tool briefly holds the target. Raises ``OSError`` if it
     still fails; the temporary file is then removed.
     """
+    _write_atomic(path, lambda temporary: temporary.write_text(text, encoding="utf-8"))
+
+
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Same as :func:`write_text_atomic` for exact bytes (a signed catalogue, a downloaded image)."""
+    _write_atomic(path, lambda temporary: temporary.write_bytes(data))
+
+
+def _write_atomic(path: Path, write) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
-        temporary.write_text(text, encoding="utf-8")
+        write(temporary)
         for attempt in range(WRITE_ATTEMPTS):
             try:
                 temporary.replace(path)
@@ -89,7 +98,9 @@ class Settings:
     install_updates_automatically: bool = False
     start_minimized: bool = False
     close_to_tray: bool = False
-    remote_catalog_url: str = ""
+    remote_catalog_url: str = ""  # a custom catalogue (advanced); empty: the official one
+    official_catalog: bool = True  # fetch the signed official catalogue; off: only the one shipped with ReefKit
+    catalog_last_refresh: str = ""  # ISO 8601, local time: last time a remote catalogue answered and was accepted
     last_check: str = ""  # ISO 8601, local time
     window_geometry: str = ""  # base64 QByteArray
     tray_hint_shown: bool = False

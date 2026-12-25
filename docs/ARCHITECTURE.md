@@ -3,7 +3,7 @@
 ## Vue d'ensemble
 
 ```
-catalog.json ──► core/catalog ──┐
+catalog.json (embarqué, cache, en ligne signé) ──► core/remote_catalog + core/catalog ──┐
                                 ├─► ui/controller (QObject, thread GUI) ──► ui/main_window + pages
 GitHub API ──► core/github ─────┤        │  tâches longues : ui/tasks (QThreadPool)
                 core/resolver ──┤        ▼
@@ -26,7 +26,9 @@ Deux couches strictement séparées :
 | --- | --- |
 | `paths.py` | Emplacements : ressources (sources ou PyInstaller `_MEIPASS`), `%LOCALAPPDATA%\ReefKit` (surchargeable par `REEFKIT_HOME`) |
 | `app.py` | Point d'entrée : options (`--minimized`, `--self-test`, `--version`), journalisation, instance unique (`QLocalServer`), AppUserModelID `BlueShrimp.ReefKit` |
-| `core/catalog.py` | Modèle (`AppEntry`…), validation de sécurité, `CatalogStore` (embarqué → cache → distant validé) |
+| `core/catalog.py` | Modèle (`AppEntry`…), validation de sécurité (chaque catalogue est entièrement vérifié avant adoption) |
+| `core/remote_catalog.py` | `CatalogStore` : catalogue officiel signé en ligne → cache → embarqué ; ETag, anti-régression, mascottes vérifiées |
+| `core/ed25519.py` | Signature Ed25519 (RFC 8032), bibliothèque standard seulement ; clé publique embarquée dans `remote_catalog.TRUSTED_KEYS` |
 | `core/versions.py` | Comparaison avec `packaging.version` (jamais alphabétique), tags `vX.Y.Z` |
 | `core/http.py` | Transport HTTPS `urllib`, hôtes GitHub uniquement, redirections contrôlées |
 | `core/github.py` | API REST `releases/latest`, cache disque + ETag, 403/404/429/5xx, limite de débit, hors ligne |
@@ -114,8 +116,9 @@ cette mise à jour.
 
 - Téléchargements limités aux dépôts des comptes de `ALLOWED_OWNERS` et aux URL
   `https://github.com/<dépôt>/releases/download/…` ; redirections seulement vers les hôtes GitHub.
-- Catalogue distant facultatif : URL `raw.githubusercontent.com/AoHaneX/…`, validé entièrement avant adoption,
-  sinon dernier catalogue valide (cache) ou catalogue embarqué.
+- Catalogue officiel en ligne (dépôt `AoHaneX/reefkit-catalog`, activé par défaut) : signature Ed25519 vérifiée avec
+  une clé publique embarquée, validation complète avant adoption, jamais plus ancien que la copie connue ; sinon
+  dernier catalogue valide (cache) ou catalogue embarqué. Voir [CATALOGUE.md](CATALOGUE.md).
 - Archives de code source jamais considérées (ce ne sont pas des assets de release) ; noms d'assets sans dossier.
 - Notes de version : Markdown GitHub **sans HTML**, aucune ressource distante chargée, seuls les liens `https` ouverts.
 - Aucun jeton, aucun droit d'administrateur, aucune exécution hors du dossier vérifié de l'application.
@@ -238,8 +241,10 @@ Image fournie sur fond transparent, seulement redimensionnée.
 
 ## Limitations connues (V1)
 
-- Le catalogue distant est désactivé par défaut. Il s’active dans Paramètres avec une adresse publique telle que
-  `https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json`.
+- Le catalogue officiel en ligne reste lisible même sans compte, mais une application ajoutée à distance puis retirée
+  alors qu'elle est installée n'est conservée dans la bibliothèque que jusqu'au redémarrage de ReefKit (le catalogue
+  embarqué, lui, garde ses applications installées). Un catalogue en ligne ne peut pas encore ajouter un nouveau
+  propriétaire GitHub autorisé : `ALLOWED_OWNERS` reste dans le code du launcher.
 - Narwhave est affichée « En développement » (sans téléchargement public) tant que sa première release n'est pas
   publiée ; de même pour SquidLink (dépôt privé, aucune release). Aucune application du catalogue n'est
   « À venir » pour l'instant ; les tests en ajoutent une fictive (`future-app`) pour couvrir ce statut.

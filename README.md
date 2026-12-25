@@ -170,6 +170,10 @@ repartir de zéro.
 **Et sans connexion Internet ?** Les applications installées se lancent normalement. ReefKit affiche les dernières
 informations connues et vérifiera les mises à jour au retour du réseau.
 
+**Comment ReefKit connaît-il les nouvelles applications ?** Il actualise sa liste en ligne (catalogue officiel signé,
+dépôt `reefkit-catalog`), sans compte et sans nouvelle version de ReefKit. Si GitHub est injoignable ou si le catalogue
+est invalide, il garde le dernier catalogue valide. Paramètres → Catalogue permet de le désactiver.
+
 **Est-ce que ReefKit peut installer n'importe quoi ?** Non. Il ne télécharge que depuis les dépôts GitHub de
 BlueShrimp listés dans son catalogue, et refuse tout fichier dont l'empreinte ne correspond pas à celle publiée.
 

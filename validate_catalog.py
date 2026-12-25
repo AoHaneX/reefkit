@@ -222,6 +222,22 @@ def check_catalog(catalog: dict, report: Report) -> None:
         report.error("catalogue", "catalogVersion et releaseConvention doivent valoir 1")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(catalog.get("updated"))):
         report.error("catalogue", "updated : date AAAA-MM-JJ")
+    revision = catalog.get("revision", 0)
+    if type(revision) is not int or revision < 0:
+        report.error("catalogue", "revision : entier positif ou nul")
+    minimum = catalog.get("minLauncherVersion")
+    if minimum is not None and not VERSION.match(str(minimum)):
+        report.error("catalogue", "minLauncherVersion : MAJOR.MINOR.PATCH")
+    icons = catalog.get("icons", {})
+    if not isinstance(icons, dict):
+        report.error("catalogue", "icons : objet attendu")
+        icons = {}
+    for name, spec in icons.items():
+        spec = spec if isinstance(spec, dict) else {}
+        if not re.fullmatch(r"[a-z0-9-]+\.png", name) or not re.fullmatch(r"[0-9a-f]{64}", str(spec.get("sha256"))):
+            report.error(f"icons[{name}]", "nom .png en minuscules et sha256 hexadécimal minuscule")
+        if type(spec.get("size")) is not int or not 0 < spec["size"] <= 512 * 1024:
+            report.error(f"icons[{name}]", "size : entre 1 et 524288 octets")
     applications = catalog.get("applications")
     if not isinstance(applications, list) or not applications:
         report.error("catalogue", "applications : liste non vide")

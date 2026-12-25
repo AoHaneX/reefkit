@@ -115,3 +115,20 @@ Appels système réels, sans simulation, sur des copies jetables (dossier tempor
   supprimés, journal `reefkit-uninstall-*.log` écrit. Désinstallation d'une copie portable `Apps\<id>` : dossier
   supprimé sans reste.
 - Non vérifiés à la main dans l'interface : scénarios 29 à 38 (menus, glisser-déposer, dialogues).
+
+## Catalogue officiel en ligne (à vérifier une fois `reefkit-catalog` publié)
+
+Automatisé hors ligne (`tests/test_remote_catalog.py`, `tests/test_ui_controller.py`) : signature, cache, ETag,
+anti-régression, mascottes, désactivation, nouvelle application sans redémarrage. À faire à la main, une fois le dépôt
+public et le secret `CATALOG_SIGNING_KEY` posés :
+
+1. Premier lancement avec Internet (profil neuf, `REEFKIT_HOME` vers un dossier vide) : Paramètres → Catalogue affiche
+   « en ligne » et la date d'actualisation ; `Cache\catalog\` contient `catalog.json`, `meta.json` et `icons\`.
+2. Couper le réseau, relancer : « en ligne (copie en cache) », applications installées lançables.
+3. Sans cache ni réseau : catalogue livré avec ReefKit.
+4. Ajouter une application `planned` avec mascotte dans `reefkit-catalog`, fusionner, attendre la publication, cliquer
+   « Vérifier maintenant » : la tuile et l'entrée de la barre latérale apparaissent avec leur mascotte, sans redémarrer.
+5. La passer en `available` sans release publique : la CI refuse. Avec une release : la fiche propose « Installer ».
+6. Décocher « Actualiser le catalogue officiel en ligne » : retour immédiat au catalogue livré, plus aucune requête vers
+   `reefkit-catalog` (journal `reefkit.log`).
+7. Retirer du catalogue une application installée : elle reste lançable et désinstallable.

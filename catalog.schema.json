@@ -12,6 +12,24 @@
     "releaseConvention": { "const": 1 },
     "updated": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "publisher": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 0, "description": "Written by the publication of the official catalogue (reefkit-catalog); orders two copies of the same day." },
+    "minLauncherVersion": { "$ref": "#/$defs/version", "description": "Launchers older than this keep the catalogue they already have." },
+    "icons": {
+      "type": "object",
+      "description": "Mascots published with the catalogue (assets/apps/ of reefkit-catalog): file name, SHA-256 and size of each PNG. Written by the publication script.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z0-9-]+\\.png$": {
+          "type": "object",
+          "required": ["sha256", "size"],
+          "additionalProperties": false,
+          "properties": {
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "size": { "type": "integer", "minimum": 1, "maximum": 524288 }
+          }
+        }
+      }
+    },
     "applications": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/application" } }
   },
   "$defs": {

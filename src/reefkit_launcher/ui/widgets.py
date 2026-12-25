@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import cache
+from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
@@ -165,13 +166,26 @@ def monogram(name: str, size: int) -> QPixmap:
     return pixmap
 
 
+_remote_icons: Path | None = None  # mascots downloaded (and verified) with the official catalogue
+
+
+def set_remote_icons(directory: Path | None) -> None:
+    """Prefer the mascots of this folder over the bundled ones; ``None`` goes back to the bundled set."""
+    global _remote_icons
+    _remote_icons = directory
+    _icon_image.cache_clear()
+
+
 @cache
 def _icon_image(icon: str | None) -> QImage | None:
+    """The downloaded mascot, else the bundled one, else ``None`` (the caller draws the monogram)."""
     if not icon:
         return None
-    path = asset("apps", icon)
-    image = QImage(str(path)) if path.is_file() else QImage()
-    return None if image.isNull() else image
+    for path in (_remote_icons / icon if _remote_icons else None, asset("apps", icon)):
+        image = QImage(str(path)) if path is not None and path.is_file() else QImage()
+        if not image.isNull():
+            return image
+    return None
 
 
 GREYED_OPACITY = 0.7
