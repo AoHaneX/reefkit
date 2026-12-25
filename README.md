@@ -3,7 +3,7 @@
 [![Checks](https://github.com/AoHaneX/reefkit/actions/workflows/checks.yml/badge.svg)](https://github.com/AoHaneX/reefkit/actions/workflows/checks.yml)
 
 ReefKit, c'est la bibliothèque qui regroupe toutes les applications **BlueShrimp** au même endroit : Shrimp'It,
-Manta Layers, CoralPick, et bientôt Narwhave et SquidLink. Un peu comme un launcher de jeux, mais pour des outils.
+Manta Layers, CoralPick, et bientôt OctoTap, JellyTimer, Narwhave et SquidLink. Un peu comme un launcher de jeux, mais pour des outils.
 
 Vous choisissez une application, vous cliquez sur **Installer**, et ReefKit s'occupe du reste : il télécharge la
 dernière version publiée sur GitHub, vérifie qu'elle n'a pas été abîmée en route, l'installe, puis vous prévient
