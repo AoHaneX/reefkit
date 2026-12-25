@@ -2,7 +2,7 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -354,6 +354,128 @@
         {
           "path": "%LOCALAPPDATA%\\BlueShrimp\\CoralPick",
           "content": "Préférences, favoris, palettes et historique des couleurs."
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.0.0",
+        "legacy": []
+      }
+    },
+    {
+      "id": "octotap",
+      "displayName": "OctoTap",
+      "description": "Automatisation locale et contrôlable des clics et des touches, avec arrêt d'urgence.",
+      "status": "in-development",
+      "developmentBuilds": false,
+      "icon": "octotap.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/octotap",
+        "channel": "latest"
+      },
+      "availableVersion": null,
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0.19041"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "OctoTap-v{version}-win64.zip",
+        "installer": "OctoTap-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "OctoTap.exe",
+        "relativePath": "OctoTap.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{8F218C98-A9A5-4202-998B-9B01AF2240D9}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8F218C98-A9A5-4202-998B-9B01AF2240D9}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\OctoTap"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\BlueShrimp\\OctoTap",
+          "content": "Réglages, profils AutoTap, macros, planifications, historique des exécutions (compteurs seulement, jamais le texte saisi) et journal (états et sources, jamais les touches)."
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.0.0",
+        "legacy": []
+      }
+    },
+    {
+      "id": "jellytimer",
+      "displayName": "JellyTimer",
+      "description": "Minuteurs, chronomètre, alarmes et sessions Pomodoro avec rappels de fin de session.",
+      "status": "in-development",
+      "developmentBuilds": false,
+      "icon": "jellytimer.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/jellytimer",
+        "channel": "latest"
+      },
+      "availableVersion": null,
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0.19041"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "JellyTimer-v{version}-win64.zip",
+        "installer": "JellyTimer-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "JellyTimer.exe",
+        "relativePath": "JellyTimer.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{6CBE0493-0B43-4F21-8BD2-0EA1B35FBF4D}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6CBE0493-0B43-4F21-8BD2-0EA1B35FBF4D}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\JellyTimer"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\BlueShrimp\\JellyTimer",
+          "content": "Alarmes, programmes, bibliothèque de sons importés, préférences, minuteurs actifs et historique."
+        },
+        {
+          "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run (valeur JellyTimer)",
+          "content": "Lancement au démarrage, seulement s'il est activé ; retiré par la désinstallation."
         }
       ],
       "requirements": [],

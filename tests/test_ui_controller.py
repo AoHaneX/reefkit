@@ -243,6 +243,8 @@ def test_main_window_navigation(ctl, transport):
         "narwhave",
         "squidlink",
         "coralpick",
+        "octotap",
+        "jellytimer",
         "future-app",
     }
     window.library.open_app.emit("shrimpit")

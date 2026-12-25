@@ -29,6 +29,8 @@ def test_shipped_catalogue_is_valid():
         "narwhave": AppStatus.IN_DEVELOPMENT,
         "squidlink": AppStatus.IN_DEVELOPMENT,
         "coralpick": AppStatus.AVAILABLE,
+        "octotap": AppStatus.IN_DEVELOPMENT,
+        "jellytimer": AppStatus.IN_DEVELOPMENT,
         "reefkit-tools": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
@@ -47,6 +49,8 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "narwhave",
         "squidlink",
         "coralpick",
+        "octotap",
+        "jellytimer",
         "reefkit-tools",
         "future-app",
     }

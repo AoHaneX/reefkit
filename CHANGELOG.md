@@ -4,6 +4,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+## [1.3.0] - 2026-12-25
+
+### Ajouté
+
+- **OctoTap** (automatisation locale des clics et des touches) et **JellyTimer** (minuteurs, chronomètre, alarmes et
+  Pomodoro) rejoignent la bibliothèque avec leur mascotte officielle, au statut « En développement » : leur fiche
+  décrit déjà l'application, l'installeur, les données conservées et les mises à jour, mais aucun téléchargement
+  n'est proposé tant que leur première release publique n'existe pas.
+
 ## [1.2.1] - 2026-12-24
 
 ### Modifié
