@@ -149,3 +149,25 @@ def test_tool_repository_outside_the_repos_folder_is_not_reported(tmp_path):
     report = validator.Report()
     validator.check_repositories({"applications": [{**tools, "kind": "app"}]}, tmp_path, report)
     assert report.warnings  # an application, unlike a tool, is expected under the folder
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda c: c.update(revision=-1), "revision"),
+        (lambda c: c.update(revision="3"), "revision"),
+        (lambda c: c.update(minLauncherVersion="2"), "minLauncherVersion"),
+        (lambda c: c.update(icons=[]), "icons"),
+        (lambda c: c.update(icons={"Bad Name.png": {"sha256": "0" * 64, "size": 10}}), "icons"),
+        (lambda c: c.update(icons={"ok.png": {"sha256": "XYZ", "size": 10}}), "icons"),
+        (lambda c: c.update(icons={"ok.png": {"sha256": "0" * 64, "size": 10**9}}), "icons"),
+    ],
+)
+def test_publication_fields_are_checked(catalog, change, message):
+    change(catalog)
+    assert any(message in error for error in errors(catalog))
+
+
+def test_publication_fields_are_accepted_when_well_formed(catalog):
+    catalog.update(revision=4, minLauncherVersion="1.4.0", icons={"ok.png": {"sha256": "a" * 64, "size": 10}})
+    assert errors(catalog) == []

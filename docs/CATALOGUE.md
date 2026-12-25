@@ -2,15 +2,47 @@
 
 `catalog.json` décrit les applications ReefKit : celles que **ReefKit Launcher** sait télécharger, installer et
 mettre à jour depuis GitHub Releases, et celles qui sont en développement ou prévues. Les règles de nommage sont celles de la
-convention de release ReefKit, décrite en tête de [`packaging/reefkit_release.py`](../packaging/reefkit_release.py). Le launcher embarque ce fichier ; ajouter une
-application ne demande **aucune modification du code**.
+convention de release ReefKit, décrite en tête de [`packaging/reefkit_release.py`](../packaging/reefkit_release.py). Le launcher embarque ce fichier et
+reçoit ses mises à jour en ligne (voir « Catalogue officiel en ligne ») ; ajouter une application ne demande
+**aucune modification du code, ni nouvelle version du launcher**.
 
 | Fichier | Rôle |
 | --- | --- |
-| `catalog.json` | Le catalogue (embarqué dans le launcher) |
+| `catalog.json` | Le catalogue embarqué dans le launcher (copie de repli ; la source officielle est le dépôt `reefkit-catalog`) |
 | `catalog.schema.json` | Schéma JSON (draft 2020-12), pour l'éditeur et les outils |
 | `validate_catalog.py` | Validation : structure, règles de cohérence, dépôts locaux, releases GitHub |
 | `tests/test_validate_catalog.py` | Tests du validateur (`python -m pytest tests`) |
+
+## Catalogue officiel en ligne
+
+La source officielle est le dépôt public **`AoHaneX/reefkit-catalog`** (`catalog.json` + `assets/apps/`). Sa CI valide
+le catalogue avec les règles de ce dépôt, le **signe** (Ed25519, clé privée dans un secret GitHub, jamais dans un
+dépôt) et publie `catalog.json`, `catalog.json.sig` et les mascottes sur sa branche `published`, la seule que
+lisent les launchers. Sa procédure (ajouter une application, changer un statut, publier une mascotte, corriger un
+catalogue, tourner la clé) est dans le README de ce dépôt.
+
+Côté launcher (`core/remote_catalog.py`), activé par défaut, désactivable dans Paramètres :
+
+| Étape | Règle |
+| --- | --- |
+| Ordre de préférence | catalogue en ligne valide > dernière copie valide en cache > catalogue embarqué |
+| Quand | au démarrage et toutes les 6 h (le cycle de vérification des mises à jour), ou à la demande (« Vérifier les mises à jour ») ; jamais sur le fil de l'interface |
+| Transport | HTTPS vers `raw.githubusercontent.com/AoHaneX/…` seulement, `If-None-Match` (ETag) : une réponse 304 ne retélécharge rien |
+| Adoption | signature valide d'une clé de `TRUSTED_KEYS`, puis validation complète (`parse_catalog`) : propriétaires autorisés, noms de fichiers, chemins, arguments silencieux. Rien d'exécutable ne vient du catalogue |
+| Régression | refusé s'il est plus ancien (`updated`, puis `revision`) que la copie en cache ou embarquée, ou daté de plus d'un jour dans le futur |
+| Schéma | `catalogVersion` inconnu ou `minLauncherVersion` supérieur à la version du launcher : refusé, l'ancien catalogue reste ; les champs inconnus sont ignorés |
+| Cache | `%LOCALAPPDATA%\ReefKit\Cache\catalog\` : les octets signés (`catalog.json`), `meta.json` (adresse, ETag, SHA-256) et `icons/` ; écritures atomiques ; une copie altérée ou venue d'une autre adresse est ignorée |
+| Mascottes | `icons` du catalogue (nom, SHA-256, taille) : une mascotte n'est utilisée qu'après vérification de la taille, de l'empreinte, de l'en-tête PNG et des dimensions. Repli : mascotte embarquée, puis monogramme. Jamais de mascotte inventée |
+| Applications installées | retirée du catalogue en ligne, une application installée reste dans la bibliothèque (lancement, mise à jour, désinstallation) ; rien n'est désinstallé ni supprimé |
+
+Réglages (`settings.json`) : `official_catalog` (vrai par défaut), `remote_catalog_url` (avancé : un autre catalogue
+d'un dépôt AoHaneX public, **sans signature**, qui remplace l'officiel ; une adresse déjà saisie avant la 1.4.0 est
+conservée) et `catalog_last_refresh` (affichée dans Paramètres avec la dernière raison de refus). Les mascottes
+embarquées (`assets/apps/`) restent la solution de repli : on les met à jour à chaque version du launcher.
+
+Le catalogue du launcher et celui du dépôt `reefkit-catalog` doivent rester d'accord : à chaque version du launcher,
+recopier le catalogue officiel dans `catalog.json` ici (ainsi qu'`assets/apps/`) ; un launcher livré avec un
+catalogue plus récent que celui en ligne l'emporte jusqu'à la prochaine publication.
 
 ## Statuts
 

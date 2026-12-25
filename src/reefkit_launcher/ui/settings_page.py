@@ -161,12 +161,26 @@ class SettingsPage(QWidget):
         # Catalogue.
         frame, box = _section(
             "Catalogue",
-            "Le catalogue livré avec ReefKit est utilisé par défaut. Une adresse de catalogue distant (fichier "
-            "catalog.json d'un dépôt AoHaneX public sur raw.githubusercontent.com) peut être ajoutée : elle n'est "
-            "adoptée qu'après validation, sinon le dernier catalogue valide est conservé.",
+            "La liste des applications est actualisée en ligne, sans compte ni mise à jour de ReefKit : le catalogue "
+            "officiel n'est adopté qu'après vérification de sa signature, puis conservé pour fonctionner hors ligne. "
+            "Désactivé, ReefKit utilise le catalogue livré avec lui. Les applications installées ne sont jamais "
+            "touchées par un changement de catalogue.",
         )
+        self.official = QCheckBox("Actualiser le catalogue officiel en ligne")
+        self.official.toggled.connect(controller.set_official_catalog)
+        box.addWidget(self.official)
         row, self.catalog_info = _value_row("Catalogue utilisé")
         box.addLayout(row)
+        row, self.catalog_refresh = _value_row("Dernière actualisation réussie")
+        box.addLayout(row)
+        self.catalog_problem = Label()
+        self.catalog_problem.setObjectName("muted")
+        self.catalog_problem.setWordWrap(True)
+        box.addWidget(self.catalog_problem)
+        advanced = Label("Avancé : adresse d'un autre catalogue (sans signature, remplace le catalogue officiel)")
+        advanced.setObjectName("muted")
+        advanced.setWordWrap(True)
+        box.addWidget(advanced)
         remote_row = QHBoxLayout()
         self.remote = QLineEdit(settings.remote_catalog_url)
         self.remote.setPlaceholderText("https://raw.githubusercontent.com/AoHaneX/…/catalog.json")
@@ -238,6 +252,7 @@ class SettingsPage(QWidget):
             if not button.objectName():
                 button.setObjectName("accent")
         controller.checking_changed.connect(self._checking)
+        controller.catalog_changed.connect(self._show_catalog)
         controller.developer_changed.connect(self._show_developer)
         self.refresh()
 
@@ -266,13 +281,15 @@ class SettingsPage(QWidget):
         )
         self.startup_note.setVisible(bool(disabled_by_user))
         self.remote.setText(settings.remote_catalog_url)
+        self.official.blockSignals(True)
+        self.official.setChecked(settings.official_catalog)
+        self.official.blockSignals(False)
+        self.official.setEnabled(not settings.remote_catalog_url)
         paths = self.controller.paths
         self.apps_dir.setText(str(paths.apps))
         self.downloads_dir.setText(str(paths.downloads))
         self.logs_dir.setText(str(paths.logs))
-        catalog = self.controller.catalog
-        sources = {"bundled": "livré avec ReefKit", "cache": "distant (copie en cache)", "remote": "distant"}
-        self.catalog_info.setText(f"{sources.get(catalog.source, catalog.source)}, mis à jour le {catalog.updated}")
+        self._show_catalog()
         self._show_last_check()
         self._show_developer()
 
@@ -343,6 +360,25 @@ class SettingsPage(QWidget):
             )
         else:
             QMessageBox.warning(self, "Connecter GitHub", "Impossible de lancer GitHub CLI.")
+
+    def _show_catalog(self) -> None:
+        controller = self.controller
+        catalog = controller.catalog
+        sources = {"bundled": "livré avec ReefKit", "cache": "en ligne (copie en cache)", "remote": "en ligne"}
+        self.catalog_info.setText(
+            f"{sources.get(catalog.source, catalog.source)}, version du {catalog.updated} "
+            f"({len(catalog.applications)} applications)"
+        )
+        last = controller.settings.catalog_last_refresh
+        try:
+            self.catalog_refresh.setText(
+                datetime.fromisoformat(last).strftime("%d/%m/%Y à %H:%M") if last else "jamais"
+            )
+        except ValueError:
+            self.catalog_refresh.setText(last)
+        error = controller.catalog_error
+        self.catalog_problem.setText(f"Dernière tentative non adoptée : {error}" if error else "")
+        self.catalog_problem.setVisible(bool(error))
 
     def _show_last_check(self) -> None:
         last = self.controller.settings.last_check

@@ -1,6 +1,5 @@
 import copy
 import json
-from datetime import date
 
 import pytest
 
@@ -8,7 +7,6 @@ from reefkit_launcher.core.catalog import (
     AppKind,
     AppStatus,
     CatalogError,
-    CatalogStore,
     parse_catalog,
     remote_url_allowed,
     safe_relative_exe,
@@ -147,73 +145,6 @@ def test_remote_url_allow_list():
     assert not remote_url_allowed("https://example.com/AoHaneX/catalog.json")
 
 
-def _store(tmp_path, catalog_data, url="https://raw.githubusercontent.com/AoHaneX/reefkit/main/catalog.json"):
-    bundled = tmp_path / "bundled.json"
-    bundled.write_text(json.dumps(catalog_data), encoding="utf-8")
-    return CatalogStore(bundled, tmp_path / "cache", url, today=lambda: date(2099, 1, 1))
-
-
-def test_remote_catalogue_is_validated_then_cached(tmp_path, catalog_data):
-    store = _store(tmp_path, catalog_data)
-    remote = json.loads(json.dumps(catalog_data))
-    remote["updated"] = "2099-01-01"
-    remote["applications"][0]["description"] = "Nouvelle description"
-    adopted = store.refresh(lambda url: remote)
-    assert adopted.source == "remote" and adopted.get("shrimpit").description == "Nouvelle description"
-    # Offline afterwards: the cached copy wins over the older bundled one.
-    assert store.load_offline().source == "cache"
-    assert store.refresh(lambda url: (_ for _ in ()).throw(OSError("offline"))).updated == "2099-01-01"
-
-
-def test_invalid_remote_catalogue_keeps_last_valid(tmp_path, catalog_data):
-    store = _store(tmp_path, catalog_data)
-    tampered = json.loads(json.dumps(catalog_data))
-    tampered["updated"] = "2099-01-01"
-    tampered["applications"][0]["distribution"]["repository"] = "Attacker/payload"
-    result = store.refresh(lambda url: tampered)
-    assert result.source == "bundled"
-    assert result.get("shrimpit").repository == "AoHaneX/Shrimp-it"
-    assert not store.cache_path.exists()
-
-
-def test_remote_disabled_or_foreign_url_uses_bundled(tmp_path, catalog_data):
-    calls = []
-    assert _store(tmp_path, catalog_data, url=None).refresh(calls.append).source == "bundled"
-    assert (
-        _store(tmp_path, catalog_data, url="https://evil.example/catalog.json").refresh(calls.append).source
-        == "bundled"
-    )
-    assert calls == []
-
-
-def test_cached_remote_catalogue_is_dropped_when_the_url_is_turned_off(tmp_path, catalog_data):
-    store = _store(tmp_path, catalog_data)
-    remote = json.loads(json.dumps(catalog_data))
-    remote["updated"] = "2099-01-01"
-    assert store.refresh(lambda url: remote).source == "remote"
-    assert store.load_offline().source == "cache"
-    turned_off = CatalogStore(store.bundled_path, store.cache_path.parent, None)
-    assert turned_off.load_offline().source == "bundled"
-    other = "https://raw.githubusercontent.com/AoHaneX/other/main/catalog.json"
-    assert CatalogStore(store.bundled_path, store.cache_path.parent, other).load_offline().source == "bundled"
-
-
-def test_remote_catalogue_dated_in_the_future_is_refused(tmp_path, catalog_data):
-    store = _store(tmp_path, catalog_data)
-    store.today = lambda: date(2026, 11, 29)
-    remote = json.loads(json.dumps(catalog_data))
-    remote["updated"] = "9999-12-31"
-    assert store.refresh(lambda url: remote).source == "bundled"
-    assert not store.cache_path.exists()
-
-
-def test_corrupted_cache_falls_back_to_bundled(tmp_path, catalog_data):
-    store = _store(tmp_path, catalog_data)
-    store.cache_path.parent.mkdir(parents=True)
-    store.cache_path.write_text("{broken", encoding="utf-8")
-    assert store.load_offline().source == "bundled"
-
-
 def test_kind_defaults_to_app_and_the_tool_entry_is_a_published_portable(catalog):
     assert {entry.id for entry in catalog.applications if entry.is_tool} == {"reefkit-tools"}
     assert all(entry.kind is AppKind.APP for entry in catalog.applications if entry.id != "reefkit-tools")
@@ -262,3 +193,28 @@ def test_schema_accepts_the_shipped_catalogue_and_rejects_a_bad_kind():
     broken = copy.deepcopy(SHIPPED_CATALOG_DATA)
     app(broken, "shrimpit")["compatibleApps"] = ["shrimpit"]  # only a tool may list compatible apps
     assert list(validator.iter_errors(broken))
+
+
+def test_revision_minimum_launcher_and_icons_are_parsed(catalog_data):
+    catalog_data.update(revision=3, minLauncherVersion="1.4.0", icons={"a.png": {"sha256": "b" * 64, "size": 12}})
+    parsed = parse_catalog(catalog_data)
+    assert parsed.revision == 3 and parsed.minimum_launcher == "1.4.0" and parsed.icons["a.png"].size == 12
+    assert parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)).revision == 0  # an older catalogue has none
+    assert parsed.is_newer_than(parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("revision", -1),
+        ("revision", True),
+        ("minLauncherVersion", "latest"),
+        ("icons", {"../evil.png": {"sha256": "0" * 64, "size": 1}}),
+        ("icons", {"a.png": {"sha256": "0" * 64, "size": 0}}),
+        ("icons", {"a.png": {"sha256": "ZZ", "size": 5}}),
+    ],
+)
+def test_malformed_publication_fields_reject_the_catalogue(catalog_data, key, value):
+    catalog_data[key] = value
+    with pytest.raises(CatalogError, match=key):
+        parse_catalog(catalog_data)

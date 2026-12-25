@@ -1,4 +1,4 @@
-"""Catalogue model, validation and loading (bundled, cached and remote copies).
+"""Catalogue model and validation (the bundled, cached and remote copies are chosen by ``remote_catalog``).
 
 The authoring rules live in ``validate_catalog.py`` at the repository root; this module re-checks what
 the launcher depends on for safety (repositories, file names, executable paths) before trusting a
@@ -10,14 +10,13 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from reefkit_launcher.core import storage, versions
+from reefkit_launcher.core import versions
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +32,8 @@ SILENT_ARGUMENTS = frozenset({"/VERYSILENT", "/SILENT", "/SUPPRESSMSGBOXES", "/N
 UNINSTALL_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 _FILE_PATTERN = re.compile(r"^[A-Za-z0-9._ -]*\{version\}[A-Za-z0-9._ -]*$")
 _ICON = re.compile(r"^[a-z0-9-]+\.png$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+MAX_ICON_BYTES = 512 * 1024  # a mascot is a 256 px PNG of a few tens of kilobytes
 _GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 INSTALL_TYPES = ("portable", "installer")
 SUPPORTED_CHANNELS = ("latest",)
@@ -174,6 +175,12 @@ class AppEntry:
 
 
 @dataclass(frozen=True)
+class IconSpec:
+    sha256: str
+    size: int
+
+
+@dataclass(frozen=True)
 class Catalog:
     catalog_version: int
     updated: str
@@ -181,6 +188,9 @@ class Catalog:
     applications: tuple[AppEntry, ...]
     source: str = "bundled"
     raw: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    revision: int = 0  # raised by every publication of the official catalogue: orders copies of the same day
+    minimum_launcher: str = ""  # launchers older than this keep the catalogue they already have
+    icons: dict[str, IconSpec] = field(default_factory=dict, compare=False)  # remote mascots: name -> hash and size
 
     @property
     def visible(self) -> tuple[AppEntry, ...]:
@@ -190,8 +200,12 @@ class Catalog:
     def get(self, app_id: str) -> AppEntry | None:
         return next((app for app in self.applications if app.id == app_id), None)
 
+    @property
+    def order(self) -> tuple[str, int]:
+        return self.updated, self.revision
+
     def is_newer_than(self, other: Catalog) -> bool:
-        return self.updated > other.updated
+        return self.order > other.order
 
 
 def _require(data: dict, keys: Iterable[str], where: str, problems: list[str]) -> bool:
@@ -428,6 +442,15 @@ def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
     updated = str(data.get("updated", ""))
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", updated):
         problems.append("updated : date AAAA-MM-JJ")
+    revision = data.get("revision", 0)
+    if type(revision) is not int or revision < 0:
+        problems.append("revision : entier positif ou nul")
+        revision = 0
+    minimum = data.get("minLauncherVersion", "")
+    if minimum and not (isinstance(minimum, str) and versions.is_strict(minimum)):
+        problems.append("minLauncherVersion : MAJOR.MINOR.PATCH")
+        minimum = ""
+    icons = _parse_icons(data.get("icons", {}), problems)
     raw_apps = data.get("applications")
     if not isinstance(raw_apps, list) or not raw_apps:
         problems.append("applications : liste non vide")
@@ -453,7 +476,28 @@ def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
         applications=tuple(apps),
         source=source,
         raw=data,
+        revision=revision,
+        minimum_launcher=minimum,
+        icons=icons,
     )
+
+
+def _parse_icons(data: Any, problems: list[str]) -> dict[str, IconSpec]:
+    """``icons`` lists the mascots a remote catalogue publishes: file name, SHA-256 and size of each PNG."""
+    if not isinstance(data, dict):
+        problems.append("icons : objet attendu")
+        return {}
+    icons = {}
+    for name, spec in data.items():
+        spec = spec if isinstance(spec, dict) else {}
+        sha, size = spec.get("sha256"), spec.get("size")
+        if not _ICON.match(name) or not (isinstance(sha, str) and _SHA256.match(sha)):
+            problems.append(f"icons[{name}] : nom .png en minuscules et sha256 en hexadécimal minuscule")
+        elif type(size) is not int or not 0 < size <= MAX_ICON_BYTES:
+            problems.append(f"icons[{name}].size : entre 1 et {MAX_ICON_BYTES} octets")
+        else:
+            icons[name] = IconSpec(sha, size)
+    return icons
 
 
 def load_file(path: Path, source: str) -> Catalog:
@@ -468,77 +512,3 @@ def remote_url_allowed(url: str) -> bool:
     """Only a raw file of a repository owned by an allowed account, over HTTPS."""
     match = re.fullmatch(r"https://raw\.githubusercontent\.com/([A-Za-z0-9-]+)/[A-Za-z0-9._-]+/[^?#\s]+\.json", url)
     return bool(match) and match.group(1) in ALLOWED_OWNERS and ".." not in url
-
-
-class CatalogStore:
-    """Chooses the catalogue to use: a validated remote copy, its cache, or the bundled copy.
-
-    The remote catalogue is opt-in (``remote_url``): the launcher's own repository (``AoHaneX/reefkit``) is
-    private, so an anonymous client cannot read its raw files; a catalogue must be hosted in a public AoHaneX
-    repository. A remote copy is only adopted once it validates, and it is cached so that a later network
-    failure falls back to the last valid copy rather than to an older bundled one.
-
-    The cached copy is only used while the same ``remote_url`` is set: turning the remote catalogue off (or
-    pointing it elsewhere) goes back to the bundled copy at once. A copy dated in the future is refused, so a
-    tampered ``updated`` field cannot keep it in force over every later bundled catalogue.
-    """
-
-    def __init__(
-        self,
-        bundled: Path,
-        cache_dir: Path,
-        remote_url: str | None = None,
-        today: Callable[[], date] = date.today,
-    ) -> None:
-        self.bundled_path = bundled
-        self.cache_path = cache_dir / "catalog.json"
-        self.source_path = cache_dir / "catalog.source"  # URL the cached copy came from
-        self.remote_url = remote_url
-        self.today = today
-
-    def _cache_matches_url(self) -> bool:
-        if not self.remote_url:
-            return False
-        try:
-            return self.source_path.read_text(encoding="utf-8").strip() == self.remote_url
-        except OSError:
-            return False
-
-    def load_offline(self) -> Catalog:
-        bundled = load_file(self.bundled_path, "bundled")
-        if self.cache_path.is_file() and self._cache_matches_url():
-            try:
-                cached = load_file(self.cache_path, "cache")
-            except CatalogError as error:
-                log.warning("catalog.cache_invalid error=%s", error)
-            else:
-                if not bundled.is_newer_than(cached):
-                    return cached
-        return bundled
-
-    def refresh(self, fetch_json: Any) -> Catalog:
-        """Fetch the remote copy with ``fetch_json(url) -> object``; on any failure keep the offline one."""
-        offline = self.load_offline()
-        if not self.remote_url:
-            return offline
-        if not remote_url_allowed(self.remote_url):
-            log.warning("catalog.remote_refused url=%s", self.remote_url)
-            return offline
-        try:
-            remote = parse_catalog(fetch_json(self.remote_url), "remote")
-        except Exception as error:  # network, JSON or validation: never fatal
-            log.warning("catalog.remote_rejected url=%s error=%s", self.remote_url, error)
-            return offline
-        if offline.is_newer_than(remote):
-            log.info("catalog.remote_older remote=%s offline=%s", remote.updated, offline.updated)
-            return offline
-        if remote.updated > (self.today() + timedelta(days=1)).isoformat():
-            log.warning("catalog.remote_future updated=%s", remote.updated)
-            return offline
-        try:
-            storage.write_json_atomic(self.cache_path, remote.raw)
-            storage.write_text_atomic(self.source_path, self.remote_url + "\n")
-        except OSError as error:  # the copy is valid: use it now, cache it next time
-            log.warning("catalog.cache_write_failed error=%s", error)
-        log.info("catalog.remote_adopted updated=%s apps=%d", remote.updated, len(remote.applications))
-        return remote
