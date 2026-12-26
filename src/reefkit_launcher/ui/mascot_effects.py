@@ -1,0 +1,528 @@
+"""The mascot of a details page reacts to a click, as on the portfolio and in the applications themselves.
+
+Shrimp'It plays one of its two animations at random, OctoTap throws a fist at the window (with its punch),
+JellyTimer plays its clock (with its ticking), CoralPick changes colors, Manta Layers swims off and comes back in
+the foreground, SquidLink crackles with electricity (no sound for these four). Narwhave sends one to three music
+notes flying up at each click (they stack). The ReefKit logo in the sidebar spins. An application without an
+effect is a plain picture. Purely decorative: nothing here can fail loudly (a missing sound device or image
+plugin just means no sound or no animation).
+"""
+
+# ruff: noqa: S311  (the randomness only picks where a fist lands, which animation or which notes play)
+from __future__ import annotations
+
+import contextlib
+import functools
+import math
+import random
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QMouseEvent, QMovie, QPainter, QPixmap
+from PySide6.QtWidgets import QWidget
+
+from reefkit_launcher.paths import asset
+from reefkit_launcher.ui.widgets import Label
+
+# Application id -> effect. A new effect is new code and new assets, so this is not catalogue data.
+EFFECTS = {
+    "reefkit": "spin",  # the logo in the sidebar, not a catalogue application
+    "shrimpit": "shrimp",
+    "narwhave": "notes",
+    "octotap": "punch",
+    "jellytimer": "clock",
+    "coralpick": "colors",
+    "manta-layers": "swim",
+    "squidlink": "sparks",
+}
+
+SPIN_MS = 850  # one turn, as on the portfolio (a fast start that settles)
+CLOCK_MS = 3700  # 37 frames of 100 ms: the animation plays once
+COLORS_MS = 4200  # 42 frames of 100 ms (the author's GIF has 84); drawn on the still's canvas, same visible height
+# Shrimp'It's animations: file and length in ms (the author's GIFs, on the still's canvas and height)
+SHRIMP_MOVIES = (
+    ("shrimpit-quality.webp", 6330),
+    ("shrimpit-shrink.webp", 2290),
+)
+SPARKS_MS = 3160  # 38 frames of 80-90 ms, as in the author's GIF (same canvas and visible height as the still)
+NOTE_SPEED = (170, 250)  # px per second, so a note leaves the window in about 1.5 to 3 s
+NOTE_SIDE = (44, 64)  # px
+BOB_MS, BOB_PX = 520, 6  # Narwhave hops twice, a little, as if it were singing
+NOTE_FADE = 0.7  # share of the flight after which a note fades out
+MAX_NOTES = 24  # clicking fast stacks notes, but not without limit
+SWIM_MS = 6000  # swims off, comes back huge across the window, then home from below
+PUNCH_MS = 1800  # the whole punch: flight, hold, fade
+IMPACT, FADE = 0.12, 0.70  # shares of PUNCH_MS: the fist flies in fast, stays, then fades out
+FILL = (1.5, 2.1)  # final size of a fist, in short sides of the window (its image has margins)
+MAX_ANGLE = 35  # degrees of tilt either side
+SWIM_AWAY, SWIM_GONE, SWIM_PASS, SWIM_WAIT = 0.16, 0.22, 0.70, 0.74  # shares of SWIM_MS
+SWIM_SMOOTH_UP_TO = 300  # px: the pixel art is enlarged crisp beyond this, smooth up to it
+MAX_FISTS = 12  # clicking fast stacks fists, but not without limit
+START_SIDE = 28  # a fist leaves the mascot at about its size
+
+
+def mascot_file(name: str) -> str:
+    return str(asset("mascots", name))
+
+
+def play_sound(name: str) -> None:
+    """Fire and forget; a missing sound device must never break the window."""
+    if sys.platform != "win32":
+        return  # shortcut: ReefKit is Windows-only, no sound elsewhere
+    import winsound
+
+    with contextlib.suppress(OSError, RuntimeError):  # SND_ASYNC cannot play from memory: it needs the file on disk
+        winsound.PlaySound(mascot_file(name), winsound.SND_FILENAME | winsound.SND_ASYNC)
+
+
+def fist_frame(p: float) -> tuple[float, float]:
+    """How far a fist has flown (0 at the mascot, 1 landed) and its opacity, at progress ``p`` in 0..1."""
+    if p < IMPACT:
+        return 1 - (1 - p / IMPACT) ** 3, 1.0  # fast start, hard stop: a blow, not a zoom
+    return 1.0, 1.0 if p < FADE else max(0.0, 1.0 - (p - FADE) / (1 - FADE))
+
+
+def _heading(dx: float, dy: float) -> float:
+    """Rotation (degrees, clockwise) that points the top of the picture, where Manta's antennae are, along (dx, dy)."""
+    return math.degrees(math.atan2(dy, dx)) + 90
+
+
+def swim_pose(
+    p: float, w: int, h: int, origin: QPointF, small: float, big: float, from_left: bool, away_left: bool
+) -> tuple[float, float, float, float] | None:
+    """Where the mascot is at progress ``p`` in 0..1 (None: out of sight): centre x, centre y, side, rotation (degrees).
+
+    It leaves for a top corner and shrinks, comes in from a bottom corner at ``big`` and crosses the window
+    like something in the foreground, then rises from below the window to its place and its normal size. Whenever
+    it moves, its antennae (the top of the picture) lead the way."""
+    if p < SWIM_AWAY:
+        t = p / SWIM_AWAY
+        goal = QPointF(-0.2 * w if away_left else 1.2 * w, -0.35 * h)
+        pos = origin + (goal - origin) * t**3
+        turn = min(1.0, t * 4)  # it turns toward where it goes, then goes
+        return pos.x(), pos.y(), small * (1 - 0.5 * t**3), _heading(goal.x() - origin.x(), goal.y() - origin.y()) * turn
+    if p < SWIM_GONE or SWIM_PASS <= p < SWIM_WAIT:
+        return None
+    if p < SWIM_PASS:
+        t = (p - SWIM_GONE) / (SWIM_PASS - SWIM_GONE)
+        ctrl = [(-0.45 * big, h + 0.45 * big), (0.25 * w, 0.15 * h), (0.7 * w, 1.0 * h), (w + 0.45 * big, -0.1 * big)]
+        if not from_left:
+            ctrl = [(w - x, y) for x, y in ctrl]
+        weights = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t**2 * (1 - t), t**3)
+        speeds = (3 * (1 - t) ** 2, 6 * t * (1 - t), 3 * t**2)  # weights of the curve's derivative
+        x, y = (sum(wt * c[k] for wt, c in zip(weights, ctrl, strict=True)) for k in (0, 1))
+        dx, dy = (sum(sp * (ctrl[n + 1][k] - ctrl[n][k]) for n, sp in enumerate(speeds)) for k in (0, 1))
+        return x, y, big * (1 + 0.04 * math.sin(6 * math.pi * t)), _heading(dx, dy)
+    t = (p - SWIM_WAIT) / (1 - SWIM_WAIT)
+    e = 1 - (1 - t) ** 3
+    side = 0.8 * big + (small - 0.8 * big) * e
+    return origin.x(), h + 0.4 * big + (origin.y() - h - 0.4 * big) * e, side, 0.0  # straight up: antennae first
+
+
+class SwimOverlay(QWidget):
+    """Covers its window, lets every click through and draws the swimming mascot.
+
+    Only the area the mascot covered and now covers is repainted, not the whole window."""
+
+    def __init__(self, host: QWidget) -> None:
+        super().__init__(host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.pixmap = QPixmap()
+        self.born = 0.0
+        self.running = False
+        self.pose: tuple[float, float, float, float] | None = None
+        self.dirty = QRect()
+        self.timer = QTimer(self, interval=16)
+        self.timer.timeout.connect(self._tick)
+        self.hide()
+
+    def start(self, pixmap: QPixmap, origin: QPoint, small: float, done: Callable[[], None]) -> None:
+        self.pixmap, self.origin, self.small, self.done = pixmap, QPointF(origin), small, done
+        self.from_left, self.away_left = random.random() < 0.5, random.random() < 0.5
+        self.born = time.monotonic()
+        self.running = True
+        self.pose, self.dirty = None, QRect()
+        self.setGeometry(self.parentWidget().rect())
+        self.raise_()
+        self.show()
+        self.timer.start()
+
+    def cancel(self) -> None:
+        self.running = False
+        self.timer.stop()
+        self.hide()
+
+    def _tick(self) -> None:
+        if self.geometry() != self.parentWidget().rect():
+            self.setGeometry(self.parentWidget().rect())
+            self.dirty = self.rect()
+        p = min((time.monotonic() - self.born) * 1000 / SWIM_MS, 1.0)
+        big = max(1.25 * min(self.width(), self.height()), 3 * self.small)
+        self.pose = swim_pose(
+            p, self.width(), self.height(), self.origin, self.small, big, self.from_left, self.away_left
+        )
+        area = QRect()
+        if self.pose:
+            x, y, side, _ = self.pose
+            half = int(side * 0.72) + 2  # a turned square reaches 0.71 of its side from its centre
+            area = QRect(int(x) - half, int(y) - half, 2 * half, 2 * half)
+        self.update(self.dirty.united(area))
+        self.dirty = area
+        if p >= 1.0:
+            self.cancel()
+            self.done()
+
+    def paintEvent(self, event) -> None:
+        if not self.running or self.pose is None:
+            return
+        x, y, side, angle = self.pose
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, side <= SWIM_SMOOTH_UP_TO)
+        painter.translate(x, y)
+        painter.rotate(angle)
+        painter.drawPixmap(QRectF(-side / 2, -side / 2, side, side), self.pixmap, QRectF(self.pixmap.rect()))
+
+
+def bob_offset(t: float) -> float:
+    """Height (px, 0 at rest) of Narwhave's hops at progress ``t`` in 0..1: two hops, the second a bit lower."""
+    return round(BOB_PX * abs(math.sin(2 * math.pi * t)) * (1 - 0.4 * t))
+
+
+def note_pose(
+    p: float, x0: float, y0: float, side: float, drift: float, sway: float, phase: float
+) -> tuple[float, float, float, float]:
+    """A music note at progress ``p`` in 0..1 of its flight: centre x, centre y, tilt in degrees, opacity.
+
+    It rises from (x0, y0) to just above the top of the window, swaying and drifting sideways, and fades out
+    over the last part of the climb."""
+    wave = 2 * math.pi * (1.5 * p + phase)
+    x = x0 + drift * p + sway * math.sin(wave)
+    y = y0 - (y0 + side) * p
+    opacity = 1.0 if p < NOTE_FADE else max(0.0, (1 - p) / (1 - NOTE_FADE))
+    return x, y, 12 * math.cos(wave), opacity
+
+
+@functools.cache
+def note_pictures() -> tuple[QPixmap, ...]:
+    return tuple(QPixmap(str(path)) for path in sorted(asset("mascots").glob("note-*.webp")))
+
+
+@dataclass
+class _Note:
+    pixmap: QPixmap
+    x0: float
+    y0: float
+    side: float
+    drift: float
+    sway: float
+    phase: float
+    born: float
+    seconds: float
+
+
+class NotesOverlay(QWidget):
+    """Covers its window, lets every click through and draws the music notes flying up.
+
+    Only the area the notes covered and now cover is repainted."""
+
+    def __init__(self, host: QWidget) -> None:
+        super().__init__(host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.notes: list[_Note] = []
+        self.dirty = QRect()
+        self.timer = QTimer(self, interval=16)
+        self.timer.timeout.connect(self._tick)
+        self.hide()
+
+    def release(self, pixmaps: list[QPixmap], origin: QPoint) -> None:
+        """Send one note up per picture, a little apart from each other in time and place."""
+        self.setGeometry(self.parentWidget().rect())
+        now = time.monotonic()
+        for pixmap in pixmaps:
+            side = random.uniform(*NOTE_SIDE)
+            y0 = origin.y() - 20.0
+            note = _Note(
+                pixmap,
+                origin.x() + random.uniform(-30, 30),
+                y0,
+                side,
+                random.uniform(-50, 50),
+                random.uniform(6, 14),
+                random.random(),
+                now + random.uniform(0, 0.18),
+                (y0 + side) / random.uniform(*NOTE_SPEED),
+            )
+            self.notes = [*self.notes, note][-MAX_NOTES:]
+        self.raise_()
+        self.show()
+        self.timer.start()
+
+    def _poses(self, now: float):
+        for note in self.notes:
+            p = (now - note.born) / note.seconds
+            if 0 <= p < 1:
+                yield note, p, note_pose(p, note.x0, note.y0, note.side, note.drift, note.sway, note.phase)
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        self.notes = [n for n in self.notes if now < n.born + n.seconds]
+        area = QRect()
+        for note, _, (x, y, _, _) in self._poses(now):
+            half = int(note.side * 0.75) + 2
+            area = area.united(QRect(int(x) - half, int(y) - half, 2 * half, 2 * half))
+        self.update(self.dirty.united(area))
+        self.dirty = area
+        if not self.notes:
+            self.timer.stop()
+            self.hide()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        for note, _, (x, y, angle, opacity) in self._poses(time.monotonic()):
+            painter.save()
+            painter.setOpacity(opacity)
+            painter.translate(x, y)
+            painter.rotate(angle)
+            painter.drawPixmap(
+                QRectF(-note.side / 2, -note.side / 2, note.side, note.side), note.pixmap, QRectF(note.pixmap.rect())
+            )
+            painter.restore()
+
+
+@dataclass
+class _Fist:
+    pixmap: QPixmap
+    origin: QPointF
+    target: QPointF
+    side: float
+    angle: float
+    mirror: bool
+    born: float
+
+
+class PunchOverlay(QWidget):
+    """Covers its window, lets every click through and draws the fists in flight."""
+
+    def __init__(self, host: QWidget) -> None:
+        super().__init__(host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.fists: list[_Fist] = []
+        self.timer = QTimer(self, interval=16)
+        self.timer.timeout.connect(self._tick)
+        self.hide()
+
+    def throw(self, pixmap: QPixmap, origin: QPoint) -> None:
+        self.setGeometry(self.parentWidget().rect())
+        w, h = self.width(), self.height()
+        fist = _Fist(
+            pixmap,
+            QPointF(origin),
+            QPointF(w * random.uniform(0.3, 0.7), h * random.uniform(0.35, 0.65)),  # never twice the same spot
+            min(w, h) * random.uniform(*FILL),
+            random.uniform(-MAX_ANGLE, MAX_ANGLE),
+            random.random() < 0.5,
+            time.monotonic(),
+        )
+        self.fists = [*self.fists, fist][-MAX_FISTS:]
+        self.raise_()
+        self.show()
+        self.timer.start()
+
+    def _tick(self) -> None:
+        now = time.monotonic()
+        self.fists = [f for f in self.fists if (now - f.born) * 1000 < PUNCH_MS]
+        if not self.fists:
+            self.timer.stop()
+            self.hide()
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        now = time.monotonic()
+        for fist in self.fists:
+            flown, opacity = fist_frame(min((now - fist.born) * 1000 / PUNCH_MS, 1.0))
+            side = START_SIDE + (fist.side - START_SIDE) * flown
+            painter.save()
+            painter.setOpacity(opacity)
+            painter.translate(fist.origin + (fist.target - fist.origin) * flown)
+            painter.rotate(fist.angle * flown)  # it straightens its tilt on the way in
+            painter.scale(-1 if fist.mirror else 1, 1)
+            painter.drawPixmap(QRectF(-side / 2, -side / 2, side, side), fist.pixmap, QRectF(fist.pixmap.rect()))
+            painter.restore()
+
+
+class MascotLabel(Label):
+    """The big mascot of a details page: a click plays the effect of its application, if it has one."""
+
+    played = Signal(str)  # the effect that started (for tests and for a future sound toggle)
+
+    def __init__(self, **properties) -> None:
+        super().__init__(**properties)
+        self._still = QPixmap()
+        self._app_id = ""
+        self._effect: str | None = None
+        self._busy = False
+        self._spin: QVariantAnimation | None = None
+        self._movie: QMovie | None = None
+        self._overlay: PunchOverlay | None = None
+        self._swimmer: SwimOverlay | None = None
+        self._notes: NotesOverlay | None = None
+        self._bob: QVariantAnimation | None = None
+        self._large = QPixmap()
+
+    def set_mascot(self, pixmap: QPixmap, app_id: str, large: QPixmap | None = None) -> None:
+        """Show ``pixmap`` as the resting picture. Another application ends any effect; a refresh of the same
+        one lets it finish (the picture it returns to is the new one)."""
+        if app_id != self._app_id:
+            self._stop()
+        self._app_id = app_id
+        self._still = pixmap
+        self._large = large or pixmap  # what the swimming mascot is drawn from when it is huge
+        self._effect = EFFECTS.get(app_id)
+        if not self._busy:
+            self.setPixmap(pixmap)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self._effect else Qt.CursorShape.ArrowCursor)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._effect:
+            self.play()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def play(self) -> None:
+        if not self._effect or self._still.isNull():
+            return
+        if self._effect == "punch":
+            self._punch()  # fists stack: a new click always throws
+        elif self._effect == "notes":
+            self._release_notes()  # so do notes
+        elif not self._busy:
+            {
+                "spin": self._do_spin,
+                "clock": self._do_clock,
+                "colors": self._do_colors,
+                "swim": self._do_swim,
+                "sparks": self._do_sparks,
+                "shrimp": self._do_shrimp,
+            }[self._effect]()
+        else:
+            return
+        self.played.emit(self._effect)
+
+    def _release_notes(self) -> None:
+        host = self.window()
+        if self._notes is None or self._notes.parentWidget() is not host:
+            self._notes = NotesOverlay(host)
+        pictures = [p for p in note_pictures() if not p.isNull()]
+        if pictures:  # one to three different notes
+            chosen = random.sample(pictures, min(random.randint(1, 3), len(pictures)))
+            self._notes.release(chosen, self.mapTo(host, self.rect().center()))
+        self._do_bob()
+
+    def _punch(self) -> None:
+        host = self.window()
+        if self._overlay is None or self._overlay.parentWidget() is not host:
+            self._overlay = PunchOverlay(host)
+        fists = sorted(asset("mascots").glob("punch-*.webp"))
+        if fists:
+            self._overlay.throw(QPixmap(str(random.choice(fists))), self.mapTo(host, self.rect().center()))
+        play_sound("punch.wav")
+
+    def _do_spin(self) -> None:
+        self._busy = True
+        curve = QEasingCurve(QEasingCurve.Type.BezierSpline)  # cubic-bezier(0.25, 0.7, 0.25, 1), as on the site
+        curve.addCubicBezierSegment(QPointF(0.25, 0.7), QPointF(0.25, 1.0), QPointF(1.0, 1.0))
+        spin = QVariantAnimation(self, startValue=0.0, endValue=360.0, duration=SPIN_MS, easingCurve=curve)
+        spin.valueChanged.connect(self._rotated)
+        spin.finished.connect(self._stop)
+        self._spin = spin
+        spin.start()
+
+    def _rotated(self, degrees: float) -> None:
+        self._shown(0.0, degrees)
+
+    def _shown(self, up: float, degrees: float = 0.0) -> None:
+        """The resting picture, moved ``up`` px and turned by ``degrees``, on a canvas of the same size and density."""
+        picture = QPixmap(self._still.size())
+        picture.setDevicePixelRatio(self._still.devicePixelRatio())
+        picture.fill(Qt.GlobalColor.transparent)
+        size = self._still.deviceIndependentSize()  # the painter works in device-independent pixels
+        painter = QPainter(picture)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.translate(size.width() / 2, size.height() / 2 - up)
+        painter.rotate(degrees)
+        painter.drawPixmap(QPointF(-size.width() / 2, -size.height() / 2), self._still)
+        painter.end()
+        self.setPixmap(picture)
+
+    def _do_bob(self) -> None:
+        """Two small hops (restarted by each click) while the notes fly: it seems to sing."""
+        if self._bob is None:
+            self._bob = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=BOB_MS)
+            self._bob.valueChanged.connect(lambda t: self._shown(bob_offset(float(t))))
+            self._bob.finished.connect(self._rest)
+        self._bob.stop()
+        self._bob.start()
+
+    def _rest(self) -> None:
+        if not self._busy and not self._still.isNull():
+            self.setPixmap(self._still)
+
+    def _do_clock(self) -> None:
+        if self._play_movie("clock.webp", CLOCK_MS):
+            play_sound("clock.wav")
+
+    def _do_colors(self) -> None:
+        self._play_movie("coralpick-colors.webp", COLORS_MS)
+
+    def _do_swim(self) -> None:
+        host = self.window()
+        if self._swimmer is None or self._swimmer.parentWidget() is not host:
+            self._swimmer = SwimOverlay(host)
+        blank = QPixmap(self._still.size())
+        blank.setDevicePixelRatio(self._still.devicePixelRatio())
+        blank.fill(Qt.GlobalColor.transparent)
+        self._busy = True
+        self.setPixmap(blank)  # the overlay draws it from here on, at the same place and size
+        self._swimmer.start(self._large, self.mapTo(host, self.rect().center()), self._still.width(), self._stop)
+
+    def _do_shrimp(self) -> None:
+        self._play_movie(*random.choice(SHRIMP_MOVIES))
+
+    def _do_sparks(self) -> None:
+        self._play_movie("squidlink-electricity.webp", SPARKS_MS)
+
+    def _play_movie(self, name: str, milliseconds: int) -> bool:
+        movie = QMovie(mascot_file(name))
+        if not movie.isValid():  # no WebP image plugin: the mascot just stays still
+            return False
+        self._busy = True
+        movie.setScaledSize(self._still.size())
+        self._movie = movie
+        self.setMovie(movie)
+        movie.start()
+        QTimer.singleShot(milliseconds + 60, lambda movie=movie: self._stop() if self._movie is movie else None)
+        return True
+
+    def _stop(self) -> None:
+        """Back to the resting picture."""
+        if self._spin is not None:
+            self._spin.stop()
+            self._spin.deleteLater()
+            self._spin = None
+        if self._bob is not None:
+            self._bob.stop()
+        if self._swimmer is not None and self._swimmer.running:
+            self._swimmer.cancel()
+        if self._movie is not None:
+            self._movie.stop()
+            self._movie.deleteLater()
+            self._movie = None
+        self._busy = False
+        if not self._still.isNull():
+            self.setPixmap(self._still)

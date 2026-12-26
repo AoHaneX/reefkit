@@ -239,7 +239,11 @@ def menu_items(view: AppView, running: int = 0, history: bool = True, uninstall_
 
 
 def manage_items(
-    view: AppView, folder_exists: bool = True, has_repository: bool = True, uninstall_reason: str | None = None
+    view: AppView,
+    folder_exists: bool = True,
+    has_repository: bool = True,
+    uninstall_reason: str | None = None,
+    has_portfolio: bool = False,
 ) -> list[MenuItem]:
     """The « ⋯ » menu of the details page: secondary actions only, impossible ones left out.
 
@@ -256,6 +260,8 @@ def manage_items(
             items.append(MenuItem("shortcut", "Créer un raccourci sur le bureau"))
     if has_repository:
         items.append(MenuItem("github", "Voir sur GitHub"))
+    if has_portfolio:
+        items.append(MenuItem("portfolio", "Voir la page du projet"))
     if installation is not None and uninstall_reason is None:
         items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", not busy, "Opération en cours" if busy else "")]
     if view.app.is_tool:

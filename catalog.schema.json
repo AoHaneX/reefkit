@@ -76,6 +76,11 @@
           "description": "app (défaut) : application avec fenêtre, que ReefKit peut lancer. tool : outil sans interface (ligne de commande, serveur MCP) : installé, mis à jour et désinstallé comme une application portable, mais jamais lancé, sans raccourci ni entrée du menu Démarrer.",
           "enum": ["app", "tool"]
         },
+        "portfolioPage": {
+          "description": "Facultatif. Nom du fichier de la fiche de l'application sur le portfolio (octotap.html) : l'adresse de base est fixée dans le launcher, jamais dans le catalogue. Absent : pas d'entrée « Voir la page du projet ».",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.html$"
+        },
         "compatibleApps": {
           "description": "Entrées de type tool seulement : identifiants des applications avec lesquelles l'outil fonctionne. La fiche indique lesquelles sont installées ; un identifiant absent du catalogue est signalé comme tel.",
           "type": "array",

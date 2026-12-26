@@ -510,3 +510,253 @@ def test_library_sidebar_and_page_follow_the_catalogue_without_restarting(ctl, t
     ctl.set_official_catalog(False)
     assert "new-app" not in window.library.tiles and "narwhave" in window.sidebar.app_items
     window.close()
+
+
+def test_progress_ticks_inside_a_stage_are_throttled_but_a_stage_change_always_shows(ctl, monkeypatch):
+    from reefkit_launcher.core.installer import Progress
+
+    clock = [100.0]
+    monkeypatch.setattr(controller_module.time, "monotonic", lambda: clock[0])
+    emitted = []
+    ctl.view_changed.connect(emitted.append)
+    app_id = "shrimpit"
+
+    for done in range(50):  # a burst far faster than the interval
+        ctl._on_progress(app_id, Progress("download", done, 50))
+        clock[0] += 0.001
+    assert len(emitted) == 1 and ctl.view(app_id).task.done == 0
+
+    ctl._on_progress(app_id, Progress("extract", 1, 10))  # new stage: shown at once
+    assert len(emitted) == 2 and ctl.view(app_id).task.stage == "extract"
+
+    clock[0] += 1  # well past the interval
+    ctl._on_progress(app_id, Progress("extract", 5, 10))  # interval elapsed: shown again
+    assert len(emitted) == 3 and ctl.view(app_id).task.done == 5
+
+
+def test_a_page_behind_another_one_is_not_rebuilt_on_each_event_but_is_current_when_shown(ctl, monkeypatch):
+    from reefkit_launcher.ui.main_window import MainWindow
+
+    window = MainWindow(ctl, QIcon())
+    window.show()
+    window.go(Route.library())
+    calls = {"app": 0, "tools": 0}
+    monkeypatch.setattr(window.app_page, "refresh", lambda: calls.__setitem__("app", calls["app"] + 1))
+    monkeypatch.setattr(window.tools_page, "refresh", lambda *a: calls.__setitem__("tools", calls["tools"] + 1))
+    window.app_page.app_id = "shrimpit"
+    for _ in range(5):
+        ctl.view_changed.emit("shrimpit")
+        ctl.views_changed.emit()
+    assert calls == {"app": 0, "tools": 0}  # both pages are hidden
+
+    window.go(Route.app("shrimpit"))  # shown: refreshed once, then it follows the events again
+    assert calls["app"] == 1
+    ctl.view_changed.emit("shrimpit")
+    assert calls["app"] == 2
+    window.close()
+
+
+def test_notes_are_not_parsed_again_when_the_text_is_the_same(qapp, monkeypatch):
+    from PySide6.QtGui import QTextDocument
+
+    from reefkit_launcher.ui.markdown_view import MarkdownView
+
+    view = MarkdownView()
+    parsed = []
+    original = QTextDocument.setMarkdown
+    monkeypatch.setattr(QTextDocument, "setMarkdown", lambda self, *a: (parsed.append(a[0]), original(self, *a))[1])
+    for _ in range(3):
+        view.set_markdown("## Notes\n- a")
+    view.set_markdown("## Notes\n- b")
+    assert parsed == ["## Notes\n- a", "## Notes\n- b"]
+
+
+def test_a_tile_and_a_sidebar_button_redraw_their_icon_when_the_mascots_change(ctl, tmp_path):
+    from reefkit_launcher.ui.main_window import MainWindow
+    from reefkit_launcher.ui.widgets import set_remote_icons
+
+    window = MainWindow(ctl, QIcon())
+    tile = window.library.tiles["shrimpit"]
+    view = ctl.view("shrimpit")
+    drawn = []
+    original = tile.icon.setPixmap
+    tile.icon.setPixmap = lambda pixmap: (drawn.append(1), original(pixmap))[1]
+    tile.update_view(view)
+    tile.update_view(view)
+    assert drawn == []  # nothing visual moved
+    set_remote_icons(tmp_path)  # a catalogue brought other mascots
+    try:
+        tile.update_view(view)
+        assert drawn == [1]
+    finally:
+        set_remote_icons(None)
+        window.close()
+
+
+def test_a_check_stops_asking_github_after_the_first_network_failure(ctl, transport, monkeypatch):
+    monkeypatch.setattr(controller_module, "MAX_PARALLEL_REQUESTS", 1)  # one at a time: the stop is deterministic
+    transport.routes.pop(MANTA, None)  # nothing answers: every request is a network failure
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    releases = [url for url, _ in transport.calls if "/releases/" in url]
+    assert len(releases) == 2  # two silent requests, no answer at all: the other repositories are not asked
+    assert ctl.offline and all(view.release_error for view in ctl.views.values() if view.app.public_downloads)
+
+
+def test_a_check_that_adopts_a_catalogue_redraws_the_views_once(ctl, transport, signed, catalog_data):
+    emitted = []
+    ctl.views_changed.connect(lambda: emitted.append(1))
+    mascot = signed.png()
+    data = signed.remote_data(catalog_data, apps=[signed.NEW_APP], icons={"new-app.png": mascot})
+    signed.serve(transport, data, icons={"new-app.png": mascot})
+    check(ctl)
+    assert "new-app" in ctl.views and len(emitted) == 1
+
+
+def test_shutdown_does_not_wait_for_a_task_that_cannot_be_interrupted(ctl, monkeypatch):
+    import threading
+    import time
+
+    monkeypatch.setattr(controller_module, "SHUTDOWN_WAIT_MS", 100)
+    release = threading.Event()  # a network read that ignores the cancellation flag
+    started = threading.Event()
+    ctl._checking = True  # the only running task is the check, blocked in a network read
+    ctl.runner.start(lambda report, cancelled: (started.set(), release.wait(10)))
+    assert started.wait(5)
+    began = time.perf_counter()
+    ctl.shutdown()
+    assert time.perf_counter() - began < 1.5
+    assert ctl.abandoned_tasks is True  # nothing but a network read was running
+    release.set()
+    ctl.runner.wait(5000)
+    ctl._checking = False
+
+
+def test_a_huge_mascot_is_kept_small_and_the_background_waits_for_its_first_paint(qapp, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+
+    from reefkit_launcher.ui import widgets
+
+    big = QImage(1254, 1254, QImage.Format.Format_ARGB32)
+    big.fill(QColor("orange"))
+    assert big.save(str(tmp_path / "big.png"))
+    widgets.set_remote_icons(tmp_path)
+    try:
+        image = widgets._icon_image("big.png")
+        assert max(image.width(), image.height()) == widgets.ICON_SOURCE_MAX
+    finally:
+        widgets.set_remote_icons(None)
+
+    background = widgets.OceanBackground()
+    assert background._image is None  # not decoded while nobody sees it
+    background.resize(200, 120)
+    background.grab()
+    assert background._image is not None and not background._image.isNull()
+
+
+def test_processes_are_scanned_often_only_while_the_window_is_visible(ctl, monkeypatch):
+    from reefkit_launcher.ui.main_window import MainWindow
+
+    scans = []
+    monkeypatch.setattr(ctl, "scan_processes", lambda: scans.append(1))
+    window = MainWindow(ctl, QIcon())
+    assert ctl._scan_timer.interval() == controller_module.PROCESS_SCAN_HIDDEN_MS  # never shown: the tray
+    window.show()
+    assert ctl._scan_timer.interval() == controller_module.PROCESS_SCAN_MS and scans == [1]  # and a scan at once
+    window.hide()  # to the tray
+    assert ctl._scan_timer.interval() == controller_module.PROCESS_SCAN_HIDDEN_MS
+    window.close()
+
+
+def test_one_silent_repository_does_not_stop_the_others_from_being_asked(ctl, monkeypatch):
+    from reefkit_launcher.core.github import FetchResult, Offline, ReleaseNotFound
+
+    monkeypatch.setattr(controller_module, "MAX_PARALLEL_REQUESTS", 1)
+    asked = []
+
+    def fetch_latest(repository, channel="latest"):
+        asked.append(repository)
+        error = Offline("one reset connection") if len(asked) == 1 else ReleaseNotFound(repository)
+        return FetchResult(None, False, 0.0, error)
+
+    monkeypatch.setattr(ctl.github, "fetch_latest", fetch_latest)
+    monkeypatch.setattr(ctl.github, "offline_result", lambda *a: pytest.fail("a repository was skipped"))
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    assert len(asked) == len([app for app in ctl.catalog.visible if app.public_downloads]) >= 3
+    assert not ctl.offline  # most of them answered
+
+
+def test_shutdown_waits_longer_when_something_else_than_a_network_read_is_running(ctl, monkeypatch):
+    import threading
+    import time
+
+    monkeypatch.setattr(controller_module, "SHUTDOWN_WAIT_MS", 50)
+    monkeypatch.setattr(controller_module, "SHUTDOWN_TASKS_WAIT_MS", 600)
+    release = threading.Event()
+    started = threading.Event()
+    # e.g. an uninstall: a task registered for an application
+    ctl._tasks["shrimpit"] = ctl.runner.start(lambda report, cancelled: (started.set(), release.wait(10)))
+    assert started.wait(5)
+    began = time.perf_counter()
+    ctl.shutdown()
+    assert time.perf_counter() - began >= 0.5  # it was given the long wait
+    assert ctl.abandoned_tasks is False  # and the process will wait for it like before, not kill it
+    release.set()
+    ctl.runner.wait(5000)
+    ctl._tasks.clear()
+
+
+def test_the_last_tick_of_a_stage_is_never_throttled(ctl, monkeypatch):
+    from reefkit_launcher.core.installer import Progress
+
+    monkeypatch.setattr(controller_module.time, "monotonic", lambda: 100.0)  # the clock does not move
+    ctl._on_progress("shrimpit", Progress("download", 10, 100))
+    ctl._on_progress("shrimpit", Progress("download", 50, 100))  # throttled
+    assert ctl.view("shrimpit").task.done == 10
+    ctl._on_progress("shrimpit", Progress("download", 100, 100))  # the bar reaches its end
+    assert ctl.view("shrimpit").task.done == 100
+
+
+def test_a_task_started_by_a_page_is_waited_for_at_shutdown_not_abandoned(ctl, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(controller_module, "SHUTDOWN_WAIT_MS", 50)
+    monkeypatch.setattr(controller_module, "SHUTDOWN_TASKS_WAIT_MS", 300)
+    release = threading.Event()
+    started = threading.Event()
+    # like the assistants panel or the tools page: straight on the runner, nothing registered in the controller
+    ctl.runner.start(lambda report, cancelled: (started.set(), release.wait(10)))
+    assert started.wait(5)
+    ctl.shutdown()
+    assert ctl.abandoned_tasks is False
+    release.set()
+    ctl.runner.wait(5000)
+
+
+def test_requests_left_out_after_two_early_failures_are_asked_again_once_github_answers(ctl, monkeypatch):
+    import threading
+    import time
+
+    from reefkit_launcher.core.github import FetchResult, Offline, ReleaseNotFound
+
+    monkeypatch.setattr(controller_module, "MAX_PARALLEL_REQUESTS", 2)
+    apps = [app for app in ctl.catalog.visible if app.public_downloads]
+    assert len(apps) >= 4  # enough for one to be left out
+    lock = threading.Lock()
+    calls: list[str] = []
+
+    def fetch_latest(repository, channel="latest"):
+        with lock:
+            calls.append(repository)
+            number = len(calls)
+        if number == 2:
+            time.sleep(0.3)  # still on its way when two others have already failed
+        error = Offline("reset") if number in (1, 3) else ReleaseNotFound(repository)
+        return FetchResult(None, False, 0.0, error)
+
+    monkeypatch.setattr(ctl.github, "fetch_latest", fetch_latest)
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    assert len(calls) == len(apps)  # every one was asked in the end, none left with a made-up "offline"
+    assert sum(1 for view in ctl.views.values() if view.release_error and "connexion" in view.release_error) == 2

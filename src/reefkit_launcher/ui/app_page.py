@@ -31,6 +31,7 @@ from reefkit_launcher.core.tools import connector_info
 from reefkit_launcher.ui import dialogs, theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
+from reefkit_launcher.ui.mascot_effects import MascotLabel
 from reefkit_launcher.ui.tool_panel import KIND_LABEL
 from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, Label, app_pixmap, line_icon, status_text
 from reefkit_launcher.ui.widgets import button as text_button
@@ -123,7 +124,7 @@ class AppPage(QWidget):
         self.header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.header.setSpacing(24)
         header_box.addLayout(self.header)
-        self.icon = Label(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.icon = MascotLabel(alignment=Qt.AlignmentFlag.AlignCenter)  # a click plays its effect, if any
         self.icon.setFixedSize(168, 168)
         self.header.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         info = QVBoxLayout()
@@ -157,7 +158,7 @@ class AppPage(QWidget):
         self.secondary.setCursor(Qt.CursorShape.PointingHandCursor)
         self.secondary.clicked.connect(lambda: self.app_id and self.controller.launch(self.app_id))
         # Secondary actions: never as prominent as « Lancer ». Red is kept for the final confirmation.
-        # « ⋯ »: secondary actions (folder, desktop shortcut, GitHub, uninstall) in one menu.
+        # « ⋯ »: secondary actions (folder, desktop shortcut, GitHub, project page, uninstall) in one menu.
         self.manage_button = QPushButton()  # « ⋯ » drawn as an icon: the charter fonts have no such glyph
         self.manage_button.setObjectName("manage")
         self.manage_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -351,8 +352,8 @@ class AppPage(QWidget):
 
         self.actions = None  # AppActions, set by the main window
         controller.view_changed.connect(self._maybe_refresh)
-        controller.instances_changed.connect(self.refresh)
-        controller.views_changed.connect(self.refresh)
+        controller.instances_changed.connect(self._refresh_if_shown)
+        controller.views_changed.connect(self._refresh_if_shown)
         controller.running_conflict.connect(self._running_conflict)
 
     # --- binding --------------------------------------------------------------------------------------
@@ -377,6 +378,11 @@ class AppPage(QWidget):
 
     def _maybe_refresh(self, app_id: str) -> None:
         if app_id == self.app_id:
+            self._refresh_if_shown()
+
+    def _refresh_if_shown(self) -> None:
+        # A page behind another one is refreshed by show_app() when it comes back.
+        if self.isVisibleTo(self.window()):
             self.refresh()
 
     def resizeEvent(self, event) -> None:
@@ -391,7 +397,7 @@ class AppPage(QWidget):
                 self.back_to_library.emit()
             return
         app, installation, release = view.app, view.installation, view.release
-        self.icon.setPixmap(app_pixmap(app, 160, greyed=view.greyed))
+        self.icon.set_mascot(app_pixmap(app, 160, greyed=view.greyed), app.id, app_pixmap(app, 256, greyed=view.greyed))
         self.name.setText(app.display_name)
         self.description.setText(app.description or "Aucune description.")
         self.status_chip.setText(status_text(view))
@@ -416,7 +422,7 @@ class AppPage(QWidget):
         self.primary.setProperty("action", action.key)
         self.primary.setVisible(action.key != "none")
         busy_now = view.task is not None
-        has_menu = installation is not None or bool(app.repository)
+        has_menu = installation is not None or bool(app.repository) or bool(app.portfolio_url)
         self.manage_button.setVisible(has_menu)
         self.manage_button.setEnabled(not busy_now or installation is None)
         running = self.controller.running_count(app.id)

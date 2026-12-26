@@ -106,7 +106,7 @@ class ToolsPage(QWidget):
         root.addStretch()
 
         controller.view_changed.connect(self._view_changed)
-        controller.views_changed.connect(self.refresh)
+        controller.views_changed.connect(self._refresh_if_shown)
         controller.checking_changed.connect(self.refresh)
 
     # --- construction ---------------------------------------------------------------------------------
@@ -370,7 +370,12 @@ class ToolsPage(QWidget):
         view = self.view()
         if view is None or (app_id != tools.TOOL_ID and app_id not in view.app.compatible_apps):
             return
-        self.refresh()
+        self._refresh_if_shown()
+
+    def _refresh_if_shown(self) -> None:
+        # A page behind another one is rebuilt by show_page() when it comes back.
+        if self.isVisibleTo(self.window()):
+            self.refresh()
 
     def refresh(self, *_args) -> None:
         view = self.view()

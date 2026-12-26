@@ -2,11 +2,12 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
       "id": "shrimpit",
+      "portfolioPage": "shrimpit.html",
       "displayName": "Shrimp'It",
       "description": "Compression, conversion et agrandissement locaux d'images.",
       "status": "available",
@@ -85,6 +86,7 @@
     },
     {
       "id": "manta-layers",
+      "portfolioPage": "manta-layers.html",
       "displayName": "Manta Layers",
       "description": "Éditeur d'images à calques local, non destructif.",
       "status": "available",
@@ -163,6 +165,7 @@
     },
     {
       "id": "narwhave",
+      "portfolioPage": "reefkit.html",
       "displayName": "Narwhave",
       "description": "Éditeur audio local, léger et non destructif.",
       "status": "in-development",
@@ -242,6 +245,7 @@
     },
     {
       "id": "squidlink",
+      "portfolioPage": "reefkit.html",
       "displayName": "SquidLink",
       "description": "Comparaison, synchronisation et sauvegarde de dossiers, avec un aperçu des copies, remplacements et suppressions avant de les appliquer.",
       "status": "in-development",
@@ -305,6 +309,7 @@
     },
     {
       "id": "coralpick",
+      "portfolioPage": "coralpick.html",
       "displayName": "CoralPick",
       "description": "Prélevez des couleurs à l’écran, copiez leurs codes HEX ou RVB et composez des palettes.",
       "status": "available",
@@ -364,6 +369,7 @@
     },
     {
       "id": "octotap",
+      "portfolioPage": "octotap.html",
       "displayName": "OctoTap",
       "description": "Automatisation locale et contrôlable des clics et des touches, avec arrêt d'urgence.",
       "status": "in-development",
@@ -423,6 +429,7 @@
     },
     {
       "id": "jellytimer",
+      "portfolioPage": "jellytimer.html",
       "displayName": "JellyTimer",
       "description": "Minuteurs, chronomètre, alarmes et sessions Pomodoro avec rappels de fin de session.",
       "status": "in-development",
@@ -486,6 +493,7 @@
     },
     {
       "id": "reefkit-tools",
+      "portfolioPage": "reefkit-tools.html",
       "displayName": "ReefKit Tools",
       "icon": "reefkit-tools.png",
       "description": "Outil sans interface : une ligne de commande et un serveur MCP locaux qui permettent à vos assistants IA, ou à vous-même dans un terminal, d'utiliser les applications ReefKit déjà installées.",

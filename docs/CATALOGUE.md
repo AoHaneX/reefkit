@@ -36,7 +36,7 @@ Côté launcher (`core/remote_catalog.py`), activé par défaut, désactivable d
 | Applications installées | retirée du catalogue en ligne, une application installée reste dans la bibliothèque (lancement, mise à jour, désinstallation) ; rien n'est désinstallé ni supprimé |
 
 Réglages (`settings.json`) : `official_catalog` (vrai par défaut), `remote_catalog_url` (avancé : un autre catalogue
-d'un dépôt AoHaneX public, **sans signature**, qui remplace l'officiel ; une adresse déjà saisie avant la 1.4.0 est
+d'un dépôt AoHaneX public, **sans signature**, qui remplace l'officiel ; une adresse déjà saisie avant le catalogue en ligne est
 conservée) et `catalog_last_refresh` (affichée dans Paramètres avec la dernière raison de refus). Les mascottes
 embarquées (`assets/apps/`) restent la solution de repli : on les met à jour à chaque version du launcher.
 
@@ -77,6 +77,7 @@ d'un outil n'a pas à se trouver sous `apps/` : `--repos` ne le signale pas s'il
 | `status` | `available`, `in-development` ou `planned` (voir ci-dessus) |
 | `kind` | Facultatif : `app` (défaut, application avec fenêtre) ou `tool` (outil sans interface, voir ci-dessous) |
 | `compatibleApps` | Facultatif, `tool` seulement : identifiants des applications avec lesquelles l'outil fonctionne ; la fiche indique lesquelles sont installées |
+| `portfolioPage` | Facultatif : nom du fichier de la fiche de l'application sur le portfolio (`octotap.html`, minuscules, chiffres et tirets, extension `.html`). Jamais une adresse ni un chemin : le launcher ajoute l'adresse de base du portfolio (`PORTFOLIO_BASE_URL` dans `core/catalog.py`, le seul endroit à changer si le site déménage). Il alimente « Voir la page du projet » du menu « ⋯ », indépendamment du dépôt GitHub, de l'installation et du statut. Absent ou invalide : l'entrée n'apparaît pas. Pour une application sans fiche dédiée, mettre la page générale `reefkit.html`. |
 | `developmentBuilds` | Facultatif (`false`) : des versions de test existent pour des testeurs autorisés. La fiche publique le mentionne ; aucun dépôt n'est indiqué. |
 | `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée. La version grisée est calculée à l'affichage, le fichier n'est jamais modifié. |
 
@@ -177,6 +178,8 @@ Pour publier :
    `availableVersion: null` et `status: "in-development"` tant qu'aucune release n'est publiée, et
    `compatibility.legacy: []` pour une nouvelle application.
    Copier la mascotte officielle en PNG 256 px dans `src/reefkit_launcher/assets/apps/<id>.png` et renseigner `icon`.
+   Renseigner aussi `portfolioPage` (le nom du fichier de la fiche sur le portfolio, par exemple `ma-app.html`, une
+   fois la page en ligne ; `reefkit.html` tant qu'elle n'existe pas), sans toucher au code Python.
    Le dépôt doit appartenir à un compte de `ALLOWED_OWNERS` (`core/catalog.py`, aujourd'hui `AoHaneX`).
 3. Lancer `python reefkit\validate_catalog.py --repos apps` et les tests du validateur.
 4. Après la première release publiée : `availableVersion`, `status: "available"`, puis `--online`.

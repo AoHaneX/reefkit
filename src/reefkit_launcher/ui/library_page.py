@@ -28,6 +28,7 @@ from reefkit_launcher.ui.widgets import (
     Label,
     app_pixmap,
     badge_dot,
+    icon_epoch,
     status_text,
 )
 
@@ -78,17 +79,21 @@ class AppTile(QFrame):
         self.update_view(view)
 
     def update_view(self, view: AppView) -> None:
-        pixmap = app_pixmap(view.app, ICON, greyed=view.greyed)
-        if view.update_available:
-            pixmap = badge_dot(pixmap)
-        self.icon.setPixmap(pixmap)
-        self.setProperty("greyed", "true" if view.greyed else "false")
-        self.style().unpolish(self)
-        self.style().polish(self)
+        # A progress tick only moves the chip text: the icon and the style depend on these four values.
+        look = (icon_epoch(), view.app.icon, view.app.display_name, view.greyed, view.update_available, view.installed)
+        if look != getattr(self, "_look", None):
+            self._look = look
+            pixmap = app_pixmap(view.app, ICON, greyed=view.greyed)
+            if view.update_available:
+                pixmap = badge_dot(pixmap)
+            self.icon.setPixmap(pixmap)
+            self.setProperty("greyed", "true" if view.greyed else "false")
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.name.setProperty("installed", "true" if view.installed else "false")
+            self.name.style().unpolish(self.name)
+            self.name.style().polish(self.name)
         self.name.setText(view.app.display_name)
-        self.name.setProperty("installed", "true" if view.installed else "false")
-        self.name.style().unpolish(self.name)
-        self.name.style().polish(self.name)
         self.chip.setText(status_text(view))
         self.chip.set_tone(STATUS_TONES[view.status])
         self.new_chip.setVisible(view.notes_unseen)

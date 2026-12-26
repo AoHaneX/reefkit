@@ -103,6 +103,10 @@ class TaskRunner(QObject):
         self.pool.start(task)
         return task
 
+    def active(self) -> int:
+        """Tasks started and not yet reported finished, whoever started them."""
+        return len(self._tasks)
+
     def cancel_all(self) -> None:
         for task in list(self._tasks):
             task.cancel()

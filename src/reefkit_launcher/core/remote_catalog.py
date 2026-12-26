@@ -18,6 +18,8 @@ import hashlib
 import json
 import logging
 import struct
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -33,7 +35,7 @@ from reefkit_launcher.core.catalog import (
     parse_catalog,
     remote_url_allowed,
 )
-from reefkit_launcher.core.http import Transport
+from reefkit_launcher.core.http import MAX_PARALLEL_REQUESTS, NetworkError, Transport
 
 log = logging.getLogger(__name__)
 
@@ -241,22 +243,36 @@ class CatalogStore:
         """Download the mascots this catalogue declares, verified one by one; a bad one is skipped, never fatal."""
         base = source.url.rsplit("/", 1)[0] + "/assets/apps/"
         wanted = {app.icon: catalog.icons[app.icon] for app in catalog.applications if app.icon in catalog.icons}
-        changed = False
-        for name, spec in wanted.items():
+        lock = threading.Lock()
+        tally = {"fetched": 0, "silent": 0}  # two silent requests and nothing fetched: stop asking
+
+        def sync(name: str, spec) -> bool:
             target = self.icons_dir / name
             try:
                 if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == spec.sha256:
-                    continue
+                    return False
+                with lock:
+                    if tally["silent"] >= 2 and not tally["fetched"]:
+                        return False
                 data = self._get(transport, base + name, spec.size)
+                with lock:
+                    tally["fetched"] += 1
                 problem = check_png(data)
                 if len(data) != spec.size or hashlib.sha256(data).hexdigest() != spec.sha256:
                     problem = "taille ou empreinte différente du catalogue"
                 if problem:
                     raise Rejected(problem)
                 storage.write_bytes_atomic(target, data)
-                changed = True
+                return True
             except Exception as error:  # the bundled mascot, then the monogram, stay as fallbacks
+                if isinstance(error, NetworkError):
+                    with lock:
+                        tally["silent"] += 1
                 log.warning("catalog.icon_rejected name=%s error=%s", name, error)
+                return False
+
+        with ThreadPoolExecutor(MAX_PARALLEL_REQUESTS) as pool:  # one file per mascot: no shared state
+            changed = any(list(pool.map(lambda item: sync(*item), wanted.items())))
         if self.icons_dir.is_dir():
             for stale in self.icons_dir.glob("*.png"):
                 if stale.name not in wanted:

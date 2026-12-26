@@ -32,6 +32,12 @@ SILENT_ARGUMENTS = frozenset({"/VERYSILENT", "/SILENT", "/SUPPRESSMSGBOXES", "/N
 UNINSTALL_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 _FILE_PATTERN = re.compile(r"^[A-Za-z0-9._ -]*\{version\}[A-Za-z0-9._ -]*$")
 _ICON = re.compile(r"^[a-z0-9-]+\.png$")
+# The only shape of a portfolio page: one lower-case file name, so a catalogue can never choose another
+# domain, protocol, folder, query or fragment.
+_PORTFOLIO_PAGE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.html$")
+# The one place that knows the portfolio's address: change it here (and nowhere else) to move the site.
+PORTFOLIO_BASE_URL = "https://blue-shrimp.rainbowaohane.workers.dev/"
+LAUNCHER_PORTFOLIO_PAGE = "reefkit.html"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 MAX_ICON_BYTES = 512 * 1024  # a mascot is a 256 px PNG of a few tens of kilobytes
 _GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
@@ -122,6 +128,13 @@ class LegacyRule:
         return None not in (low, high, value) and low <= value <= high  # type: ignore[operator]
 
 
+def portfolio_url(page: object) -> str:
+    """The address of a portfolio page, ``""`` for anything but a plain ``name.html`` file name."""
+    if not (isinstance(page, str) and _PORTFOLIO_PAGE.fullmatch(page)):
+        return ""
+    return PORTFOLIO_BASE_URL + page
+
+
 @dataclass(frozen=True)
 class UserDataLocation:
     path: str
@@ -137,6 +150,8 @@ class AppEntry:
     development_builds: bool = False
     icon: str | None = None
     kind: AppKind = AppKind.APP
+    # File name of the application's page on the portfolio ("octotap.html"); empty when it has none yet.
+    portfolio_page: str = ""
     # Ids of the applications a tool works with (tools only; shown on its page, never used to install anything).
     compatible_apps: tuple[str, ...] = ()
     # Publication block: empty defaults when the catalogue does not describe it (see ``published``).
@@ -172,6 +187,11 @@ class AppEntry:
     @property
     def repository_url(self) -> str:
         return f"https://github.com/{self.repository}"
+
+    @property
+    def portfolio_url(self) -> str:
+        """The application's page on the portfolio, or ``""`` when the catalogue gives none."""
+        return portfolio_url(self.portfolio_page)
 
 
 @dataclass(frozen=True)
@@ -262,6 +282,12 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
     except ValueError:
         problems.append(f"{where}.kind : app ou tool")
         kind = AppKind.APP
+    # Lenient on purpose (unlike validate_catalog.py): an unusable link only hides the menu entry, it never
+    # makes the whole catalogue, and so the applications, unavailable.
+    portfolio_page = data.get("portfolioPage", "")
+    if portfolio_page and not portfolio_url(portfolio_page):
+        log.warning("%s.portfolioPage ignorée : nom de fichier .html en minuscules attendu", where)
+        portfolio_page = ""
     compatible = data.get("compatibleApps", [])
     if not isinstance(compatible, list) or not all(isinstance(item, str) and _ID.match(item) for item in compatible):
         problems.append(f"{where}.compatibleApps : liste d'identifiants d'applications")
@@ -276,6 +302,7 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         "development_builds": development_builds is True,
         "icon": icon,
         "kind": kind,
+        "portfolio_page": portfolio_page,
         "compatible_apps": tuple(compatible),
     }
 

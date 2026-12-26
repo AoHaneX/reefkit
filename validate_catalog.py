@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
+PORTFOLIO_PAGE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.html$")  # mirror of core/catalog.py; tests check it
 REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"]
 ALLOWED_OWNERS = ("AoHaneX",)  # mirror of core/catalog.py ALLOWED_OWNERS; tests check they match
@@ -88,6 +89,12 @@ def check_application(app: dict, report: Report) -> None:
         report.error(where, "developmentBuilds : true ou false")
     if app.get("kind", "app") not in KINDS:
         report.error(where, f"kind : {', '.join(KINDS)}")
+    if "portfolioPage" in app and not (
+        isinstance(app["portfolioPage"], str) and PORTFOLIO_PAGE.fullmatch(app["portfolioPage"])
+    ):
+        report.error(
+            where, "portfolioPage : nom de fichier .html en minuscules (ex. octotap.html), sans chemin ni adresse"
+        )
     compatible = app.get("compatibleApps", [])
     if not isinstance(compatible, list) or not all(
         isinstance(item, str) and re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", item) for item in compatible

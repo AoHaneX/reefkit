@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import time
+import zlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,11 @@ from reefkit_launcher.core.http import NetworkError, Transport
 log = logging.getLogger(__name__)
 
 API = "https://api.github.com"
-API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+API_HEADERS = {
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "Accept-Encoding": "gzip",  # release lists are text with long notes; the transport does not decompress
+}
 # A release list of 100 entries with long notes stays far below this; anything larger is refused unread.
 MAX_API_RESPONSE = 16 * 1024 * 1024
 
@@ -158,6 +163,13 @@ def _read_body(response) -> str:
     body = response.read(limit=MAX_API_RESPONSE)
     if len(body) > MAX_API_RESPONSE:
         raise InvalidResponse("answer too large")
+    if (response.header("Content-Encoding") or "").lower() == "gzip":
+        try:  # the limit also holds after decompression, whatever the ratio
+            body = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(body, MAX_API_RESPONSE + 1)
+        except zlib.error as error:
+            raise InvalidResponse("invalid compressed answer") from error
+        if len(body) > MAX_API_RESPONSE:
+            raise InvalidResponse("answer too large")
     try:
         return body.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -233,6 +245,14 @@ class GitHubClient:
         if status >= 500:
             raise ServerError(f"HTTP {status}")
         return response
+
+    def offline_result(self, repository: str, channel: str = "latest") -> FetchResult:
+        """What a check answers for a repository it did not even ask: the cache, flagged offline."""
+        cached = self.cached(repository, channel)
+        error = Offline("not asked: GitHub was unreachable")
+        if cached is None:
+            return FetchResult(None, False, self.clock(), error)
+        return FetchResult(cached.release, True, cached.fetched_at, error)
 
     def fetch_latest(self, repository: str, channel: str = "latest") -> FetchResult:
         """The newest stable release (``latest``) or, for a future beta channel, the newest including prereleases."""
