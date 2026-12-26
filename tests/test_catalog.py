@@ -279,6 +279,14 @@ def test_unsafe_portfolio_pages_hide_the_link_without_rejecting_the_catalogue(ca
     assert parsed.get("manta-layers") is not None
 
 
+def test_features_are_kept_capped_and_ignored_when_malformed(catalog_data):
+    app(catalog_data, "shrimpit")["features"] = [f"Phrase {n}" for n in range(12)]
+    app(catalog_data, "manta-layers")["features"] = "pas une liste"
+    parsed = parse_catalog(catalog_data)
+    assert parsed.get("shrimpit").features == tuple(f"Phrase {n}" for n in range(8))
+    assert parsed.get("manta-layers").features == ()  # the catalogue stays usable, only the bubble disappears
+
+
 @pytest.mark.parametrize("page", ["octotap.html", "manta-layers.html", "reefkit-tools.html", "a1.html"])
 def test_portfolio_page_is_a_plain_file_name_on_the_one_base_address(page):
     assert portfolio_url(page) == PORTFOLIO_BASE_URL + page

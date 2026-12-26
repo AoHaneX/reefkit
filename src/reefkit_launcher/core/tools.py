@@ -215,6 +215,7 @@ class ConnectorInfo:
     features: str  # what an assistant can do
     needs: str  # what the user has to allow
     pitch: str  # shown after installing the application
+    actions: tuple[str, ...] = ()  # the « ? » bubble: what an assistant can do, one line each
 
 
 CONNECTORS = {
@@ -224,24 +225,47 @@ CONNECTORS = {
         "Les dossiers que vous choisissez ; les résultats sont de nouveaux fichiers.",
         "Compressez, convertissez et redimensionnez vos images directement depuis votre assistant grâce à "
         "ReefKit Tools.",
+        (
+            "Compresser des images et choisir la qualité.",
+            "Convertir d'un format à un autre.",
+            "Redimensionner et agrandir.",
+            "Écrire les résultats dans de nouveaux fichiers, sans toucher aux originaux.",
+        ),
     ),
     "claminder": ConnectorInfo(
         "Claminder",
         "Consulter et préparer vos tâches, votre planning et vos rappels, selon les permissions.",
         "La lecture seule par défaut ; les modifications se débloquent séparément.",
         "Consultez et préparez vos tâches directement depuis votre assistant grâce à ReefKit Tools.",
+        (
+            "Consulter vos tâches, votre planning et vos rappels.",
+            "Préparer des changements que vous validez avant qu'ils soient appliqués.",
+            "Rester en lecture seule tant que vous n'avez pas débloqué les modifications.",
+        ),
     ),
     "octotap": ConnectorInfo(
         "OctoTap",
         "Créer, valider et exporter des macros dans des fichiers à importer dans OctoTap.",
         "Aucun dossier à choisir : les fichiers sont écrits dans l'espace de ReefKit Tools.",
         "Préparez vos macros OctoTap avec votre assistant grâce à ReefKit Tools.",
+        (
+            "Lister vos macros et en lire le détail.",
+            "Créer, dupliquer et valider une macro.",
+            "Exporter des macros dans un fichier à importer dans OctoTap.",
+            "Ne rien lancer : c'est toujours vous qui démarrez l'automatisation.",
+        ),
     ),
     "coralpick": ConnectorInfo(
         "CoralPick",
         "Extraire les couleurs d'une image, gérer vos palettes, vérifier un contraste et exporter un thème.",
         "Les dossiers que vous choisissez pour les images et les exports ; remplacer une palette demande votre accord.",
         "Créez et exportez vos palettes directement depuis votre assistant grâce à ReefKit Tools.",
+        (
+            "Extraire les couleurs dominantes d'une image.",
+            "Créer, enregistrer, charger et exporter des palettes.",
+            "Proposer des harmonies et comparer deux couleurs.",
+            "Vérifier le contraste entre deux couleurs.",
+        ),
     ),
 }
 

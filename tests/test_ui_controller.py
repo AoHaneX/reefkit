@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
 from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QLabel
 
 from reefkit_launcher.core.detection import Probes
 from reefkit_launcher.core.github import API
@@ -590,6 +591,35 @@ def test_a_tile_and_a_sidebar_button_redraw_their_icon_when_the_mascots_change(c
         assert drawn == [1]
     finally:
         set_remote_icons(None)
+        window.close()
+
+
+def test_the_logo_checks_for_updates_and_the_bubble_lists_what_an_application_does(ctl, monkeypatch):
+    from PySide6.QtWidgets import QFrame
+
+    from reefkit_launcher.ui.main_window import MainWindow
+    from reefkit_launcher.ui.mascot_effects import MascotLabel
+
+    window = MainWindow(ctl, QIcon())
+    try:
+        checks = []
+        monkeypatch.setattr(ctl, "check_updates", lambda manual=True: checks.append(manual))
+        window.sidebar.findChild(MascotLabel, "brandLogo").play()  # a click on the spinning logo
+        assert checks == [True]
+
+        shrimpit = ctl.view("shrimpit").app
+        assert shrimpit.features  # the shipped catalogue says what Shrimp'It does
+        bubble = window.library.tiles["shrimpit"].help
+        assert not bubble.isHidden()
+        bubble.open_popup()
+        popup = bubble.popup
+        assert isinstance(popup, QFrame)
+        shown = [label.text() for label in popup.findChildren(QLabel)]
+        assert all(f"•  {feature}" in shown for feature in shrimpit.features)
+        popup.close()
+        bubble.set_content("Rien", ())
+        assert bubble.isHidden()  # nothing to say: no bubble
+    finally:
         window.close()
 
 

@@ -275,6 +275,57 @@ class Label(QLabel):
         self.setText(text)
 
 
+class HelpBubble(QPushButton):
+    """A small round « ? » that opens a bullet list of what is possible; hidden while it has nothing to say."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("?", parent)
+        self.setObjectName("helpBubble")
+        self.setFixedSize(20, 20)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._title = ""
+        self._bullets: tuple[str, ...] = ()
+        self.popup: QFrame | None = None
+        self.clicked.connect(self.open_popup)
+        self.hide()
+
+    def set_content(self, title: str, bullets) -> None:
+        self._title, self._bullets = title, tuple(bullets)
+        label = f"Ce que fait {title}" if title else "Ce qu'il est possible de faire"
+        self.setToolTip(label)
+        self.setAccessibleName(label)
+        self.setVisible(bool(self._bullets))
+
+    def open_popup(self) -> None:
+        if not self._bullets:
+            return
+        popup = QFrame(self, Qt.WindowType.Popup)
+        popup.setObjectName("helpPopup")
+        popup.setMaximumWidth(380)
+        layout = QVBoxLayout(popup)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(6)
+        heading = Label(f"Ce que fait {self._title}" if self._title else "Ce qu'il est possible de faire")
+        heading.setObjectName("fieldValue")
+        layout.addWidget(heading)
+        for bullet in self._bullets:
+            line = Label(f"•  {bullet}")
+            line.setObjectName("muted")
+            line.setWordWrap(True)
+            layout.addWidget(line)
+        popup.setFixedWidth(340)
+        popup.adjustSize()
+        spot = self.mapToGlobal(QPoint(0, self.height() + 4))
+        screen = self.screen().availableGeometry()
+        spot.setX(max(screen.left(), min(spot.x(), screen.right() - popup.width())))
+        if spot.y() + popup.height() > screen.bottom():  # no room below: above the bubble
+            spot.setY(self.mapToGlobal(QPoint(0, 0)).y() - popup.height() - 4)
+        popup.move(spot)
+        popup.show()
+        self.popup = popup
+
+
 class Chip(Label):
     def __init__(self, text: str = "", tone: str = "", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)

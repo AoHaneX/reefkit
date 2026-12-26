@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
+### Ajouté
+
+- **Bulle « ? »** à côté du statut d'une application (bibliothèque, fiche, page ReefKit Tools) et de chaque connecteur :
+  elle ouvre la liste de ce qu'il est possible de faire. Les phrases des applications viennent du champ facultatif
+  `features` du catalogue (8 au plus) ; sans lui, pas de bulle.
+- Un clic sur le **logo ReefKit** de la barre latérale le fait tourner et lance « Vérifier les mises à jour ».
+
 ## [1.3.0] - 2026-12-26
 
 ### Ajouté

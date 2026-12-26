@@ -38,6 +38,7 @@ from reefkit_launcher.ui.tool_panel import CommandRow, muted
 from reefkit_launcher.ui.widgets import (
     STATUS_TONES,
     Chip,
+    HelpBubble,
     Label,
     app_pixmap,
     breakable,
@@ -129,9 +130,11 @@ class ToolsPage(QWidget):
         chips = QHBoxLayout()
         chips.setSpacing(8)
         self.status_chip = Chip()
+        self.help = HelpBubble()
         self.version = Label()
         self.version.setObjectName("accent")
         chips.addWidget(self.status_chip)
+        chips.addWidget(self.help)
         chips.addWidget(self.version)
         chips.addStretch()
         info.addLayout(chips)
@@ -403,6 +406,7 @@ class ToolsPage(QWidget):
         self.icon.setPixmap(app_pixmap(view.app, 128))
         self.status_chip.setText(status_text(view))
         self.status_chip.set_tone(STATUS_TONES[view.status])
+        self.help.set_content(view.app.display_name, view.app.features)
         installation = view.installation
         if installation is None:
             self.version.setText("")
@@ -525,11 +529,14 @@ class ToolsPage(QWidget):
         name.setObjectName("fieldValue")
         chip = Chip(connector.state_label, STATE_TONES.get(connector.state, "error"))
         chip.setToolTip(connector.detail)
+        known = tools.CONNECTORS.get(connector.id)
+        help_bubble = HelpBubble()
+        help_bubble.set_content(connector.name, known.actions if known else ())
         head.addWidget(name)
         head.addWidget(chip)
+        head.addWidget(help_bubble)
         head.addStretch()
         info.addLayout(head)
-        known = tools.CONNECTORS.get(connector.id)
         summary = known.features if known else ""
         if connector.features:
             summary = f"{connector.features} fonctionnalité(s). {summary}"

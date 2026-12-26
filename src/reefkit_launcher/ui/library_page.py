@@ -25,6 +25,7 @@ from reefkit_launcher.ui.widgets import (
     TEST_BUILD_LABEL,
     Chip,
     FlowLayout,
+    HelpBubble,
     Label,
     app_pixmap,
     badge_dot,
@@ -59,7 +60,9 @@ class AppTile(QFrame):
         chips.addStretch()
         self.chip = Chip()
         self.new_chip = Chip("Nouveau", "new")
+        self.help = HelpBubble()
         chips.addWidget(self.chip)
+        chips.addWidget(self.help)
         chips.addWidget(self.new_chip)
         chips.addStretch()
         # Developer mode only: a verified test build exists (second row, the tile is narrow).
@@ -96,6 +99,7 @@ class AppTile(QFrame):
         self.name.setText(view.app.display_name)
         self.chip.setText(status_text(view))
         self.chip.set_tone(STATUS_TONES[view.status])
+        self.help.set_content(view.app.display_name, view.app.features)
         self.new_chip.setVisible(view.notes_unseen)
         self.kind_chip.setVisible(view.app.is_tool)
         self.test_chip.setVisible(view.test_build and view.task is None and view.status is not Status.TEST_INSTALLED)
