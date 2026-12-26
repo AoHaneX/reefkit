@@ -4,7 +4,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
-Prévu comme version de correction : le numéro est fixé dans `main` à la fusion, sans tag ni release pour le moment.
+## [1.3.0] - 2026-12-26
 
 ### Ajouté
 
