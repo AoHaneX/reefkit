@@ -138,6 +138,11 @@ Prévu comme version de correction : le numéro est fixé dans `main` à la fusi
   mises à jour, la restauration d'une version précédente et la désinstallation ; les entrées devenues inutiles sont
   retirées au démarrage.
 
+### Corrigé
+
+- La croix rouge « Fermer toutes les instances » est centrée dans son bouton : elle est dessinée comme une
+  icône, comme le bouton « ⋯ », au lieu du caractère « × » de la police, qui la décalait vers le bas.
+
 ## [1.0.0] - 2026-11-29
 
 Première version publiée de ReefKit, le launcher Windows des applications ReefKit.
