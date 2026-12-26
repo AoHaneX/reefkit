@@ -25,6 +25,7 @@ MANAGE_ICONS = {
     "folder": "folder",
     "shortcut": "shortcut",
     "github": "github",
+    "portfolio": "page",
     "uninstall": "trash",
 }
 
@@ -91,7 +92,7 @@ class AppActions(QObject):
         return menu
 
     def build_manage_menu(self, app_id: str, parent: QWidget | None = None) -> QMenu | None:
-        """The « ⋯ » menu: folder, desktop shortcut, GitHub, then « Désinstaller » apart and in red.
+        """The « ⋯ » menu: folder, desktop shortcut, GitHub, project page, then « Désinstaller » apart and in red.
 
         A tool also gets the update search and its release notes, first.
         """
@@ -103,6 +104,7 @@ class AppActions(QObject):
             view,
             folder_exists=bool(installation and installation.directory.is_dir()),
             has_repository=bool(view.app.repository),
+            has_portfolio=bool(view.app.portfolio_url),
             uninstall_reason=self.controller.uninstall_reason(app_id) if installation else None,
         )
         if not items:
@@ -148,6 +150,11 @@ class AppActions(QObject):
         if view and view.app.repository:
             QDesktopServices.openUrl(QUrl(view.app.repository_url))
 
+    def open_portfolio(self, app_id: str) -> None:
+        view = self.controller.view(app_id)
+        if view and view.app.portfolio_url:
+            QDesktopServices.openUrl(QUrl(view.app.portfolio_url))
+
     @staticmethod
     def _danger_action(menu: QMenu, label: str, enabled: bool, tip: str) -> QWidgetAction:
         """A red menu entry (a style sheet cannot colour one QAction): a flat button inside the menu."""
@@ -185,6 +192,7 @@ class AppActions(QObject):
             "folder": lambda: self.open_folder(app_id),
             "shortcut": lambda: self.controller.create_shortcut(app_id),
             "github": lambda: self.open_github(app_id),
+            "portfolio": lambda: self.open_portfolio(app_id),
         }
         handler = handlers.get(key)
         if handler is not None:

@@ -87,6 +87,9 @@ def ctl(qapp, tmp_path, transport, tool_catalogue, monkeypatch):
     probes = Probes(uninstall_entries=lambda a, k: [], file_version=lambda p: None, expand=lambda p: "Z:/none")
     paths = AppPaths(tmp_path / "home")
     paths.ensure()
+    # An unrouted repository is a network failure, which stops the check: give the other ones an answer.
+    for other in ("AoHaneX/Shrimp-it", "AoHaneX/manta-layers", "AoHaneX/coralpick"):
+        transport.routes.setdefault(f"{API}/repos/{other}/releases/latest", response(404, {"message": "Not Found"}))
     controller = Controller(paths, Settings(), transport, probes)
     controller.installer.running = lambda folder: []
     controller.installer.downloader.sleep = lambda s: None

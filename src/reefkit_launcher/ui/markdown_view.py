@@ -16,8 +16,12 @@ class MarkdownView(QTextBrowser):
         self.setOpenExternalLinks(False)
         self.anchorClicked.connect(self._open)
         self.setReadOnly(True)
+        self._text: str | None = None
 
     def set_markdown(self, text: str) -> None:
+        if text == self._text:
+            return
+        self._text = text
         # MarkdownNoHTML: raw HTML in a release body is shown as text, never interpreted.
         features = QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML
         document = QTextDocument(self)

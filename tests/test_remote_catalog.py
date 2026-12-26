@@ -428,3 +428,48 @@ def test_a_custom_catalogue_address_from_an_older_version_is_preserved(tmp_path)
     path.write_text(json.dumps({"remote_catalog_url": url}), encoding="utf-8")
     settings = Settings.load(path)
     assert source_for(settings.official_catalog, settings.remote_catalog_url) == CatalogSource(url, False)
+
+
+def five_new_mascots(transport, catalog_data):
+    apps = [{**NEW_APP, "id": f"new-{i}", "icon": f"new-{i}.png"} for i in range(5)]
+    mascots = {app["icon"]: png(8 + i, 8) for i, app in enumerate(apps)}  # five different images
+    serve(transport, remote_data(catalog_data, apps=apps, icons=mascots), icons=mascots)
+    return list(mascots)
+
+
+def icon_requests(transport) -> list[str]:
+    return [url for url, _ in transport.calls if url.startswith(ASSETS)]
+
+
+def test_one_silent_mascot_does_not_stop_the_others_from_being_fetched(store, transport, catalog_data, monkeypatch):
+    from reefkit_launcher.core.http import NetworkError
+
+    monkeypatch.setattr(remote_catalog, "MAX_PARALLEL_REQUESTS", 1)  # one at a time: a deterministic order
+    names = five_new_mascots(transport, catalog_data)
+    transport.routes[ASSETS + names[0]] = NetworkError("connection reset")
+    store.refresh(transport)
+    assert len(icon_requests(transport)) == 5
+    assert sorted(p.name for p in store.icons_dir.glob("*.png")) == sorted(names[1:])  # the bundled one stays for #1
+
+
+def test_mascots_are_not_asked_for_once_nothing_answers(store, transport, catalog_data, monkeypatch):
+    from reefkit_launcher.core.http import NetworkError
+
+    monkeypatch.setattr(remote_catalog, "MAX_PARALLEL_REQUESTS", 1)
+    names = five_new_mascots(transport, catalog_data)
+    for name in names:
+        transport.routes[ASSETS + name] = NetworkError("no network")
+    store.refresh(transport)
+    assert len(icon_requests(transport)) == 2  # two silent requests and no answer: the rest is not asked
+
+
+def test_two_silent_mascots_do_not_stop_the_fetching_once_one_has_arrived(store, transport, catalog_data, monkeypatch):
+    from reefkit_launcher.core.http import NetworkError
+
+    monkeypatch.setattr(remote_catalog, "MAX_PARALLEL_REQUESTS", 1)
+    names = five_new_mascots(transport, catalog_data)
+    transport.routes[ASSETS + names[1]] = NetworkError("reset")
+    transport.routes[ASSETS + names[2]] = NetworkError("reset")
+    store.refresh(transport)
+    assert len(icon_requests(transport)) == 5  # an answer was seen: the network is there
+    assert sorted(p.name for p in store.icons_dir.glob("*.png")) == sorted([names[0], names[3], names[4]])

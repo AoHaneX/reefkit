@@ -169,10 +169,19 @@ def monogram(name: str, size: int) -> QPixmap:
 _remote_icons: Path | None = None  # mascots downloaded (and verified) with the official catalogue
 
 
+ICON_SOURCE_MAX = 512  # a bigger mascot (the catalogue allows 2048 px) is kept at this size, saving memory
+_icon_epoch = 0  # moves whenever the set of mascots changes, so cached renderings can tell they are stale
+
+
+def icon_epoch() -> int:
+    return _icon_epoch
+
+
 def set_remote_icons(directory: Path | None) -> None:
     """Prefer the mascots of this folder over the bundled ones; ``None`` goes back to the bundled set."""
-    global _remote_icons
+    global _remote_icons, _icon_epoch
     _remote_icons = directory
+    _icon_epoch += 1
     _icon_image.cache_clear()
 
 
@@ -184,6 +193,9 @@ def _icon_image(icon: str | None) -> QImage | None:
     for path in (_remote_icons / icon if _remote_icons else None, asset("apps", icon)):
         image = QImage(str(path)) if path is not None and path.is_file() else QImage()
         if not image.isNull():
+            if max(image.width(), image.height()) > ICON_SOURCE_MAX:  # the biggest use is 256 px (2x: 512)
+                keep, smooth = Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                image = image.scaled(ICON_SOURCE_MAX, ICON_SOURCE_MAX, keep, smooth)
             return image
     return None
 
@@ -323,7 +335,7 @@ class OceanBackground(QWidget):
         super().__init__(parent)
         self.setObjectName("root")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._image = QPixmap(str(asset("backgrounds", "ocean.png")))
+        self._image: QPixmap | None = None  # decoded at the first paint: a tray-started window never pays for it
         self._scaled: QPixmap | None = None
 
     def resizeEvent(self, event) -> None:
@@ -333,6 +345,8 @@ class OceanBackground(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.fillRect(self.rect(), theme.color("surface.window"))
+        if self._image is None:
+            self._image = QPixmap(str(asset("backgrounds", "ocean.png")))
         if not self._image.isNull():
             if self._scaled is None or self._scaled.size() != self.size():
                 self._scaled = self._image.scaled(
@@ -393,6 +407,11 @@ def _pictogram(name: str, colour: str, size: int) -> QPixmap:
         painter.drawEllipse(QRect(int(5 * s), int(5 * s), int(22 * s), int(22 * s)))
         painter.drawLine(QPoint(int(5 * s), int(16 * s)), QPoint(int(27 * s), int(16 * s)))
         painter.drawEllipse(QRect(int(11 * s), int(5 * s), int(10 * s), int(22 * s)))
+    elif name == "page":
+        painter.drawRoundedRect(4 * s, 5 * s, 24 * s, 22 * s, 3 * s, 3 * s)
+        painter.drawLine(QPoint(int(4 * s), int(12 * s)), QPoint(int(28 * s), int(12 * s)))
+        painter.drawLine(QPoint(int(9 * s), int(18 * s)), QPoint(int(23 * s), int(18 * s)))
+        painter.drawLine(QPoint(int(9 * s), int(22 * s)), QPoint(int(17 * s), int(22 * s)))
     elif name == "more":
         painter.setBrush(theme.color(colour))
         for x in (8, 16, 24):

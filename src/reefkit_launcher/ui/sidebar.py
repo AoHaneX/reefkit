@@ -20,8 +20,9 @@ from reefkit_launcher.core.library import AppView
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui import theme
+from reefkit_launcher.ui.mascot_effects import MascotLabel
 from reefkit_launcher.ui.navigation import Route
-from reefkit_launcher.ui.widgets import Label, app_pixmap, asset_icon, badge_dot
+from reefkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot, icon_epoch
 
 ICON_SIZE = 40
 COLUMN = theme.NAV_HEIGHT + 8  # width of a rail button; the logo and history buttons line up on it
@@ -144,7 +145,7 @@ class Sidebar(QFrame):
         layout.setSpacing(8)
 
         # Official ReefKit logo (assets/brand/reefkit-logo.png), scaled once for the screen's pixel ratio.
-        brand = Label()
+        brand = MascotLabel()  # a click spins it
         brand.setObjectName("brandLogo")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.setToolTip("ReefKit")
@@ -163,7 +164,7 @@ class Sidebar(QFrame):
                 Qt.TransformationMode.SmoothTransformation,
             )
             scaled.setDevicePixelRatio(ratio)
-            brand.setPixmap(scaled)
+            brand.set_mascot(scaled, "reefkit")
             brand.setFixedHeight(side)
         layout.addWidget(brand)
         rule = QFrame()
@@ -330,12 +331,17 @@ class Sidebar(QFrame):
         if button is None:
             return
         # Not installed (whatever its status): greyed in the rail, still clickable and reorderable.
-        pixmap = app_pixmap(view.app, ICON_SIZE * 2, greyed=view.greyed or not view.installed)
-        if view.update_available:
-            pixmap = badge_dot(pixmap)
-        elif view.notes_unseen:
-            pixmap = badge_dot(pixmap, "new")
-        button.setIcon(QIcon(pixmap))
+        name = view.app.display_name
+        flags = (view.greyed, view.installed, view.update_available, view.notes_unseen)
+        look = (icon_epoch(), view.app.icon, name, *flags)
+        if look != getattr(button, "_look", None):  # a progress tick leaves the icon as it is
+            button._look = look
+            pixmap = app_pixmap(view.app, ICON_SIZE * 2, greyed=view.greyed or not view.installed)
+            if view.update_available:
+                pixmap = badge_dot(pixmap)
+            elif view.notes_unseen:
+                pixmap = badge_dot(pixmap, "new")
+            button.setIcon(QIcon(pixmap))
         tip = view.app.display_name
         if view.update_available and view.resolved:
             tip += f" — mise à jour {view.resolved.version} disponible"

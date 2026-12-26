@@ -167,3 +167,28 @@ def test_an_oversized_api_answer_is_refused(tmp_path, transport, monkeypatch):
     monkeypatch.setattr(github, "MAX_API_RESPONSE", 10)
     transport.routes[LATEST] = response(200, b'{"tag_name": "v1.1.0", "padding": "' + b"x" * 50 + b'"}')
     assert isinstance(client(tmp_path, transport).fetch_latest(REPO).error, InvalidResponse)
+
+
+def test_a_gzip_answer_is_read_and_the_request_asks_for_it(tmp_path, transport):
+    import gzip
+    import json
+
+    payload = release_payload(REPO, "1.1.0", {"a.zip": b"zip", "SHA256SUMS.txt": b"x"})
+    packed = gzip.compress(json.dumps(payload).encode())
+    transport.routes[LATEST] = response(200, packed, {"Content-Encoding": "gzip"})
+    result = client(tmp_path, transport).fetch_latest(REPO)
+    assert result.error is None and result.release.version == "1.1.0"
+    assert transport.calls[0][1]["Accept-Encoding"] == "gzip"
+
+
+def test_a_gzip_bomb_or_a_broken_gzip_is_refused_like_any_bad_answer(tmp_path, transport):
+    import gzip
+
+    from reefkit_launcher.core import github
+
+    bomb = gzip.compress(b"0" * (github.MAX_API_RESPONSE + 10))  # tiny on the wire, huge once unpacked
+    assert len(bomb) < github.MAX_API_RESPONSE
+    for body in (bomb, b"not gzip at all"):
+        transport.routes[LATEST] = response(200, body, {"Content-Encoding": "gzip"})
+        result = client(tmp_path, transport).fetch_latest(REPO)
+        assert isinstance(result.error, InvalidResponse) and result.release is None

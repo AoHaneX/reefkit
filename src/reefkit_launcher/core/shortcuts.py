@@ -25,6 +25,7 @@ FOLDERID_DESKTOP = "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"
 # Exit code when the name is already taken by a shortcut to something else: the caller tries another name.
 NAME_TAKEN = 3
 MAX_NAMES = 20
+MAX_LINK_SIZE = 64 * 1024
 SCRIPT = (
     "$ErrorActionPreference = 'Stop'; "
     "$shell = New-Object -ComObject WScript.Shell; "
@@ -77,6 +78,49 @@ def powershell() -> Path:
     return Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 
 
+def link_target(link: Path) -> str | None:
+    """Target path stored in a ``.lnk`` (MS-SHLLINK local path), or ``None`` when it cannot be read.
+
+    Lets an already correct shortcut be recognised without starting PowerShell (about 0.4 s each); anything
+    unusual (network target, truncated file) answers ``None`` and the caller falls back to PowerShell.
+    """
+    try:
+        if link.stat().st_size > MAX_LINK_SIZE:  # a real link is about 1 KB
+            return None
+        data = link.read_bytes()
+        if len(data) < 0x4C or int.from_bytes(data[:4], "little") != 0x4C:
+            return None
+        flags = int.from_bytes(data[0x14:0x18], "little")
+        info = 0x4C + (2 + int.from_bytes(data[0x4C:0x4E], "little") if flags & 1 else 0)
+        if not flags & 2:  # no LinkInfo
+            return None
+
+        def word(offset: int) -> int:
+            return int.from_bytes(data[info + offset : info + offset + 4], "little")
+
+        if not word(8) & 1:  # no local base path
+            return None
+        if word(4) >= 0x24 and word(0x1C) and word(0x20):  # Unicode variants
+            return _wide(data, info + word(0x1C)) + _wide(data, info + word(0x20))
+        return _narrow(data, info + word(0x10)) + _narrow(data, info + word(0x18))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _narrow(data: bytes, start: int) -> str:
+    end = data.index(b"\0", start)
+    return data[start:end].decode("mbcs" if windows.IS_WINDOWS else "latin-1")
+
+
+def _wide(data: bytes, start: int) -> str:
+    end = start
+    while data[end : end + 2] != b"\0\0":
+        end += 2
+        if end >= len(data):  # no terminator: a truncated file, never an endless loop
+            raise ValueError("unterminated string")
+    return data[start:end].decode("utf-16-le")
+
+
 def create_desktop_shortcut(
     display_name: str,
     executable: Path,
@@ -96,6 +140,9 @@ def create_desktop_shortcut(
     command = [str(powershell()), "-NoProfile", "-NonInteractive", "-Command", SCRIPT]
     for number in range(1, MAX_NAMES + 1):
         target = desktop / shortcut_name(display_name, number)
+        existing = link_target(target) if target.is_file() else None
+        if existing is not None and os.path.normcase(existing) == os.path.normcase(str(executable)):
+            return target  # what the script would conclude (same target: exit 0), without its 0.4 s
         env = {
             **os.environ,
             "REEFKIT_LINK": str(target),

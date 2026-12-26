@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -530,7 +531,7 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     page.show_app("shrimpit")
     assert page.manage_button.isVisibleTo(page) and page.primary.text() == "Lancer"
     manage = [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()]
-    assert manage == ["folder", "shortcut", "github", "uninstall"]
+    assert manage == ["folder", "shortcut", "github", "portfolio", "uninstall"]
 
     answers.append(False)  # cancelled: nothing happens
     actions.uninstall("shrimpit")
@@ -547,7 +548,7 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     assert not (mgr.paths.apps / "shrimpit").exists()
     page.refresh()
     assert page.primary.text() == "Installer"
-    assert [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()] == ["github"]
+    assert [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()] == ["github", "portfolio"]
     assert keys(mgr, "shrimpit") == {"open": True, "install": True, "history": True}
 
 
@@ -762,6 +763,17 @@ def test_manage_menu_only_lists_possible_actions(tmp_path):
     assert keys_of(manage_items(installed, uninstall_reason="copie du PC")) == ["folder", "shortcut", "github"]
     assert keys_of(manage_items(installed, has_repository=False)) == ["folder", "shortcut", "-", "uninstall"]
     assert keys_of(manage_items(AppView(catalog.get("shrimpit")))) == ["github"]  # not installed
+    # « Voir la page du projet » comes right after « Voir sur GitHub » and is independent of it and of the install.
+    assert keys_of(manage_items(installed, has_portfolio=True)) == [
+        "folder", "shortcut", "github", "portfolio", "-", "uninstall",
+    ]  # fmt: skip
+    assert keys_of(manage_items(installed, has_repository=False, has_portfolio=True)) == [
+        "folder", "shortcut", "portfolio", "-", "uninstall",
+    ]  # fmt: skip
+    assert keys_of(manage_items(AppView(catalog.get("shrimpit")), has_portfolio=True)) == ["github", "portfolio"]
+    assert keys_of(manage_items(AppView(catalog.get("future-app")), has_repository=False, has_portfolio=True)) == [
+        "portfolio"
+    ]  # a project without a public repository still gets its page
     assert manage_items(AppView(catalog.get("future-app")), has_repository=False) == []  # nothing: no button
     busy = manage_items(installed.with_(task=TaskState("install")))
     assert busy[-1].key == "uninstall" and not busy[-1].enabled
@@ -909,6 +921,77 @@ def test_start_menu_shortcut_is_overwritten_in_place(tmp_path):
     assert link == tmp_path / "menu" / "Shrimp'It.lnk" and seen["REEFKIT_OVERWRITE"] == "1"
 
 
+def fake_lnk(target: str, unicode_paths: bool = True) -> bytes:
+    """A minimal shell link (MS-SHLLINK): header, then a LinkInfo holding the local target path."""
+    header = bytearray(0x4C)
+    header[:4] = (0x4C).to_bytes(4, "little")
+    header[0x14:0x18] = (2).to_bytes(4, "little")  # HasLinkInfo only
+    ansi = target.encode("mbcs" if sys.platform == "win32" else "latin-1", "replace") + b"\0" + b"\0"
+    wide = target.encode("utf-16-le") + b"\0\0" + b"\0\0"
+    size = 0x24 if unicode_paths else 0x1C
+    base = size
+    after = base + len(ansi)
+    info = bytearray(size)
+    info[0:4] = (after + len(wide)).to_bytes(4, "little")
+    info[4:8] = size.to_bytes(4, "little")
+    info[8:12] = (1).to_bytes(4, "little")  # VolumeIDAndLocalBasePath
+    info[0x10:0x14] = base.to_bytes(4, "little")
+    info[0x18:0x1C] = (base + len(ansi) - 1).to_bytes(4, "little")  # empty suffix = the final NUL
+    if unicode_paths:
+        info[0x1C:0x20] = after.to_bytes(4, "little")
+        info[0x20:0x24] = (after + len(wide) - 2).to_bytes(4, "little")
+    return bytes(header + info + ansi + (wide if unicode_paths else b""))
+
+
+def test_a_correct_shortcut_is_recognised_without_starting_powershell(tmp_path):
+    from reefkit_launcher.core.shortcuts import create_desktop_shortcut, link_target
+
+    exe = tmp_path / "Dossier é" / "App.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"")
+    menu = tmp_path / "menu"
+    menu.mkdir()
+    (menu / "Shrimp'It.lnk").write_bytes(fake_lnk(str(exe)))
+    assert link_target(menu / "Shrimp'It.lnk") == str(exe)
+    calls = []
+    run = lambda *a, **k: calls.append(a) or type("Done", (), {"returncode": 0})()  # noqa: E731
+
+    assert create_desktop_shortcut("Shrimp'It", exe, menu, run=run, overwrite=True) == menu / "Shrimp'It.lnk"
+    assert calls == []  # already pointing at the executable (same rule as the script's exit 0)
+
+    other = tmp_path / "Other.exe"
+    other.write_bytes(b"")
+    create_desktop_shortcut("Shrimp'It", other, menu, run=run, overwrite=True)  # re-pointing needs PowerShell
+    assert len(calls) == 1
+
+
+def test_an_unreadable_shortcut_falls_back_to_powershell(tmp_path):
+    from reefkit_launcher.core.shortcuts import create_desktop_shortcut, link_target
+
+    exe = tmp_path / "App.exe"
+    exe.write_bytes(b"")
+    for content in (b"", b"not a link", fake_lnk(str(exe))[:60]):
+        (tmp_path / "A.lnk").write_bytes(content)
+        assert link_target(tmp_path / "A.lnk") is None
+    calls = []
+    run = lambda *a, **k: calls.append(a) or type("Done", (), {"returncode": 0})()  # noqa: E731
+    create_desktop_shortcut("A", exe, tmp_path, run=run, overwrite=True)
+    assert len(calls) == 1
+
+
+def test_a_truncated_or_oversized_shortcut_is_unreadable_and_never_loops(tmp_path):
+    from reefkit_launcher.core.shortcuts import MAX_LINK_SIZE, link_target
+
+    exe = tmp_path / "App.exe"
+    good = fake_lnk(str(exe))
+    link = tmp_path / "A.lnk"
+    for cut in (1, 2, 3, 4, 6):  # the Unicode string loses its terminator: it must end, not spin
+        link.write_bytes(good[:-cut])
+        assert link_target(link) is None
+    link.write_bytes(good + b"\0" * MAX_LINK_SIZE)
+    assert link_target(link) is None
+
+
 @pytest.fixture
 def start_menu(monkeypatch):
     """Record what the controller asks of the Start menu instead of running PowerShell."""
@@ -941,3 +1024,40 @@ def test_start_menu_is_left_alone_in_a_test_copy(mgr, transport, start_menu, mon
     install_shrimpit(mgr, transport)
     mgr.sync_start_menu()
     assert start_menu == {"sync": [], "prune": []}
+
+
+def test_project_page_entry_follows_the_catalogue_and_opens_its_portfolio_page(mgr, monkeypatch):
+    """« Voir la page du projet »: shown from ``portfolioPage`` alone (installed or not, any status, tools too)."""
+    from PySide6.QtWidgets import QWidget
+
+    from reefkit_launcher.ui import app_actions
+    from reefkit_launcher.ui.app_actions import AppActions
+
+    opened = []
+    monkeypatch.setattr(app_actions.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    actions = AppActions(mgr, QWidget())
+    base = "https://blue-shrimp.rainbowaohane.workers.dev/"
+
+    def labels(app_id):
+        return [a.text() for a in actions.build_manage_menu(app_id).actions() if a.data()]
+
+    for app_id, page in {
+        "shrimpit": "shrimpit.html",
+        "octotap": "octotap.html",  # in development, never installed
+        "jellytimer": "jellytimer.html",
+        "reefkit-tools": "reefkit-tools.html",  # a tool
+        "narwhave": "reefkit.html",  # no dedicated page yet: the general ReefKit one
+        "squidlink": "reefkit.html",
+    }.items():
+        found = labels(app_id)
+        assert found.index("Voir la page du projet") == found.index("Voir sur GitHub") + 1, app_id
+        opened.clear()
+        actions.run("portfolio", app_id)
+        assert opened == [base + page], app_id
+
+    # No page in the catalogue (an older catalogue, a new entry): no menu at all, and the key does nothing.
+    assert actions.build_manage_menu("future-app") is None
+    opened.clear()
+    actions.run("portfolio", "future-app")
+    actions.run("portfolio", "unknown-app")
+    assert opened == []

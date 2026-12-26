@@ -225,6 +225,9 @@ officiel (boutons destructifs, texte sombre du bouton principal, filet métal) s
 `ui/theme.py` (`EXTENSIONS`). Manta Layers utilise encore la palette v0.1 : divergence à arbitrer dans `reef-design`.
 
 Ressources reprises (même auteur) : mascottes officielles réduites en 256 px (`assets/apps/`), fond océan de Narwhave,
+effets au clic sur la mascotte de la fiche (`ui/mascot_effects.py`, `assets/mascots/` : quatre poings et le bruit de
+coup d'OctoTap, horloge animée de JellyTimer et son tic-tac à 60 % de volume déjà appliqué, car `winsound` n'a pas de
+réglage de volume ; animation « changement de couleurs » de CoralPick fournie par l'auteur le 2026-12-26 (GIF de 84 images recalé sur la hauteur de l'icône, WebP de 42 images en 256 px) ; les sons sont libres de droits, le tic-tac est une synthèse CC0 de JellyTimer),
 icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licence jointe).
 **Logo officiel** (vague et corail, fourni le 2026-12-23) : `assets/brand/reefkit-logo.png` (512 px, haut de la barre
 latérale), `assets/brand/reefkit.png` (256 px, fenêtre et zone de notification) et `packaging/reefkit.ico` (16 à 256 px).
@@ -255,7 +258,7 @@ Image fournie sur fond transparent, seulement redimensionnée.
   copie « détectée » ou « choisie à la main » se désinstalle depuis Paramètres Windows.
 - Instances ouvertes : seuls les processus dont l'exécutable est exactement celui de l'installation détectée sont
   comptés ; une application qui délègue sa fenêtre à un processus enfant d'un autre exécutable ne peut être fermée
-  que par son processus principal. Balayage léger toutes les 3 s, dans un thread de travail.
+  que par son processus principal. Balayage léger toutes les 3 s fenêtre visible (30 s sinon), dans un thread de travail.
 - Historique des versions : 100 releases au plus (une page de l'API GitHub), lu sans jeton : rien pour un dépôt privé.
 - Une installation sans clé de désinstallation ni information de version (`detected`, `manual`) n'affiche une mise à
   jour que si l'exécutable porte une `FileVersion` lisible.

@@ -4,7 +4,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 
 ## [Non publié]
 
-## [1.4.0] - 2026-12-25
+Prévu comme version de correction : le numéro est fixé dans `main` à la fusion, sans tag ni release pour le moment.
 
 ### Ajouté
 
@@ -25,11 +25,35 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   Pomodoro) rejoignent la bibliothèque avec leur mascotte officielle, au statut « En développement » : leur fiche
   décrit déjà l'application, l'installeur, les données conservées et les mises à jour, mais aucun téléchargement
   n'est proposé tant que leur première release publique n'existe pas.
+- **Voir la page du projet** : nouvelle entrée du menu « ⋯ » d'une fiche, juste après « Voir sur GitHub », qui ouvre la
+  fiche de l'application sur le portfolio dans le navigateur par défaut. Elle ne dépend ni de l'installation, ni du
+  statut, ni de la visibilité du dépôt : elle existe aussi pour OctoTap, JellyTimer, Narwhave, SquidLink (page
+  générale ReefKit en attendant leur fiche) et ReefKit Tools. Paramètres → Général : bouton « Page du projet » pour
+  le launcher lui-même.
+- **Mascottes cliquables** sur la fiche, comme sur le portfolio et dans les applications : Shrimp'It joue au hasard l'une de ses deux animations, OctoTap envoie un poing dans la fenêtre avec son bruit de coup (les clics rapides en empilent),
+  JellyTimer joue son horloge une fois, avec son tic-tac, CoralPick change de couleurs une fois (sans son), Manta Layers s'enfuit par le haut, repasse en très grand au premier plan puis revient d'en bas à sa place, SquidLink crépite d'électricité (sans son pour ces quatre-là). Narwhave envoie une à trois notes de musique différentes qui s'envolent vers le haut de la fenêtre (elles s'empilent à chaque clic) pendant que la mascotte fait deux petits sauts, comme si elle chantait. Le logo ReefKit de la barre latérale tourne sur lui-même au clic. Les autres applications gardent une image simple.
+  Aucune dépendance ajoutée : sons WAV joués par `winsound`, images WebP lues par Qt.
+- Champ facultatif `portfolioPage` du catalogue (`"octotap.html"`) : un simple nom de fichier, jamais une adresse ; le
+  domaine du portfolio est fixé en un seul endroit du launcher (`PORTFOLIO_BASE_URL`). Une valeur invalide masque
+  l'entrée sans rien casser (le validateur et le schéma la refusent à la publication) ; les anciens catalogues, sans
+  ce champ, fonctionnent comme avant et les anciens launchers l'ignorent.
 
 ### Modifié
 
 - `CatalogStore` déplacé dans `core/remote_catalog.py` ; le cache du catalogue passe dans `Cache\catalog\`
   (l'ancien `Cache\catalog.json`, jamais signé, n'est plus lu).
+- **Performances** : la progression d'une installation ne rafraîchit plus l'interface qu'au plus
+  10 fois par seconde (installation 40 % plus courte avec une fiche ouverte, plus de gel) ; une page masquée n'est
+  plus reconstruite à chaque événement ; les raccourcis déjà corrects du menu Démarrer sont reconnus sans lancer
+  PowerShell ; la vérification des mises à jour interroge GitHub et les mascottes 4 à la fois et s'arrête quand
+  rien ne répond ; la fermeture n'attend plus 8 s une requête bloquée ; le balayage des processus passe à 30 s fenêtre
+  masquée ; les réponses JSON de GitHub sont demandées compressées (gzip) ; les grandes mascottes sont réduites en
+  mémoire et le fond n'est décodé qu'au premier affichage.
+
+### Corrigé
+
+- Un fichier `.lnk` tronqué ne peut plus bloquer la synchronisation du menu Démarrer.
+- Le texte de confirmation à la fermeture ne promet plus que « l'application installée reste intacte ».
 
 ## [1.2.1] - 2026-12-24
 

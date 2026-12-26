@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QEvent, Qt
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
@@ -121,6 +121,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(QByteArray.fromBase64(controller.settings.window_geometry.encode("ascii")))
         self._views_changed()
         self._show(self.history.current)
+        controller.set_window_visible(False)  # until the first show
 
     # --- navigation ---------------------------------------------------------------------------------
 
@@ -262,6 +263,22 @@ class MainWindow(QMainWindow):
 
     # --- window lifecycle ---------------------------------------------------------------------------
 
+    def _sync_scanning(self) -> None:
+        self.controller.set_window_visible(self.isVisible() and not self.isMinimized())
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_scanning()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._sync_scanning()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self._sync_scanning()
+
     def bring_to_front(self) -> None:
         if self.isMinimized():
             self.showNormal()
@@ -316,6 +333,6 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Quitter ReefKit",
-            "Une opération est en cours. Quitter l'annulera (l'application installée reste intacte). Quitter ?",
+            "Une opération est en cours. Quitter l'annulera. Quitter ?",
         )
         return answer == QMessageBox.StandardButton.Yes

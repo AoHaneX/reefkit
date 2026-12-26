@@ -134,6 +134,12 @@ def test_repository_cross_check_detects_a_changed_app_id(tmp_path):
         ("reefkit-tools", lambda a: a.update(kind="service"), "kind"),
         ("reefkit-tools", lambda a: a.update(compatibleApps=["Shrimp It"]), "compatibleApps"),
         ("shrimpit", lambda a: a.update(compatibleApps=["octotap"]), "réservé aux entrées de type tool"),
+        ("shrimpit", lambda a: a.update(portfolioPage="https://evil.example/x.html"), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(portfolioPage="../x.html"), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(portfolioPage="/x.html"), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(portfolioPage="javascript:alert(1)"), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(portfolioPage="X.html"), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(portfolioPage=7), "portfolioPage"),
     ],
 )
 def test_kind_rules(catalog, app_id, change, message):
@@ -171,3 +177,22 @@ def test_publication_fields_are_checked(catalog, change, message):
 def test_publication_fields_are_accepted_when_well_formed(catalog):
     catalog.update(revision=4, minLauncherVersion="1.4.0", icons={"ok.png": {"sha256": "a" * 64, "size": 10}})
     assert errors(catalog) == []
+
+
+def test_validator_and_launcher_agree_on_what_a_portfolio_page_is():
+    from reefkit_launcher.core import catalog as launcher_catalog
+
+    assert validator.PORTFOLIO_PAGE.pattern == launcher_catalog._PORTFOLIO_PAGE.pattern
+
+
+def test_portfolio_page_is_optional_and_checked_by_the_schema(catalog):
+    for entry in catalog["applications"]:
+        entry.pop("portfolioPage", None)
+    assert errors(catalog) == []
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((Path(validator.__file__).parent / "catalog.schema.json").read_text(encoding="utf-8"))
+    app(catalog, "shrimpit")["portfolioPage"] = "shrimpit.html"
+    jsonschema.validate(catalog, schema)
+    app(catalog, "shrimpit")["portfolioPage"] = "https://evil.example/x.html"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(catalog, schema)

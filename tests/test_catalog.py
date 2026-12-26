@@ -4,10 +4,12 @@ import json
 import pytest
 
 from reefkit_launcher.core.catalog import (
+    PORTFOLIO_BASE_URL,
     AppKind,
     AppStatus,
     CatalogError,
     parse_catalog,
+    portfolio_url,
     remote_url_allowed,
     safe_relative_exe,
 )
@@ -218,3 +220,65 @@ def test_malformed_publication_fields_reject_the_catalogue(catalog_data, key, va
     catalog_data[key] = value
     with pytest.raises(CatalogError, match=key):
         parse_catalog(catalog_data)
+
+
+def test_portfolio_pages_of_the_shipped_catalogue():
+    catalog = parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA))
+    pages = {entry.id: entry.portfolio_url for entry in catalog.applications}
+    assert pages == {
+        "shrimpit": f"{PORTFOLIO_BASE_URL}shrimpit.html",
+        "manta-layers": f"{PORTFOLIO_BASE_URL}manta-layers.html",
+        "narwhave": f"{PORTFOLIO_BASE_URL}reefkit.html",  # no dedicated page yet
+        "squidlink": f"{PORTFOLIO_BASE_URL}reefkit.html",
+        "coralpick": f"{PORTFOLIO_BASE_URL}coralpick.html",
+        "octotap": f"{PORTFOLIO_BASE_URL}octotap.html",
+        "jellytimer": f"{PORTFOLIO_BASE_URL}jellytimer.html",
+        "reefkit-tools": f"{PORTFOLIO_BASE_URL}reefkit-tools.html",
+    }
+    assert PORTFOLIO_BASE_URL == "https://blue-shrimp.rainbowaohane.workers.dev/"
+
+
+def test_portfolio_page_is_optional_for_older_catalogues(catalog_data):
+    for entry in catalog_data["applications"]:
+        entry.pop("portfolioPage", None)
+    parsed = parse_catalog(catalog_data)
+    assert all(entry.portfolio_page == "" and entry.portfolio_url == "" for entry in parsed.applications)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://evil.example/octotap.html",
+        "http://blue-shrimp.rainbowaohane.workers.dev/octotap.html",
+        "//evil.example/octotap.html",
+        "/octotap.html",
+        "../octotap.html",
+        "pages/octotap.html",
+        "..\\octotap.html",
+        "octotap.html?x=1",
+        "octotap.html#top",
+        "OctoTap.html",
+        "octotap.htm",
+        "octotap",
+        "javascript:alert(1)",
+        "file:///C:/Windows/System32/calc.exe",
+        "data:text/html,<script>1</script>",
+        "octotap.html ",
+        "octotap.html\n",
+        "",
+        None,
+        42,
+        ["octotap.html"],
+    ],
+)
+def test_unsafe_portfolio_pages_hide_the_link_without_rejecting_the_catalogue(catalog_data, value):
+    assert portfolio_url(value) == ""
+    app(catalog_data, "shrimpit")["portfolioPage"] = value
+    parsed = parse_catalog(catalog_data)  # no crash, the other applications stay usable
+    assert parsed.get("shrimpit").portfolio_url == ""
+    assert parsed.get("manta-layers") is not None
+
+
+@pytest.mark.parametrize("page", ["octotap.html", "manta-layers.html", "reefkit-tools.html", "a1.html"])
+def test_portfolio_page_is_a_plain_file_name_on_the_one_base_address(page):
+    assert portfolio_url(page) == PORTFOLIO_BASE_URL + page

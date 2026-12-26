@@ -17,6 +17,7 @@ from reefkit_launcher import __version__
 
 USER_AGENT = f"ReefKit-Launcher/{__version__} (+https://github.com/AoHaneX)"
 DEFAULT_TIMEOUT = 20.0
+MAX_PARALLEL_REQUESTS = 4  # a check asks GitHub for at most this many things at once
 # api.github.com for metadata, github.com for release downloads, then GitHub's asset CDN after redirects.
 ALLOWED_HOSTS = frozenset(
     {

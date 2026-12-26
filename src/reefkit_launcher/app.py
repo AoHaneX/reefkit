@@ -8,6 +8,7 @@ import getpass
 import hashlib
 import logging
 import logging.handlers
+import os
 import sys
 from pathlib import Path
 
@@ -56,6 +57,7 @@ def self_test() -> int:
         asset("icons", "settings.png"),
         asset("brand", "reefkit.png"),
         asset("brand", "reefkit-logo.png"),
+        *(asset("mascots", name) for name in ("clock.webp", "clock.wav", "punch.wav", "punch-red-1.webp")),
     ]
     required += [asset("apps", app.icon) for app in catalog.applications if app.icon]
     missing = [str(path) for path in required if not path.is_file()]
@@ -176,6 +178,10 @@ def main(argv: list[str] | None = None) -> int:
             QMessageBox.critical(None, "Mise à jour de ReefKit", f"{error}\n\nFichier préparé : {executable}")
             code = 1
     log.info("launcher.exit code=%s log=%s", code, log_file)
+    if controller.abandoned_tasks:
+        # A network read that cannot be interrupted would keep the invisible process alive until its timeout.
+        logging.shutdown()
+        os._exit(code)
     return code
 
 

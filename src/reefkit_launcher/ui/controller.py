@@ -10,6 +10,9 @@ import dataclasses
 import logging
 import shutil
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -22,7 +25,7 @@ from reefkit_launcher.core.detection import Probes, detect, validate_manual_choi
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
 from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, HistoryResult, Offline, ReleaseInfo
-from reefkit_launcher.core.http import Transport, UrllibTransport
+from reefkit_launcher.core.http import MAX_PARALLEL_REQUESTS, Transport, UrllibTransport
 from reefkit_launcher.core.installer import AppRunning, InstallCancelled, InstallError, InstallManager, Progress
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
@@ -41,7 +44,13 @@ log = logging.getLogger(__name__)
 
 PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
-PROCESS_SCAN_MS = 3000  # light: one process list every 3 s, in a worker
+PROCESS_SCAN_MS = 3000  # light: one process list every 3 s, in a worker, while the window is in front
+PROCESS_SCAN_HIDDEN_MS = 30_000  # nobody reads the result in the tray: a slow heartbeat
+SHUTDOWN_WAIT_MS = 1500  # only checks and scans left: cancelled, a blocked network read is not waited for
+SHUTDOWN_TASKS_WAIT_MS = 8000  # an install, uninstall, download... is still working: give it time to stop
+SILENT_REQUESTS_BEFORE_STOP = 2
+LAUNCHER_KEY = "\0launcher"  # in the check's job table, apart from every application id
+PROGRESS_INTERVAL_S = 0.1  # at most 10 refreshes per second within one stage
 RUN_VALUE_NAME = APP_NAME
 # What an install request was, so "Réessayer" runs the same one again.
 PUBLIC = "public"
@@ -118,6 +127,8 @@ class Controller(QObject):
         set_remote_icons(self._icons_dir())
         self.views: dict[str, AppView] = {}
         self._tasks: dict[str, Task] = {}
+        self._progress_at: dict[str, float] = {}
+        self.abandoned_tasks = False  # True when shutdown left a blocked network read behind
         self._checking = False
         self.launcher_update: LauncherUpdate | None = None
         self._launcher_notified: str | None = None
@@ -184,7 +195,7 @@ class Controller(QObject):
     def view(self, app_id: str) -> AppView | None:
         return self.views.get(app_id)
 
-    def rebuild_views(self) -> None:
+    def rebuild_views(self, announce: bool = True) -> None:
         """Detection plus the last cached release of every visible application (works offline)."""
         previous = self.views
         views = {}
@@ -204,7 +215,8 @@ class Controller(QObject):
             )
             views[app.id] = self._with_detection(view)
         self.views = views
-        self.views_changed.emit()
+        if announce:
+            self.views_changed.emit()
 
     def _with_detection(self, view: AppView) -> AppView:
         app = view.app
@@ -300,17 +312,41 @@ class Controller(QObject):
 
         def work(report, cancelled):
             outcome = store.refresh(self.transport)
-            results: dict[str, FetchResult] = {}
-            for app in outcome.catalog.visible:
+            lock = threading.Lock()
+            tally = {"answered": 0, "silent": 0}
+            skipped = object()  # not asked: GitHub looked out of reach at that moment
+
+            def fetch(repository: str, channel: str = "latest") -> FetchResult | object | None:
                 if cancelled():
-                    break
-                if app.public_downloads:  # planned and in-development apps have nothing public to check
-                    results[app.id] = github.fetch_latest(app.repository, app.channel)
-            launcher = None
-            update = None
-            if launcher_executable is not None and not cancelled():
-                launcher = github.fetch_latest(LAUNCHER_REPOSITORY)
-                update = find_update(launcher, launcher_executable)
+                    return None
+                with lock:  # two silent requests and no answer at all: GitHub is out of reach, the cache serves
+                    unreachable = tally["silent"] >= SILENT_REQUESTS_BEFORE_STOP and not tally["answered"]
+                if unreachable:
+                    return skipped
+                result = github.fetch_latest(repository, channel)
+                with lock:
+                    tally["silent" if isinstance(result.error, Offline) else "answered"] += 1
+                return result
+
+            def fetch_all(jobs: dict[str, tuple[str, str]]) -> dict[str, object]:
+                with ThreadPoolExecutor(MAX_PARALLEL_REQUESTS) as pool:
+                    futures = {key: pool.submit(fetch, *job) for key, job in jobs.items()}
+                return {key: future.result() for key, future in futures.items()}
+
+            # planned and in-development apps have nothing public to check
+            jobs = {app.id: (app.repository, app.channel) for app in outcome.catalog.visible if app.public_downloads}
+            if launcher_executable is not None:
+                jobs[LAUNCHER_KEY] = (LAUNCHER_REPOSITORY, "latest")
+            fetched = fetch_all(jobs)
+            left_out = {key: jobs[key] for key, value in fetched.items() if value is skipped}
+            if left_out and tally["answered"]:  # two early failures while others were still on their way: ask again
+                fetched.update(fetch_all(left_out))
+            for key, job in left_out.items():
+                if fetched[key] is skipped:
+                    fetched[key] = github.offline_result(*job)
+            launcher = fetched.pop(LAUNCHER_KEY, None)
+            results = {key: value for key, value in fetched.items() if value is not None}
+            update = find_update(launcher, launcher_executable) if launcher is not None else None
             return outcome, results, launcher, update
 
         self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
@@ -347,7 +383,7 @@ class Controller(QObject):
         self.catalog = catalog
         if redraw:
             set_remote_icons(self._icons_dir())
-            self.rebuild_views()
+            self.rebuild_views(announce=False)  # views_changed follows once the releases are in
         self.catalog_changed.emit()
         for app_id, fetched in results.items():
             view = self.views.get(app_id)
@@ -459,6 +495,14 @@ class Controller(QObject):
         view = self.views.get(app_id)
         if view is None or progress.stage == "done":
             return
+        now = time.monotonic()
+        same_stage = view.task is not None and view.task.stage == progress.stage
+        # A stage change always goes through; ticks inside a stage are dropped, as the 256 KiB / per-file
+        # signals would otherwise rebuild every page dozens of times a second (the next stage shows the end).
+        finishing = bool(progress.total) and progress.done == progress.total  # the bar must reach its end
+        if same_stage and not finishing and now - self._progress_at.get(app_id, 0.0) < PROGRESS_INTERVAL_S:
+            return
+        self._progress_at[app_id] = now
         self._set(view.with_(task=TaskState(progress.stage, progress.done, progress.total)))
 
     def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool) -> None:
@@ -677,6 +721,12 @@ class Controller(QObject):
         QTimer.singleShot(1500, self.scan_processes)  # show the close button without waiting for the timer
 
     # --- running instances ---------------------------------------------------------------------------
+
+    def set_window_visible(self, visible: bool) -> None:
+        """Scan often while the window can be seen, rarely otherwise; showing it again scans at once."""
+        self._scan_timer.setInterval(PROCESS_SCAN_MS if visible else PROCESS_SCAN_HIDDEN_MS)
+        if visible:
+            self.scan_processes()
 
     def scan_processes(self) -> None:
         """Refresh ``instances`` from one process list, in a worker; never two scans at once."""
@@ -1084,7 +1134,11 @@ class Controller(QObject):
         self._timer.stop()
         self._scan_timer.stop()
         self.runner.cancel_all()
-        self.runner.wait(8000)
+        # Every runner task counts (assistants, uninstall...) except the two that only read: a check, a scan.
+        network_only = self.runner.active() <= int(self._checking) + int(self._scanning)
+        complete = self.runner.wait(SHUTDOWN_WAIT_MS if network_only else SHUTDOWN_TASKS_WAIT_MS)
+        # Only a blocked network read may be abandoned: anything that writes (uninstall, restore...) is waited for.
+        self.abandoned_tasks = network_only and not complete
 
 
 def _dev_resolved(app: AppEntry, release: DevRelease) -> ResolvedRelease:

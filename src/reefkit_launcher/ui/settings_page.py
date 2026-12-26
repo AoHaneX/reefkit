@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import windows
+from reefkit_launcher.core.catalog import LAUNCHER_PORTFOLIO_PAGE, portfolio_url
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.widgets import Chip, Label
@@ -232,10 +233,12 @@ class SettingsPage(QWidget):
         logs.clicked.connect(lambda: self._open(controller.paths.logs))
         repo = QPushButton("Dépôt GitHub du projet")
         repo.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{LAUNCHER_REPOSITORY}")))
+        page = QPushButton("Page du projet")
+        page.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(portfolio_url(LAUNCHER_PORTFOLIO_PAGE))))
         reset = QPushButton("Rétablir les paramètres par défaut")
         reset.setObjectName("danger")
         reset.clicked.connect(self._reset)
-        for button in (logs, repo, reset):
+        for button in (logs, repo, page, reset):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             general.addWidget(button)
         general.addStretch()

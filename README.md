@@ -123,11 +123,12 @@ regroupe les autres actions :
 - créer un raccourci sur le bureau (les applications installées par ReefKit ont déjà une entrée dans le menu
   Démarrer : tapez leur nom dans la recherche Windows, sans passer par ReefKit) ;
 - voir l'application sur GitHub ;
+- **voir la page du projet** sur le portfolio, même pour une application non installée ou encore en développement ;
 - consulter l'**historique des versions** ;
 - **désinstaller**. Vos données sont conservées : seule l'application est retirée.
 
 Sur la page **ReefKit Tools**, le même bouton **⋯** propose : vérifier les mises à jour, les notes de version,
-ouvrir le dossier d'installation, voir sur GitHub et désinstaller.
+ouvrir le dossier d'installation, voir sur GitHub, voir la page du projet et désinstaller.
 
 L'installateur propose une case **Installer ReefKit Tools au premier lancement**, cochée par défaut, à la première
 installation seulement. Installation sans interface : `/MERGETASKS=!reefkittools` pour ne pas l'installer.
