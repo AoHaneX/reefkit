@@ -156,6 +156,12 @@ QLabel#chip[tone="dev"] {{ color: {c["text.secondary"]}; border-style: dashed; }
 QLabel#chip[tone="test"] {{ color: {c["decor.metal.brass"]}; border-color: {c["decor.metal.brass"]}; }}
 QLabel#chip[tone="busy"] {{ color: {c["text.accent"]}; border-color: {c["progress.fill"]}; }}
 
+QPushButton#helpBubble {{ border-radius: 10px; padding: 0; font-size: 12px; font-weight: 700;
+    background: {c["surface.input"]}; color: {c["text.status"]}; border: 1px solid {c["border.input"]}; }}
+QPushButton#helpBubble:hover {{ background: {c["button.hover.background"]}; border-color: {c["button.hover.border"]}; }}
+QFrame#helpPopup {{ background: {c["menu.background"]}; border: 1px solid {c["border.panel"]};
+    border-radius: {RADIUS_PANEL}px; }}
+
 QPushButton {{ background: {c["button.default.background"]}; border: 1px solid {c["button.default.border"]};
     border-radius: {RADIUS_BUTTON}px; padding: 9px 14px; color: {c["text.primary"]}; }}
 QPushButton:hover {{ background: {c["button.hover.background"]}; border-color: {c["button.hover.border"]}; }}

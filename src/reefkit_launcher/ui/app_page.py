@@ -33,7 +33,7 @@ from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
 from reefkit_launcher.ui.mascot_effects import MascotLabel
 from reefkit_launcher.ui.tool_panel import KIND_LABEL
-from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, Label, app_pixmap, line_icon, status_text
+from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, HelpBubble, Label, app_pixmap, line_icon, status_text
 from reefkit_launcher.ui.widgets import button as text_button
 
 STAGES = {
@@ -138,11 +138,13 @@ class AppPage(QWidget):
         chips = QHBoxLayout()
         chips.setSpacing(8)
         self.status_chip = Chip()
+        self.help = HelpBubble()
         self.new_chip = Chip("Nouveau", "new")
         self.kind_chip = Chip(KIND_LABEL)
         self.versions_label = Label()
         self.versions_label.setObjectName("accent")
         chips.addWidget(self.status_chip)
+        chips.addWidget(self.help)
         chips.addWidget(self.new_chip)
         chips.addWidget(self.kind_chip)
         chips.addWidget(self.versions_label)
@@ -402,6 +404,7 @@ class AppPage(QWidget):
         self.description.setText(app.description or "Aucune description.")
         self.status_chip.setText(status_text(view))
         self.status_chip.set_tone(STATUS_TONES[view.status])
+        self.help.set_content(app.display_name, app.features)
         self.new_chip.setVisible(view.notes_unseen)
         self.kind_chip.setVisible(app.is_tool)
         known = connector_info(app.id, self.controller.views)

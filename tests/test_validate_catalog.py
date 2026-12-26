@@ -140,6 +140,10 @@ def test_repository_cross_check_detects_a_changed_app_id(tmp_path):
         ("shrimpit", lambda a: a.update(portfolioPage="javascript:alert(1)"), "portfolioPage"),
         ("shrimpit", lambda a: a.update(portfolioPage="X.html"), "portfolioPage"),
         ("shrimpit", lambda a: a.update(portfolioPage=7), "portfolioPage"),
+        ("shrimpit", lambda a: a.update(features="une phrase"), "features"),
+        ("shrimpit", lambda a: a.update(features=["ok", ""]), "features"),
+        ("shrimpit", lambda a: a.update(features=["x"] * 9), "features"),
+        ("shrimpit", lambda a: a.update(features=["x" * 161]), "features"),
     ],
 )
 def test_kind_rules(catalog, app_id, change, message):

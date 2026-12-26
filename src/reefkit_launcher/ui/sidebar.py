@@ -135,6 +135,7 @@ class Sidebar(QFrame):
     forward = Signal()
     reordered = Signal(list)  # app ids in their new order
     menu_requested = Signal(str, QPoint)  # app id, global position
+    update_check_requested = Signal()  # the logo was clicked and is spinning
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -145,7 +146,7 @@ class Sidebar(QFrame):
         layout.setSpacing(8)
 
         # Official ReefKit logo (assets/brand/reefkit-logo.png), scaled once for the screen's pixel ratio.
-        brand = MascotLabel()  # a click spins it
+        brand = MascotLabel()  # a click spins it, and checks for updates while it spins
         brand.setObjectName("brandLogo")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.setToolTip("ReefKit")
@@ -166,6 +167,7 @@ class Sidebar(QFrame):
             scaled.setDevicePixelRatio(ratio)
             brand.set_mascot(scaled, "reefkit")
             brand.setFixedHeight(side)
+        brand.played.connect(lambda _effect: self.update_check_requested.emit())
         layout.addWidget(brand)
         rule = QFrame()
         rule.setObjectName("metalRule")

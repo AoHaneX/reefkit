@@ -128,6 +128,10 @@ class LegacyRule:
         return None not in (low, high, value) and low <= value <= high  # type: ignore[operator]
 
 
+MAX_FEATURES = 8
+MAX_FEATURE_LENGTH = 160
+
+
 def portfolio_url(page: object) -> str:
     """The address of a portfolio page, ``""`` for anything but a plain ``name.html`` file name."""
     if not (isinstance(page, str) and _PORTFOLIO_PAGE.fullmatch(page)):
@@ -152,6 +156,8 @@ class AppEntry:
     kind: AppKind = AppKind.APP
     # File name of the application's page on the portfolio ("octotap.html"); empty when it has none yet.
     portfolio_page: str = ""
+    # What the application can do, one short sentence each (the « ? » bubble next to its status).
+    features: tuple[str, ...] = ()
     # Ids of the applications a tool works with (tools only; shown on its page, never used to install anything).
     compatible_apps: tuple[str, ...] = ()
     # Publication block: empty defaults when the catalogue does not describe it (see ``published``).
@@ -288,6 +294,10 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
     if portfolio_page and not portfolio_url(portfolio_page):
         log.warning("%s.portfolioPage ignorée : nom de fichier .html en minuscules attendu", where)
         portfolio_page = ""
+    features = data.get("features", [])
+    if not isinstance(features, list) or not all(isinstance(item, str) and item for item in features):
+        log.warning("%s.features ignorée : liste de phrases attendue", where)
+        features = []
     compatible = data.get("compatibleApps", [])
     if not isinstance(compatible, list) or not all(isinstance(item, str) and _ID.match(item) for item in compatible):
         problems.append(f"{where}.compatibleApps : liste d'identifiants d'applications")
@@ -303,6 +313,7 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         "icon": icon,
         "kind": kind,
         "portfolio_page": portfolio_page,
+        "features": tuple(item[:MAX_FEATURE_LENGTH] for item in features[:MAX_FEATURES]),
         "compatible_apps": tuple(compatible),
     }
 

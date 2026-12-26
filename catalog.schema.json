@@ -81,6 +81,12 @@
           "type": "string",
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.html$"
         },
+        "features": {
+          "description": "Facultatif. Ce que l'application permet de faire : une phrase courte par entrée, affichée en liste dans la bulle « ? » à côté du statut. Absent : pas de bulle.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 160 }
+        },
         "compatibleApps": {
           "description": "Entrées de type tool seulement : identifiants des applications avec lesquelles l'outil fonctionne. La fiche indique lesquelles sont installées ; un identifiant absent du catalogue est signalé comme tel.",
           "type": "array",

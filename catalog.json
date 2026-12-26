@@ -8,6 +8,13 @@
     {
       "id": "shrimpit",
       "portfolioPage": "shrimpit.html",
+      "features": [
+        "Compresser des images en réglant la qualité, avec un aperçu avant/après.",
+        "Convertir entre les formats courants (PNG, JPEG, WebP…).",
+        "Redimensionner par dimensions, pourcentage ou côté le plus long.",
+        "Agrandir jusqu'à ×4, avec un mode Pixel Art.",
+        "Traiter plusieurs images à la fois, sans jamais écraser un fichier existant."
+      ],
       "displayName": "Shrimp'It",
       "description": "Compression, conversion et agrandissement locaux d'images.",
       "status": "available",
@@ -87,6 +94,13 @@
     {
       "id": "manta-layers",
       "portfolioPage": "manta-layers.html",
+      "features": [
+        "Assembler une image avec des calques : images, formes et texte, y compris sur une courbe.",
+        "Retoucher sans détruire l'image source : gomme, masques, remplissages et sélections.",
+        "Détourer, transformer et animer des calques.",
+        "Annuler et rétablir chaque modification.",
+        "Exporter l'image finale ou les calques séparément."
+      ],
       "displayName": "Manta Layers",
       "description": "Éditeur d'images à calques local, non destructif.",
       "status": "available",
@@ -310,6 +324,13 @@
     {
       "id": "coralpick",
       "portfolioPage": "coralpick.html",
+      "features": [
+        "Prélever une couleur n'importe où à l'écran, sur tous les écrans.",
+        "Copier son code HEX ou RVB en un clic.",
+        "Garder dix favoris et plusieurs palettes nommées.",
+        "Retrouver les dix derniers prélèvements dans l'historique.",
+        "Explorer les harmonies : complémentaires, analogues, triadiques, monochromes."
+      ],
       "displayName": "CoralPick",
       "description": "Prélevez des couleurs à l’écran, copiez leurs codes HEX ou RVB et composez des palettes.",
       "status": "available",
@@ -370,6 +391,13 @@
     {
       "id": "octotap",
       "portfolioPage": "octotap.html",
+      "features": [
+        "Cliquer automatiquement ou appuyer sur une touche, avec rythme, durée et départ différé réglables.",
+        "Enregistrer ou saisir des macros de clics, touches, texte et attentes.",
+        "Planifier des macros et les lancer par raccourci.",
+        "Importer et exporter les macros en JSON.",
+        "Tout arrêter d'un coup avec l'arrêt d'urgence F6."
+      ],
       "displayName": "OctoTap",
       "description": "Automatisation locale et contrôlable des clics et des touches, avec arrêt d'urgence.",
       "status": "in-development",
@@ -430,6 +458,13 @@
     {
       "id": "jellytimer",
       "portfolioPage": "jellytimer.html",
+      "features": [
+        "Lancer plusieurs minuteurs en parallèle, avec une mini-fenêtre au premier plan.",
+        "Chronométrer avec des tours et exporter en CSV.",
+        "Programmer des alarmes quotidiennes, hebdomadaires ou à une date.",
+        "Enchaîner des sessions Pomodoro et des siestes.",
+        "Choisir les sons de chaque minuteur ou alarme."
+      ],
       "displayName": "JellyTimer",
       "description": "Minuteurs, chronomètre, alarmes et sessions Pomodoro avec rappels de fin de session.",
       "status": "in-development",
@@ -494,6 +529,12 @@
     {
       "id": "reefkit-tools",
       "portfolioPage": "reefkit-tools.html",
+      "features": [
+        "Permettre à vos assistants IA d'utiliser vos applications ReefKit installées.",
+        "Fonctionner aussi en ligne de commande, dans un terminal.",
+        "Ne toucher qu'aux dossiers que vous autorisez.",
+        "Passer en lecture seule ou activer chaque connecteur séparément."
+      ],
       "displayName": "ReefKit Tools",
       "icon": "reefkit-tools.png",
       "description": "Outil sans interface : une ligne de commande et un serveur MCP locaux qui permettent à vos assistants IA, ou à vous-même dans un terminal, d'utiliser les applications ReefKit déjà installées.",
