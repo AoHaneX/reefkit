@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from datetime import date
 
 import pytest
@@ -18,7 +19,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QWidget
 
 from reefkit_launcher.core.animations import Behaviour
-from reefkit_launcher.core.remote_catalog import OFFICIAL_CATALOG_URL
+from reefkit_launcher.core.remote_catalog import OFFICIAL_CATALOG_URL, CatalogStore, RefreshOutcome
 from reefkit_launcher.core.storage import Settings
 from reefkit_launcher.ui import mascot_effects, widgets
 from reefkit_launcher.ui.controller import Controller
@@ -147,3 +148,27 @@ def test_a_refreshed_animation_reaches_a_mascot_already_on_screen(qapp):
     finally:
         label._cancel()
         host.close()
+
+
+def test_an_answer_about_a_source_the_user_just_left_is_dropped_and_the_new_source_is_asked(launcher, monkeypatch):
+    app = launcher()
+    asked: list[CatalogStore] = []
+    started, gate = threading.Event(), threading.Event()
+
+    def refresh(self, transport):
+        asked.append(self)
+        if len(asked) == 1:
+            started.set()
+            gate.wait(5)
+            return RefreshOutcome(self.load_offline(), error="answer of the old source")
+        return RefreshOutcome(self.load_offline())
+
+    monkeypatch.setattr(CatalogStore, "refresh", refresh)
+    app.check_updates()
+    assert started.wait(5)
+    old = app.catalog_store
+    app.set_official_catalog(False)  # the user leaves the official source while its answer is on its way
+    gate.set()
+    wait_until(lambda: len(asked) == 2 and not app._checking)
+    assert asked[0] is old and asked[1] is app.catalog_store and old is not app.catalog_store
+    assert app.catalog_error is None  # nothing of the old answer was adopted
