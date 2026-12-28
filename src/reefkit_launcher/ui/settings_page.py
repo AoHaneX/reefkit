@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -137,6 +138,46 @@ class SettingsPage(QWidget):
         self.suggestions.setChecked(settings.tool_suggestions)
         self.suggestions.toggled.connect(self._set_suggestions)
         box.addWidget(self.suggestions)
+        root.addWidget(frame)
+
+        # Mascot animations and sounds: applied at once, kept in settings.json.
+        frame, box = _section(
+            "Animations et sons",
+            "Réglages des effets des mascottes. Ils ne concernent que ReefKit : le volume de Windows n'est jamais "
+            "modifié, et les indicateurs de progression restent affichés quoi que vous choisissiez.",
+        )
+        self.animations = QCheckBox("Animer les mascottes quand on clique dessus")
+        self.animations.toggled.connect(lambda on: controller.set_media_settings(animations=on))
+        self.sounds = QCheckBox("Jouer les effets sonores des mascottes")
+        self.sounds.toggled.connect(self._set_sounds)
+        volume_row = QHBoxLayout()
+        volume_name = Label("Volume des effets")
+        volume_name.setObjectName("fieldLabel")
+        volume_name.setMinimumWidth(230)
+        self.volume = QSlider(Qt.Orientation.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setAccessibleName("Volume des effets sonores")
+        self.volume.valueChanged.connect(self._volume_moved)
+        self.volume.sliderReleased.connect(lambda: controller.set_media_settings(volume=self.volume.value()))
+        self.volume_value = Label("100 %")
+        self.volume_value.setMinimumWidth(48)
+        self.volume_test = QPushButton("Tester le volume")
+        self.volume_test.clicked.connect(controller.play_test_sound)
+        volume_row.addWidget(volume_name)
+        volume_row.addWidget(self.volume, 1)
+        volume_row.addWidget(self.volume_value)
+        volume_row.addWidget(self.volume_test)
+        media_reset = QPushButton("Rétablir ces réglages")
+        media_reset.clicked.connect(self._reset_media)
+        media_reset.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.volume_test.setCursor(Qt.CursorShape.PointingHandCursor)
+        for widget in (self.animations, self.sounds):
+            box.addWidget(widget)
+        box.addLayout(volume_row)
+        reset_row = QHBoxLayout()
+        reset_row.addWidget(media_reset)
+        reset_row.addStretch()
+        box.addLayout(reset_row)
         root.addWidget(frame)
 
         # Storage.
@@ -321,10 +362,16 @@ class SettingsPage(QWidget):
             (self.auto_check, settings.check_updates_automatically),
             (self.auto_install, settings.install_updates_automatically),
             (self.suggestions, settings.tool_suggestions),
+            (self.animations, settings.mascot_animations),
+            (self.sounds, settings.sound_effects),
         ):
             box.blockSignals(True)
             box.setChecked(value)
             box.blockSignals(False)
+        self.volume.blockSignals(True)
+        self.volume.setValue(settings.sound_volume)
+        self.volume.blockSignals(False)
+        self._show_volume()
         self.startup.setEnabled(windows.IS_WINDOWS)
         self.minimized.setEnabled(True)
         disabled_by_user = self.controller.startup_disabled_by_user()
@@ -543,6 +590,24 @@ class SettingsPage(QWidget):
             self.controller.set_startup(enabled)
         except OSError as error:
             QMessageBox.warning(self, "Démarrage de Windows", f"Réglage impossible : {error}")
+        self.refresh()
+
+    def _set_sounds(self, enabled: bool) -> None:
+        self.controller.set_media_settings(sounds=enabled)
+        self._show_volume()
+
+    def _volume_moved(self, value: int) -> None:
+        self.volume_value.setText(f"{value} %")
+        if not self.volume.isSliderDown():  # the arrow keys and the wheel; a drag is saved when it is released
+            self.controller.set_media_settings(volume=value)
+
+    def _show_volume(self) -> None:
+        self.volume_value.setText(f"{self.volume.value()} %")
+        for widget in (self.volume, self.volume_value, self.volume_test):
+            widget.setEnabled(self.controller.settings.sound_effects)
+
+    def _reset_media(self) -> None:
+        self.controller.reset_media_settings()
         self.refresh()
 
     def _set_auto_check(self, enabled: bool) -> None:

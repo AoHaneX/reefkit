@@ -51,8 +51,10 @@ BOOLEANS = {
     "start_minimized": "Démarrage réduit dans la zone de notification",
     "close_to_tray": "Fermeture de la fenêtre vers la zone de notification",
     "favorites_first": "Favoris en premier dans la bibliothèque",
+    "mascot_animations": "Animations des mascottes",
+    "sound_effects": "Effets sonores des mascottes",
 }
-INTEGERS: dict[str, tuple[str, int, int]] = {}  # name -> (label, minimum, maximum)
+INTEGERS = {"sound_volume": ("Volume des effets sonores", 0, 100)}  # name -> (label, minimum, maximum)
 LISTS = ("favorites", "app_order")
 BACKUP_FOLDER = "backups"  # under the launcher's home, next to settings.json
 BACKUP_PATTERN = "settings-before-import-*.json"

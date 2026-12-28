@@ -113,6 +113,9 @@ class Settings:
     tool_suggestion_after: str = ""  # ISO date: « Plus tard » was chosen, stay quiet until then
     favorites: list = field(default_factory=list)  # starred application ids, kept when one is uninstalled
     favorites_first: bool = False  # the library lists the favourites before the others
+    mascot_animations: bool = True  # a click on a mascot plays its animation
+    sound_effects: bool = True  # the mascots' sounds
+    sound_volume: int = 100  # 0-100, ReefKit's own effects only: the Windows volume is never touched
 
     @classmethod
     def load(cls, path: Path) -> Settings:
