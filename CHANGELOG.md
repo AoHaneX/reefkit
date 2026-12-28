@@ -73,8 +73,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   cache… » avec confirmation. Ne sont jamais touchés : applications installées (versions précédentes comprises) et leurs
   données, paramètres, favoris, déblocages, sauvegardes, dernier catalogue valide et journaux. Aucun lien symbolique ni
   jonction n'est suivi, un fichier en cours d'utilisation est laissé, et le nettoyage est refusé pendant une opération.
-- **Mascotte de ReefKit (Rifty)** : le logo de la barre latérale est une mascotte comme les autres. Paramètres →
-  « Mascotte de ReefKit » ouvre la galerie : Rifty officiel toujours disponible, variantes libres ou débloquées par
+- **Mascotte de ReefKit (Rift)** : le logo de la barre latérale est une mascotte comme les autres. Paramètres →
+  « Mascotte de ReefKit » ouvre la galerie : Rift officiel toujours disponible, variantes libres ou débloquées par
   code, aperçu, retour à l'officielle. Les variantes viennent du `secrets.json` signé (`mascot:reefkit/<nom>`), avec leurs
   images, animations et sons distants, sans nouvelle version. L'icône de ReefKit dans Windows et dans la zone de
   notification ne change pas, et le clic sur le logo vérifie toujours les mises à jour. Aucune variante n'est livrée.

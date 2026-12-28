@@ -331,7 +331,7 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
 
 - **un code** : une entrée dans `codes` de `assets/secrets.json` (ou du manifeste signé) vers des identifiants de
   récompenses existants. Les codes déjà publiés ne sont pas modifiés ; test fictif dans `tests/test_secrets.py`.
-- **une variante de Rifty** (la mascotte de ReefKit) : comme une variante d'application, avec `reefkit` pour
+- **une variante de Rift** (la mascotte de ReefKit) : comme une variante d'application, avec `reefkit` pour
   application : une récompense `mascot:reefkit/<nom>` (`free: true` pour l'offrir sans code), son image dans `icons`,
   éventuellement un code et une entrée `reefkit/<nom>` dans `animations.json`. Aucune version de ReefKit n'est nécessaire.
 - **une variante de mascotte** : une image PNG 256×256 dans `assets/apps/` (et, pour sa carte, une image 340×340 dans `assets/cards/` et un objet `card`) (minuscules, `<app>-<variante>.png`,
@@ -401,17 +401,17 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
   elles ne comptent plus ; « Réinitialiser » ne touche ni les paramètres ni les déblocages. Rien n'est envoyé, aucun
   identifiant n'existe, et le fichier n'entre pas dans l'export des préférences (seule la case y figure).
 
-## Mascotte de ReefKit (Rifty)
+## Mascotte de ReefKit (Rift)
 
 Le logo de la barre latérale est la mascotte d'un propriétaire spécial, `mascots.LAUNCHER_ID` (`reefkit`), qui n'est
 jamais une application du catalogue (`mascots.launcher_entry()`). Il suit les règles des autres mascottes :
-`reefkit/default` est Rifty (`officialNames.reefkit` donne son nom), les variantes sont des récompenses
+`reefkit/default` est Rift (`officialNames.reefkit` donne son nom), les variantes sont des récompenses
 `mascot:reefkit/<nom>` du `secrets.json`, leurs images viennent du dossier distant ou de `assets/apps/`, leurs
 animations et sons de `animations.json` (`reefkit/<nom>`), le choix est dans `state.json` (`mascots["reefkit"]`).
 `Controller.launcher_mascot()` donne la variante courante et `launcher_mascot_changed` redessine le logo
 (`Sidebar.set_brand`) quand la variante ou une image distante change ; la galerie est la même fenêtre que pour une
 application (`ui/mascot_window.choose`). Le clic sur le logo vérifie toujours les mises à jour, et l'icône de la fenêtre
-et de la zone de notification ne change pas. Aucune variante n'est livrée : Rifty n'a pour l'instant que son aspect officiel.
+et de la zone de notification ne change pas. Aucune variante n'est livrée : Rift n'a pour l'instant que son aspect officiel.
 
 ## Contenu dynamique : ce qui change sans version, et ce qui en demande une
 
@@ -420,7 +420,7 @@ Trois manifestes signés, publiés à côté du catalogue officiel, ne demandent
 | Pour… | Fichier | Remarque |
 | --- | --- | --- |
 | ajouter une application, changer sa description, ses `features`, son statut, sa note `news` | `catalog.json` | les applications publiques ; une application cachée va dans `secrets.json` |
-| ajouter ou changer une mascotte, une variante de Rifty, une carte de déblocage (textes), un code, une application cachée | `secrets.json` | les images sont déclarées dans `icons` (SHA-256, taille) |
+| ajouter ou changer une mascotte, une variante de Rift, une carte de déblocage (textes), un code, une application cachée | `secrets.json` | les images sont déclarées dans `icons` (SHA-256, taille) |
 | ajouter ou modifier une animation WebP ou GIF, un son WAV, la durée, l'ordre, le plateau, les images de poing ou de notes | `animations.json` | un effet que ReefKit connaît (`spin`, `movie`, `notes`, `punch`, `swim`) |
 
 Ce qui demande **une version du launcher** : un nouvel effet d'animation (c'est du comportement de `MascotLabel`), un

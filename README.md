@@ -164,7 +164,7 @@ change : l'application, elle, n'est pas modifiée.
 
 La mascotte classique garde ses petites animations au clic ; une mascotte spéciale sans animation à elle fait un tour sur elle-même.
 
-**Rifty**, le logo de ReefKit en haut de la barre latérale, est une mascotte comme les autres : Paramètres → **Mascotte
+**Rift**, le logo de ReefKit en haut de la barre latérale, est une mascotte comme les autres : Paramètres → **Mascotte
 de ReefKit** ouvre la même galerie (variantes libres ou débloquées par un code, aperçu, retour à l'officielle). Le clic
 sur le logo continue de vérifier les mises à jour, et l'icône de ReefKit dans Windows ne change pas.
 
