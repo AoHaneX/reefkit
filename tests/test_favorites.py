@@ -67,6 +67,8 @@ def test_the_library_filters_by_favourites_and_the_page_star_toggles(launcher, q
     assert page.tiles["octotap"].star.favorite and "Retirer" in page.tiles["octotap"].star.toolTip()
     page.favorites_first.setChecked(True)
     assert ctl.settings.favorites_first and launcher().settings.favorites_first
+    ctl.reset_settings()  # the button follows what the settings now say, whoever changed them
+    assert not ctl.settings.favorites_first and not page.favorites_first.isChecked()
     page.deleteLater()
 
 
@@ -111,13 +113,14 @@ def test_the_tray_submenu_lists_installed_favourites_with_their_icons_and_launch
     tray.deleteLater()
 
 
-def test_a_favourite_whose_executable_vanished_or_that_is_being_uninstalled_is_not_offered(launcher):
+def test_a_favourite_whose_executable_vanished_or_that_has_a_task_running_is_not_offered(launcher):
     ctl = launcher()
     exe = install_fake(ctl, "shrimpit", "ShrimpIt.exe")
     ctl.set_favorite("shrimpit", True)
     assert [v.app.id for v in ctl.launchable_favorites()] == ["shrimpit"]
-    ctl._set(ctl.view("shrimpit").with_(task=TaskState("uninstall")))
-    assert ctl.launchable_favorites() == []
+    for stage in ("uninstall", "install", "compare"):  # being removed, updated or repaired: its page has no « Lancer »
+        ctl._set(ctl.view("shrimpit").with_(task=TaskState(stage)))
+        assert ctl.launchable_favorites() == [], stage
     ctl._set(ctl.view("shrimpit").with_(task=None))
     exe.unlink()
     assert ctl.launchable_favorites() == []
