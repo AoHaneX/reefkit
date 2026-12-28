@@ -505,7 +505,7 @@ class Controller(QObject):
             update = find_update(launcher, launcher_executable) if launcher is not None else None
             return outcome, results, launcher, update
 
-        self.runner.start(work, lambda result: self._on_checked(result, manual), self._on_check_failed)
+        self.runner.start(work, lambda result: self._on_checked(result, manual, store), self._on_check_failed)
 
     def _install_requested_tool(self) -> None:
         """The installer's ReefKit Tools box: install it once, as soon as a version can be downloaded."""
@@ -528,9 +528,14 @@ class Controller(QObject):
         self,
         result: tuple[RefreshOutcome, dict[str, FetchResult], FetchResult | None, LauncherUpdate | None],
         manual: bool,
+        store: CatalogStore,
     ) -> None:
         outcome, results, launcher, update = result
         self._checking = False
+        if store is not self.catalog_store:  # the source changed during the check: ask the new one, not this answer
+            self.checking_changed.emit(False)
+            self.check_updates(manual)
+            return
         self.secrets = outcome.secrets or self.secrets
         set_remote_interactions(outcome.animations)  # a mascot on screen picks it up at its next click
         catalog = self._adopt(outcome.catalog)
