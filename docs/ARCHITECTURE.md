@@ -360,7 +360,9 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
 - **Réparer** (`InstallManager.repair`, `Controller.repair`) : même version seulement, copie gérée par ReefKit, canal public.
   Portable : paquet officiel téléchargé et vérifié, comparé fichier par fichier (`archive.differences`) ; rien n'est
   remplacé s'il est identique, sinon le dossier neuf est basculé par le renommage habituel (l'ancien reste jusqu'à
-  la bascule). Installeur Inno Setup : l'installeur officiel de la même version repasse dessus. Version introuvable :
+  la bascule). Ce que l'utilisateur a ajouté au dossier de la version (un fichier de réglages à côté de l'exécutable)
+  est repris dans le dossier neuf avant la bascule, par lien dur ou à défaut par copie, et un échec arrête tout sans
+  rien changer (`_keep_added_files`). Installeur Inno Setup : l'installeur officiel de la même version repasse dessus. Version introuvable :
   signal `repair_unavailable`, et seule la plus récente version compatible est proposée, sur accord.
 - **Installer une version** (`Controller.install_version`, `resolver.release_for_install`) : la release est relue chez
   GitHub dans le worker, résolue comme une mise à jour et refusée sans empreinte de confiance (`has_trusted_hash`).

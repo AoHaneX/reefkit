@@ -60,6 +60,21 @@ def test_a_damaged_or_missing_file_is_replaced_and_what_lives_outside_the_versio
     assert not list((env.tmp / "Apps" / "shrimpit").glob(".staging-*")) and not list((env.tmp / "Downloads").iterdir())
 
 
+def test_files_the_user_added_to_the_version_folder_survive_a_repair(env):
+    current = install(env)
+    Path(current.directory, "config.ini").write_text("mine")
+    Path(current.directory, "plugins").mkdir()
+    Path(current.directory, "plugins", "extra.dll").write_bytes(b"extra")
+    Path(current.directory, "_internal", "lib.dll").write_bytes(b"corrupted")
+    result = env.manager.repair(env.app, current, env.publish("1.1.0"))
+    assert result.repaired
+    fixed = Path(env.current().directory)
+    assert (fixed / "_internal" / "lib.dll").read_bytes() == b"dll"  # the official file wins
+    assert (fixed / "config.ini").read_text() == "mine"
+    assert (fixed / "plugins" / "extra.dll").read_bytes() == b"extra"
+    assert [p.name for p in fixed.parent.iterdir()] == ["1.1.0"]
+
+
 def test_the_previous_version_stays_restorable_after_a_repair(env):
     install(env, "1.1.0")
     env.manager.install_portable(env.app, env.publish("1.2.0"), env.current())
