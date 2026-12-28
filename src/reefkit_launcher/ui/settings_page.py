@@ -22,9 +22,11 @@ from PySide6.QtWidgets import (
 from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import windows
 from reefkit_launcher.core.catalog import LAUNCHER_PORTFOLIO_PAGE, portfolio_url
+from reefkit_launcher.core.reef_secrets import INVALID, MAX_CODE_LENGTH, NEW, Reward
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
-from reefkit_launcher.ui.widgets import Chip, Label
+from reefkit_launcher.ui.unlock_card import UnlockCard
+from reefkit_launcher.ui.widgets import Chip, Label, app_pixmap, clear
 
 
 def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -60,6 +62,7 @@ def _value_row(label: str) -> tuple[QHBoxLayout, QLabel]:
 
 class SettingsPage(QWidget):
     settings_changed = Signal()
+    open_app = Signal(str)  # a hidden application was just unlocked: its page
 
     def __init__(self, controller: Controller, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -219,6 +222,31 @@ class SettingsPage(QWidget):
             dev_buttons.addWidget(button)
         dev_buttons.addStretch()
         box.addLayout(dev_buttons)
+        root.addWidget(frame)
+
+        # Secrets du récif: codes that unlock mascots and hidden applications (the list of codes is never shown).
+        frame, box = _section(
+            "Secrets du récif", "Vous connaissez un code ? Saisissez-le pour débloquer un contenu caché."
+        )
+        code_row = QHBoxLayout()
+        self.secret_code = QLineEdit()
+        self.secret_code.setPlaceholderText("Code")
+        self.secret_code.setMaxLength(MAX_CODE_LENGTH)
+        self.secret_code.returnPressed.connect(self._redeem)
+        self.secret_unlock = QPushButton("Débloquer")
+        self.secret_unlock.clicked.connect(self._redeem)
+        code_row.addWidget(self.secret_code, 1)
+        code_row.addWidget(self.secret_unlock)
+        box.addLayout(code_row)
+        # Two labels, each styled once: a label restyled after creation keeps the size of its first style.
+        self._cards: list[Reward] = []  # the cards still to show after a code
+        self.secret_message = Label(objectName="accent", wordWrap=True)
+        self.secret_error = Label(objectName="warning", wordWrap=True)
+        for message in (self.secret_message, self.secret_error):
+            message.hide()
+            box.addWidget(message)
+        self.secret_rewards = QVBoxLayout()
+        box.addLayout(self.secret_rewards)
         root.addWidget(frame)
 
         # General.
@@ -405,6 +433,82 @@ class SettingsPage(QWidget):
         if enabled:
             self.controller.settings.tool_suggestion_after = ""  # asked again: no more waiting
         self._save("tool_suggestions", enabled)
+
+    def _say(self, text: str, error: bool = False) -> None:
+        self.secret_message.setVisible(not error)
+        self.secret_error.setVisible(error)
+        (self.secret_error if error else self.secret_message).setText(text)
+
+    def _redeem(self) -> None:
+        code = self.secret_code.text()
+        if not code.strip():
+            return
+        result = self.controller.redeem(code)
+        clear(self.secret_rewards)
+        if result.status == INVALID:
+            self._say("Ce code n'est pas valide.", error=True)
+            return
+        names = ", ".join(reward.name for reward in result.rewards)
+        self._say(f"Débloqué : {names}." if result.status == NEW else f"Déjà débloqué : {names}.")
+        self.secret_code.clear()
+        for reward in result.rewards:
+            self.secret_rewards.addWidget(self._reward_row(reward))
+        self._cards = [reward for reward in result.new if reward.card is not None]
+        self._next_card()
+
+    def _show_project(self, app_id: str) -> None:
+        self._cards.clear()  # the visitor left for the project: no more cards on top of its page
+        self.open_app.emit(app_id)
+
+    def _next_card(self) -> None:
+        """The card of each mascot a code just unlocked, one after the other (the window stays usable behind)."""
+        while self._cards:
+            reward = self._cards.pop(0)
+            view = self.controller.view(reward.app)
+            if view is None:
+                continue
+            card = UnlockCard(reward, view.app, self.window())
+            card.project_requested.connect(self._show_project)
+            card.finished.connect(self._next_card)
+            card.finished.connect(card.deleteLater)
+            card.open()
+            return
+
+    def _reward_row(self, reward: Reward) -> QWidget:
+        """What a code gave: its picture and name, and the one thing that can be done with it now."""
+        controller = self.controller
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 4, 0, 4)
+        view = controller.view(reward.app) if reward.app else None
+        app = view.app if view else controller.secrets.applications.get(reward.app)
+        picture = Label()
+        picture.setFixedSize(64, 64)
+        if app is not None and reward.kind in ("mascot", "application"):
+            picture.setPixmap(app_pixmap(app, 64, icon=reward.icon or None))
+        text = Label(f"Application : {reward.name}" if reward.kind == "application" else reward.name)
+        text.setObjectName("fieldValue")
+        text.setWordWrap(True)
+        layout.addWidget(picture)
+        layout.addWidget(text, 1)
+        action = None
+        if reward.kind == "mascot" and view is not None:
+            action = QPushButton("Utiliser maintenant")
+            action.setEnabled(view.mascot_id != reward.variant_id)
+            action.clicked.connect(lambda: self._use(reward, action))
+        elif reward.kind == "application" and view is not None:
+            action = QPushButton("Voir la fiche")
+            action.clicked.connect(lambda: self.open_app.emit(reward.app))
+        if action is not None:
+            action.setObjectName("accent")
+            action.setCursor(Qt.CursorShape.PointingHandCursor)
+            layout.addWidget(action)
+        return row
+
+    def _use(self, reward: Reward, action: QPushButton) -> None:
+        if self.controller.set_mascot(reward.app, reward.variant_id):
+            action.setEnabled(False)
+            action.setText("Utilisée")
 
     def _save(self, name: str, value: object) -> None:
         setattr(self.controller.settings, name, value)

@@ -132,6 +132,8 @@ QLabel#tileName[installed="false"] {{ color: {c["text.secondary"]}; }}
 QFrame#tile[greyed="true"] {{ border-style: dashed; }}
 QFrame#tile[greyed="true"][hover="true"] {{ background: {c["navigation.hover.background"]};
     border: 1px dashed {c["button.hover.border"]}; }}
+QFrame#tile[picked="true"] {{ background: {c["navigation.selected.background"]};
+    border: 1px solid {c["navigation.selected.border"]}; }}
 
 QLabel#pageTitle {{ font-family: "{title}"; font-size: {TYPOGRAPHY["title"]["size"]}px; }}
 QLabel#heroTitle {{ font-family: "{title}"; font-size: 40px; }}

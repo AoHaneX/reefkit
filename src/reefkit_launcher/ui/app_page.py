@@ -399,7 +399,8 @@ class AppPage(QWidget):
                 self.back_to_library.emit()
             return
         app, installation, release = view.app, view.installation, view.release
-        self.icon.set_mascot(app_pixmap(app, 160, greyed=view.greyed), app.id, app_pixmap(app, 256, greyed=view.greyed))
+        small = app_pixmap(app, 160, greyed=view.greyed, icon=view.mascot_icon)
+        self.icon.set_mascot(small, view.mascot_id, app_pixmap(app, 256, greyed=view.greyed, icon=view.mascot_icon))
         self.name.setText(app.display_name)
         self.description.setText(app.description or "Aucune description.")
         self.status_chip.setText(status_text(view))
@@ -425,8 +426,7 @@ class AppPage(QWidget):
         self.primary.setProperty("action", action.key)
         self.primary.setVisible(action.key != "none")
         busy_now = view.task is not None
-        has_menu = installation is not None or bool(app.repository) or bool(app.portfolio_url)
-        self.manage_button.setVisible(has_menu)
+        self.manage_button.setVisible(True)  # « Thème de la mascotte » is always in the menu
         self.manage_button.setEnabled(not busy_now or installation is None)
         running = self.controller.running_count(app.id)
         self.close_button.setVisible(running > 0 and not app.is_tool)

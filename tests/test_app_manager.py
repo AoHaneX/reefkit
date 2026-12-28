@@ -531,7 +531,7 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     page.show_app("shrimpit")
     assert page.manage_button.isVisibleTo(page) and page.primary.text() == "Lancer"
     manage = [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()]
-    assert manage == ["folder", "shortcut", "github", "portfolio", "uninstall"]
+    assert manage == ["folder", "shortcut", "github", "portfolio", "mascot", "uninstall"]
 
     answers.append(False)  # cancelled: nothing happens
     actions.uninstall("shrimpit")
@@ -548,7 +548,8 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     assert not (mgr.paths.apps / "shrimpit").exists()
     page.refresh()
     assert page.primary.text() == "Installer"
-    assert [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()] == ["github", "portfolio"]
+    after = [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()]
+    assert after == ["github", "portfolio", "mascot"]
     assert keys(mgr, "shrimpit") == {"open": True, "install": True, "history": True}
 
 
@@ -758,23 +759,33 @@ def test_manage_menu_only_lists_possible_actions(tmp_path):
     def keys_of(items):
         return [item.key for item in items]
 
-    assert keys_of(manage_items(installed)) == ["folder", "shortcut", "github", "-", "uninstall"]
-    assert keys_of(manage_items(installed, folder_exists=False)) == ["shortcut", "github", "-", "uninstall"]
-    assert keys_of(manage_items(installed, uninstall_reason="copie du PC")) == ["folder", "shortcut", "github"]
-    assert keys_of(manage_items(installed, has_repository=False)) == ["folder", "shortcut", "-", "uninstall"]
-    assert keys_of(manage_items(AppView(catalog.get("shrimpit")))) == ["github"]  # not installed
+    # « Thème de la mascotte » is on every application's menu, installed or not, public or not.
+    assert keys_of(manage_items(installed)) == ["folder", "shortcut", "github", "mascot", "-", "uninstall"]
+    assert keys_of(manage_items(installed, folder_exists=False)) == ["shortcut", "github", "mascot", "-", "uninstall"]
+    assert keys_of(manage_items(installed, uninstall_reason="copie du PC")) == [
+        "folder",
+        "shortcut",
+        "github",
+        "mascot",
+    ]
+    assert keys_of(manage_items(installed, has_repository=False)) == ["folder", "shortcut", "mascot", "-", "uninstall"]
+    assert keys_of(manage_items(AppView(catalog.get("shrimpit")))) == ["github", "mascot"]  # not installed
     # « Voir la page du projet » comes right after « Voir sur GitHub » and is independent of it and of the install.
     assert keys_of(manage_items(installed, has_portfolio=True)) == [
-        "folder", "shortcut", "github", "portfolio", "-", "uninstall",
+        "folder", "shortcut", "github", "portfolio", "mascot", "-", "uninstall",
     ]  # fmt: skip
     assert keys_of(manage_items(installed, has_repository=False, has_portfolio=True)) == [
-        "folder", "shortcut", "portfolio", "-", "uninstall",
+        "folder", "shortcut", "portfolio", "mascot", "-", "uninstall",
     ]  # fmt: skip
-    assert keys_of(manage_items(AppView(catalog.get("shrimpit")), has_portfolio=True)) == ["github", "portfolio"]
+    assert keys_of(manage_items(AppView(catalog.get("shrimpit")), has_portfolio=True)) == [
+        "github", "portfolio", "mascot",
+    ]  # fmt: skip
     assert keys_of(manage_items(AppView(catalog.get("future-app")), has_repository=False, has_portfolio=True)) == [
-        "portfolio"
+        "portfolio",
+        "mascot",
     ]  # a project without a public repository still gets its page
-    assert manage_items(AppView(catalog.get("future-app")), has_repository=False) == []  # nothing: no button
+    only_mascot = manage_items(AppView(catalog.get("future-app")), has_repository=False)
+    assert keys_of(only_mascot) == ["mascot"]  # every application has at least its official mascot
     busy = manage_items(installed.with_(task=TaskState("install")))
     assert busy[-1].key == "uninstall" and not busy[-1].enabled
     assert "update" not in keys_of(manage_items(installed))  # « Mettre à jour » stays on the page
@@ -1055,8 +1066,8 @@ def test_project_page_entry_follows_the_catalogue_and_opens_its_portfolio_page(m
         actions.run("portfolio", app_id)
         assert opened == [base + page], app_id
 
-    # No page in the catalogue (an older catalogue, a new entry): no menu at all, and the key does nothing.
-    assert actions.build_manage_menu("future-app") is None
+    # No page in the catalogue (an older catalogue, a new entry): only the mascot entry, and the key does nothing.
+    assert [a.data() for a in actions.build_manage_menu("future-app").actions() if a.data()] == ["mascot"]
     opened.clear()
     actions.run("portfolio", "future-app")
     actions.run("portfolio", "unknown-app")

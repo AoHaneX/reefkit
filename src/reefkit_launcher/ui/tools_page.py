@@ -403,7 +403,7 @@ class ToolsPage(QWidget):
             self.load()
 
     def _refresh_header(self, view: AppView) -> None:
-        self.icon.setPixmap(app_pixmap(view.app, 128))
+        self.icon.setPixmap(app_pixmap(view.app, 128, icon=view.mascot_icon))
         self.status_chip.setText(status_text(view))
         self.status_chip.set_tone(STATUS_TONES[view.status])
         self.help.set_content(view.app.display_name, view.app.features)

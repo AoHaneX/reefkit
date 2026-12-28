@@ -34,6 +34,11 @@ def bundled_catalog() -> Path:
     return PACKAGE_DIR.parents[1] / "catalog.json"
 
 
+def bundled_secrets() -> Path:
+    """The secrets registry shipped with the launcher (``assets/secrets.json``, in sources and in a build)."""
+    return asset("secrets.json")
+
+
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 

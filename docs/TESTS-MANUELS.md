@@ -132,3 +132,43 @@ public et le secret `CATALOG_SIGNING_KEY` posés :
 6. Décocher « Actualiser le catalogue officiel en ligne » : retour immédiat au catalogue livré, plus aucune requête vers
    `reefkit-catalog` (journal `reefkit.log`).
 7. Retirer du catalogue une application installée : elle reste lançable et désinstallable.
+
+## Secrets du récif et thème de la mascotte (à vérifier sur un vrai bureau)
+
+Automatisé (`tests/test_secrets.py`, `tests/test_mascot_effects.py`) : codes, déblocages, applications cachées,
+variantes, animations par variante, manifeste signé. Rendu vérifié hors écran (galerie, réglages, bibliothèque).
+À faire à la main :
+
+1. Paramètres → Secrets du récif : un code inconnu affiche « Ce code n'est pas valide. », un code valide la mascotte
+   débloquée avec **Utiliser maintenant**, le même code une seconde fois « Déjà débloqué ».
+1b. Un code qui débloque une mascotte ouvre sa carte (fond marin, bordure à la couleur de sa rareté, description
+   en italique) ; × et Échap la ferment ; « Voir le projet » ouvre la fiche de l'application dans ReefKit (pas le navigateur) et ferme la
+   carte ; ressaisir le code n'ouvre aucune carte.
+2. ⋯ → Thème de la mascotte sur Shrimp'It : seules la classique et les mascottes débloquées sont proposées, avec
+   l'indication générale qu'il peut en rester d'autres ; aucune carte verrouillée ni aucun nom caché.
+3. Appliquer : la tuile, la barre de gauche, la fiche et (si installée) la page ReefKit Tools changent ensemble ; une
+   application non installée reste grisée, une mise à jour garde sa pastille. Les autres applications ne bougent pas.
+4. Cliquer la mascotte spéciale : elle fait un tour sur elle-même. Revenir à l'officielle : le clic rejoue l'une des deux animations.
+5. Changer de mascotte en plein effet (OctoTap, JellyTimer) : l'animation, le son et les poings s'arrêtent d'un coup.
+6. Quitter, relancer ReefKit (et « Rétablir les paramètres par défaut ») : le choix et les déblocages sont conservés.
+7. Redimensionner la galerie jusqu'au minimum, écran 125 % et 150 % : rien n'est coupé.
+
+
+## Animations de mascottes distantes (à vérifier une fois `animations.json` publié sur `reefkit-catalog`)
+
+Prérequis : catalogue officiel avec l'entrée SardiPing et `animations.json` publiés (branche `published`), ReefKit de la
+prochaine version mineure. Une version 1.3.0 ne demande jamais ces fichiers.
+
+1. Premier démarrage en ligne : `Cache\catalog\animations.json` et `Cache\catalog\animations\` apparaissent (deux WebP,
+   environ 2,4 Mo en tout). Aux démarrages suivants, rien n'est retéléchargé.
+2. Cliquer la mascotte de SardiPing (bibliothèque, barre latérale, fiche) : le poisson quitte le cadran, l'aiguille retombe,
+   des vagues passent ; l'animation déborde autour de la mascotte, qui reste à sa place et à sa taille. Cliquer plusieurs fois :
+   l'une des deux trajectoires, au hasard.
+3. Changer de mascotte de SardiPing ou d'onglet en plein effet : l'animation s'arrête d'un coup, la mascotte revient intacte.
+4. Hors ligne (réseau coupé) et après relance : la même animation joue depuis le cache.
+5. Supprimer un fichier de `Cache\catalog\animations\` ou l'altérer, relancer hors ligne : le clic ne joue rien (mascotte
+   fixe), sans message d'erreur ni blocage ; en ligne, le fichier est retéléchargé à la prochaine actualisation.
+6. Shrimp'It, OctoTap, JellyTimer, CoralPick, Narwhave : leurs animations d'origine fonctionnent toujours, avec leur son.
+7. Une variante débloquée (ex. Shrimp'It squelette) ne joue jamais l'animation de l'officielle : un tour sur elle-même,
+   sauf si le manifeste en déclare une pour elle.
+8. Écran 125 % et 150 %, fenêtre au minimum : l'animation n'est coupée que par le bord de la fenêtre, pas par la tuile.

@@ -13,13 +13,13 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
-from reefkit_launcher.core import processes, shortcuts, stable_path, versions, windows
+from reefkit_launcher.core import mascots, processes, reef_secrets, shortcuts, stable_path, versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog
 from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
@@ -29,6 +29,7 @@ from reefkit_launcher.core.http import MAX_PARALLEL_REQUESTS, Transport, UrllibT
 from reefkit_launcher.core.installer import AppRunning, InstallCancelled, InstallError, InstallManager, Progress
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
+from reefkit_launcher.core.mascots import MascotVariant
 from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
 from reefkit_launcher.core.remote_catalog import CatalogStore, RefreshOutcome, source_for
 from reefkit_launcher.core.resolver import ResolvedRelease, resolve
@@ -36,7 +37,8 @@ from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepa
 from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
-from reefkit_launcher.paths import AppPaths, bundled_catalog, is_frozen, is_sandbox, sandbox_isolated
+from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
+from reefkit_launcher.ui.mascot_effects import set_remote_interactions
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 from reefkit_launcher.ui.widgets import set_remote_icons
 
@@ -123,8 +125,12 @@ class Controller(QObject):
         # Every application seen this session (bundled included): an installed one dropped by a newer catalogue
         # stays in the library so it can still be launched, updated or uninstalled.
         self._known_apps: dict[str, AppEntry] = {app.id: app for app in self.catalog_store.bundled().applications}
-        self.catalog: Catalog = self._retain_installed(self.catalog_store.load_offline())
+        self.secrets = self.catalog_store.load_secrets()
+        self._recheck = False  # a hidden application was unlocked while a check was running: ask again afterwards
+        self._public: Catalog  # the catalogue in use before the hidden applications this user unlocked are added
+        self.catalog: Catalog = self._adopt(self.catalog_store.load_offline())
         set_remote_icons(self._icons_dir())
+        set_remote_interactions(self.catalog_store.load_animations())  # cache only: works offline
         self.views: dict[str, AppView] = {}
         self._tasks: dict[str, Task] = {}
         self._progress_at: dict[str, float] = {}
@@ -163,7 +169,7 @@ class Controller(QObject):
 
     def _make_catalog_store(self) -> CatalogStore:
         source = source_for(self.settings.official_catalog, self.settings.remote_catalog_url)
-        return CatalogStore(bundled_catalog(), self.paths.cache, source)
+        return CatalogStore(bundled_catalog(), self.paths.cache, source, secrets_path=bundled_secrets())
 
     def _icons_dir(self) -> Path | None:
         """Mascots downloaded with the catalogue in use; none when that catalogue is the bundled one."""
@@ -180,12 +186,19 @@ class Controller(QObject):
         )
         return dataclasses.replace(catalog, applications=(*catalog.applications, *kept)) if kept else catalog
 
+    def _adopt(self, public: Catalog) -> Catalog:
+        """``public`` plus the hidden applications this user unlocked, and any installed one a catalogue dropped."""
+        self._public = public
+        return self._retain_installed(reef_secrets.with_unlocked(public, self.secrets, self.state.state.unlocked))
+
     def _reload_catalog(self) -> None:
         """Use the offline catalogue of the current settings at once (source turned on, off or changed)."""
         self.catalog_store = self._make_catalog_store()
-        self.catalog = self._retain_installed(self.catalog_store.load_offline())
+        self.secrets = self.catalog_store.load_secrets()
+        self.catalog = self._adopt(self.catalog_store.load_offline())
         self.catalog_error = None
         set_remote_icons(self._icons_dir())
+        set_remote_interactions(self.catalog_store.load_animations())
         self.rebuild_views()
         self.catalog_changed.emit()
 
@@ -212,6 +225,7 @@ class Controller(QObject):
                 error=old.error if old else None,
                 release_error=old.release_error if old else None,
                 dev=self._dev_state(app.id),
+                mascot=self.mascot_of(app),
             )
             views[app.id] = self._with_detection(view)
         self.views = views
@@ -249,6 +263,62 @@ class Controller(QObject):
 
     def update_count(self) -> int:
         return sum(1 for view in self.views.values() if view.update_available)
+
+    # --- secrets and mascots ------------------------------------------------------------------------
+
+    def redeem(self, code: str) -> reef_secrets.Redemption:
+        """Apply a code of the « Secrets du récif »: record what is new, reveal unlocked applications.
+
+        Nothing is installed; an unknown or repeated code changes nothing."""
+        result = reef_secrets.redeem(self.secrets, code, self.state.state.unlocked)
+        if not result.new:
+            return result
+        today = date.today().isoformat()
+        for reward in result.new:
+            self._mark("unlocked", reward.id, today)
+        if any(reward.kind == "application" for reward in result.new):
+            self.catalog = self._adopt(self._public)
+            self.rebuild_views()
+            self.catalog_changed.emit()
+            if self._checking:
+                self._recheck = True  # that check was not asked about it
+            else:
+                self.check_updates(manual=False)  # the new application's release is not known yet
+        return result
+
+    def mascot_of(self, app: AppEntry) -> MascotVariant:
+        """The mascot shown for ``app``: the user's choice if it is still available, else the official one."""
+        state = self.state.state
+        return mascots.selected(app, self.secrets, state.unlocked, state.mascots.get(app.id))
+
+    def mascot_variants(self, app_id: str) -> list[MascotVariant]:
+        view = self.views.get(app_id)
+        return mascots.variants(view.app, self.secrets, self.state.state.unlocked) if view else []
+
+    def has_hidden_mascots(self, app_id: str) -> bool:
+        view = self.views.get(app_id)
+        return bool(view) and mascots.has_hidden(view.app, self.secrets, self.state.state.unlocked)
+
+    def set_mascot(self, app_id: str, variant_id: str | None) -> bool:
+        """Choose the mascot of one application (``None`` or the official id: the official one). Only this
+        application changes; an unavailable variant is refused."""
+        view = self.views.get(app_id)
+        if view is None:
+            return False
+        if variant_id is not None and variant_id not in {v.id for v in self.mascot_variants(app_id)}:
+            return False
+        official = variant_id in (None, mascots.official_id(app_id))
+        self._mark("mascots", app_id, None if official else variant_id)
+        self._set(view.with_(mascot=self.mascot_of(view.app)))
+        return True
+
+    def _sync_mascots(self) -> None:
+        """After the registry moved: a view whose chosen variant vanished goes back to the official mascot (the
+        choice itself stays stored, so the variant is used again if it returns)."""
+        for app_id, view in list(self.views.items()):
+            mascot = self.mascot_of(view.app)
+            if mascot != view.mascot:
+                self.views[app_id] = view.with_(mascot=mascot)
 
     # --- update checks ------------------------------------------------------------------------------
 
@@ -306,6 +376,7 @@ class Controller(QObject):
         self.checking_changed.emit(True)
         store = self.catalog_store
         github = self.github
+        secrets, unlocked = self.secrets, dict(self.state.state.unlocked)  # read here, not from the worker thread
         launcher_executable = (
             Path(sys.executable) if sys.platform == "win32" and is_frozen() and not is_sandbox() else None
         )
@@ -334,7 +405,9 @@ class Controller(QObject):
                 return {key: future.result() for key, future in futures.items()}
 
             # planned and in-development apps have nothing public to check
-            jobs = {app.id: (app.repository, app.channel) for app in outcome.catalog.visible if app.public_downloads}
+            # the hidden applications this user unlocked are asked about like any other
+            catalog = reef_secrets.with_unlocked(outcome.catalog, outcome.secrets or secrets, unlocked)
+            jobs = {app.id: (app.repository, app.channel) for app in catalog.visible if app.public_downloads}
             if launcher_executable is not None:
                 jobs[LAUNCHER_KEY] = (LAUNCHER_REPOSITORY, "latest")
             fetched = fetch_all(jobs)
@@ -375,7 +448,9 @@ class Controller(QObject):
     ) -> None:
         outcome, results, launcher, update = result
         self._checking = False
-        catalog = self._retain_installed(outcome.catalog)
+        self.secrets = outcome.secrets or self.secrets
+        set_remote_interactions(outcome.animations)  # a mascot on screen picks it up at its next click
+        catalog = self._adopt(outcome.catalog)
         self.catalog_error = outcome.error
         if outcome.refreshed:
             self.settings.catalog_last_refresh = datetime.now().isoformat(timespec="seconds")
@@ -384,6 +459,7 @@ class Controller(QObject):
         if redraw:
             set_remote_icons(self._icons_dir())
             self.rebuild_views(announce=False)  # views_changed follows once the releases are in
+        self._sync_mascots()
         self.catalog_changed.emit()
         for app_id, fetched in results.items():
             view = self.views.get(app_id)
@@ -424,6 +500,9 @@ class Controller(QObject):
         self._announce_updates()
         if self.settings.install_updates_automatically:
             self._auto_install()
+        if self._recheck:
+            self._recheck = False
+            self.check_updates(manual=False)
 
     def _announce_updates(self) -> None:
         """One tray notification per new version, never repeated."""

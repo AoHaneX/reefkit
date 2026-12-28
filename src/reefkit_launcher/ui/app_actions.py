@@ -17,6 +17,7 @@ from reefkit_launcher.core.processes import CloseResult
 from reefkit_launcher.ui import dialogs
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.history_window import HistoryWindow
+from reefkit_launcher.ui.mascot_window import MascotWindow
 from reefkit_launcher.ui.widgets import line_icon
 
 MANAGE_ICONS = {
@@ -26,6 +27,7 @@ MANAGE_ICONS = {
     "shortcut": "shortcut",
     "github": "github",
     "portfolio": "page",
+    "mascot": "mascot",
     "uninstall": "trash",
 }
 
@@ -155,6 +157,22 @@ class AppActions(QObject):
         if view and view.app.portfolio_url:
             QDesktopServices.openUrl(QUrl(view.app.portfolio_url))
 
+    def choose_mascot(self, app_id: str) -> None:
+        """« Thème de la mascotte »: this application's gallery; the choice only changes this application."""
+        view = self.controller.view(app_id)
+        if view is None:
+            return
+        window = MascotWindow(
+            view.app,
+            self.controller.mascot_variants(app_id),
+            view.mascot_id,
+            hint=self.controller.has_hidden_mascots(app_id),
+            parent=self.window,
+        )
+        if window.exec() == MascotWindow.DialogCode.Accepted and window.chosen:
+            self.controller.set_mascot(app_id, window.chosen)
+        window.deleteLater()
+
     @staticmethod
     def _danger_action(menu: QMenu, label: str, enabled: bool, tip: str) -> QWidgetAction:
         """A red menu entry (a style sheet cannot colour one QAction): a flat button inside the menu."""
@@ -193,6 +211,7 @@ class AppActions(QObject):
             "shortcut": lambda: self.controller.create_shortcut(app_id),
             "github": lambda: self.open_github(app_id),
             "portfolio": lambda: self.open_portfolio(app_id),
+            "mascot": lambda: self.choose_mascot(app_id),
         }
         handler = handlers.get(key)
         if handler is not None:

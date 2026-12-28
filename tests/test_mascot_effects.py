@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import wave
+from dataclasses import replace
 
 import pytest
 from PySide6.QtCore import QPointF, Qt
@@ -19,19 +20,24 @@ from tests.test_app_manager import mgr, system  # noqa: F401  (fixtures)
 from tests.test_ui_controller import wait_until
 
 
-def test_every_effect_belongs_to_a_catalogue_application_and_has_its_assets():
+def test_every_interaction_belongs_to_an_official_mascot_and_has_its_assets():
     ids = {entry["id"] for entry in SHIPPED_CATALOG_DATA["applications"]}
-    assert set(mascot_effects.EFFECTS) - {"reefkit"} <= ids  # the sidebar logo is not an application
-    assert set(mascot_effects.EFFECTS.values()) == {
-        "spin",
-        "punch",
-        "clock",
-        "colors",
-        "swim",
-        "sparks",
-        "shrimp",
-        "notes",
+    interactions = mascot_effects.INTERACTIONS
+    # Only official mascots are declared today: a variant never inherits the official one's animation, it spins.
+    assert {key.split("/")[0] for key in interactions} - {"reefkit"} <= ids
+    assert {key: interaction.effect for key, interaction in interactions.items()} == {
+        "reefkit/default": "spin",
+        "shrimpit/default": "movie",
+        "narwhave/default": "notes",
+        "octotap/default": "punch",
+        "jellytimer/default": "movie",
+        "coralpick/default": "movie",
+        "manta-layers/default": "swim",
+        "squidlink/default": "movie",
     }
+    for interaction in interactions.values():
+        files = [name for name, _ in interaction.movies] + ([interaction.sound] if interaction.sound else [])
+        assert all(asset("mascots", name).is_file() for name in files)
     assert len(list(asset("mascots").glob("punch-*.webp"))) == 4
     for name, seconds in (("punch.wav", 1.0), ("clock.wav", 4.0)):
         with wave.open(str(asset("mascots", name))) as sound:  # winsound plays PCM WAV only
@@ -212,10 +218,10 @@ def test_a_fist_flies_in_fast_stays_then_fades_out():
 def page(mgr, monkeypatch):  # noqa: F811
     sounds = []
     monkeypatch.setattr(mascot_effects, "play_sound", sounds.append)
-    monkeypatch.setattr(mascot_effects, "CLOCK_MS", 100)
-    monkeypatch.setattr(mascot_effects, "COLORS_MS", 100)
+    for key, interaction in list(mascot_effects.INTERACTIONS.items()):  # every movie lasts a tenth of a second
+        short = tuple((name, 100) for name, _ in interaction.movies)
+        monkeypatch.setitem(mascot_effects.INTERACTIONS, key, replace(interaction, movies=short))
     monkeypatch.setattr(mascot_effects, "SWIM_MS", 300)
-    monkeypatch.setattr(mascot_effects, "SPARKS_MS", 100)
     monkeypatch.setattr(mascot_effects, "NOTE_SPEED", (4000, 4000))  # a note leaves in a tenth of a second
     monkeypatch.setattr(mascot_effects, "SPIN_MS", 80)
     window = QWidget()
@@ -302,10 +308,7 @@ def test_narwhave_mascot_sends_one_to_three_different_notes_per_click_and_they_s
     assert page.icon.pixmap().toImage() == still  # and the mascot is back, same picture
 
 
-def test_shrimpit_mascot_plays_one_of_its_two_animations_then_comes_back(page, monkeypatch):
-    monkeypatch.setattr(
-        mascot_effects, "SHRIMP_MOVIES", (("shrimpit-quality.webp", 100), ("shrimpit-shrink.webp", 100))
-    )
+def test_shrimpit_mascot_plays_one_of_its_two_animations_then_comes_back(page):
     seen = set()
     page.show_app("shrimpit")
     still = page.icon.pixmap().toImage()
@@ -326,7 +329,7 @@ def test_the_reefkit_logo_spins_once_at_its_own_size_then_comes_back(qapp, monke
     logo.setDevicePixelRatio(2)  # a high-density screen: 192 real pixels for 96 logical ones
     logo.fill(Qt.GlobalColor.red)
     label = mascot_effects.MascotLabel()
-    label.set_mascot(logo, "reefkit")
+    label.set_mascot(logo, "reefkit/default")
     label.show()
     assert label.cursor().shape() == Qt.CursorShape.PointingHandCursor
     drawn = []
@@ -355,3 +358,118 @@ def test_another_application_ends_the_running_effect_but_a_refresh_does_not(page
     assert page.icon.movie() is not None  # same application: it finishes
     page.show_app("shrimpit")
     assert page.icon.movie() is None and page.icon.cursor().shape() == Qt.CursorShape.PointingHandCursor
+
+
+# --- mascot variants: each one has its own interaction -------------------------------------------------------
+
+SHRIMP_VARIANTS = ("missingno", "fried", "skeleton", "golden")
+
+
+def test_a_variant_without_its_own_animation_turns_once_on_itself():
+    assert mascot_effects.interaction_for("shrimpit/golden") is mascot_effects.BASE_INTERACTION
+    assert mascot_effects.interaction_for("shrimpit/default") is mascot_effects.INTERACTIONS["shrimpit/default"]
+    assert mascot_effects.interaction_for("reefkit-tools/default") is None  # an official mascot stays a picture
+
+
+def test_the_four_secret_shrimpit_variants_spin_instead_of_playing_the_official_animation(page):
+    for code in ("404", "FRIED", "HALLOWEEN", "GOLDEN"):
+        page.controller.redeem(code)
+    for variant in SHRIMP_VARIANTS:
+        assert page.controller.set_mascot("shrimpit", f"shrimpit/{variant}")
+        page.show_app("shrimpit")
+        assert page.icon._variant == f"shrimpit/{variant}"
+        assert page.icon.cursor().shape() == Qt.CursorShape.PointingHandCursor
+        still = page.icon.pixmap().toImage()
+        played = []
+        page.icon.played.connect(played.append)
+        click(page)
+        assert played == ["spin"] and page.icon._spin is not None
+        assert page.icon.movie() is None and page.sounds == []  # none of the official mascot's animations
+        wait_until(lambda: page.icon._spin is None)
+        assert page.icon.pixmap().toImage() == still  # and it is back on its picture
+    page.controller.set_mascot("shrimpit", None)
+    page.show_app("shrimpit")
+    click(page)
+    assert page.icon.movie() is not None and page.icon._spin is None  # the official one plays its own again
+
+
+def test_a_variant_with_its_own_interaction_does_not_change_the_others(page, monkeypatch):
+    own = mascot_effects.Interaction("movie", (("clock.webp", 100),))
+    monkeypatch.setitem(mascot_effects.INTERACTIONS, "shrimpit/golden", own)
+    page.controller.redeem("GOLDEN")
+    page.controller.redeem("FRIED")
+    page.controller.set_mascot("shrimpit", "shrimpit/golden")
+    page.show_app("shrimpit")
+    click(page)
+    assert page.icon.movie() is not None and page.icon._spin is None
+    page.controller.set_mascot("shrimpit", "shrimpit/fried")
+    page.show_app("shrimpit")
+    assert page.icon.movie() is None  # the other variant did not keep the animation
+    click(page)
+    assert page.icon._spin is not None and page.icon.movie() is None
+
+
+@pytest.fixture
+def label(qapp, monkeypatch):
+    sounds, stops = [], []
+    monkeypatch.setattr(mascot_effects, "play_sound", sounds.append)
+    monkeypatch.setattr(mascot_effects, "stop_sound", lambda: stops.append(1))
+    for key, interaction in list(mascot_effects.INTERACTIONS.items()):
+        monkeypatch.setitem(
+            mascot_effects.INTERACTIONS,
+            key,
+            replace(interaction, movies=tuple((n, 5000) for n, _ in interaction.movies)),
+        )
+    monkeypatch.setattr(mascot_effects, "SWIM_MS", 5000)
+    monkeypatch.setattr(mascot_effects, "SPIN_MS", 5000)
+    window = QWidget()
+    window.resize(400, 400)
+    mascot = mascot_effects.MascotLabel(parent=window)
+    mascot.move(100, 100)
+    old, new = QPixmap(96, 96), QPixmap(96, 96)
+    old.fill(Qt.GlobalColor.red)
+    new.fill(Qt.GlobalColor.blue)
+    mascot.set_mascot(old, "placeholder/default")
+    window.show()
+    mascot.sounds, mascot.stops, mascot.old, mascot.new = sounds, stops, old, new
+    yield mascot
+    window.close()
+
+
+@pytest.mark.parametrize("app", ["octotap", "jellytimer", "narwhave", "manta-layers", "shrimpit", "reefkit"])
+def test_changing_variant_ends_the_running_interaction_cleanly(label, app):
+    label.set_mascot(label.old, f"{app}/default")
+    click_label = lambda: QTest.mouseClick(label, Qt.MouseButton.LeftButton)  # noqa: E731
+    click_label()
+    click_label()  # fists and notes stack: the overlays really hold something
+    label.set_mascot(label.new, f"{app}/other")  # a variant without any interaction of its own
+    assert label.movie() is None and label._spin is None and not label._busy
+    assert not label._movie_timer.isActive()
+    assert label._overlay is None or label._overlay.fists == []
+    assert label._notes is None or label._notes.notes == []
+    assert label._swimmer is None or not label._swimmer.running
+    assert label.pixmap().toImage() == label.new.toImage()  # the new still at once, never the old one again
+    assert bool(label.stops) == (app in ("octotap", "jellytimer"))  # only a mascot with a sound cuts it
+    sounds = list(label.sounds)
+    click_label()
+    assert label.sounds == sounds and label.movie() is None  # the new one only spins: no sound, no old animation
+    assert label._spin is not None
+
+
+def test_the_same_mascot_refreshed_keeps_its_effect_but_returns_to_the_new_picture(label):
+    label.set_mascot(label.old, "jellytimer/default")
+    QTest.mouseClick(label, Qt.MouseButton.LeftButton)
+    label.set_mascot(label.new, "jellytimer/default")  # a refresh (update dot, greying), not another mascot
+    assert label.movie() is not None and label.stops == []
+    label._stop()
+    assert label.pixmap().toImage() == label.new.toImage()
+
+
+def test_a_cancelled_interaction_leaves_no_timer_to_fire_later(label):
+    label.set_mascot(label.old, "jellytimer/default")
+    QTest.mouseClick(label, Qt.MouseButton.LeftButton)
+    label.set_mascot(label.new, "jellytimer/other")
+    played = []
+    label.played.connect(played.append)
+    QTest.qWait(150)
+    assert played == [] and label.pixmap().toImage() == label.new.toImage()
