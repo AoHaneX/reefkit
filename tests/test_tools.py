@@ -285,7 +285,7 @@ def test_compatible_apps_come_from_the_catalogue_and_the_detection(catalogue):
         "coralpick": AppView(catalogue.get("coralpick")),
     }
     found = {item.app_id: item for item in tools.compatible_apps(tool, views)}
-    assert list(found) == ["shrimpit", "octotap", "coralpick"]
+    assert list(found) == ["shrimpit", "octotap", "coralpick", "manta-layers", "jellytimer"]
     assert found["shrimpit"].presence is tools.Presence.INSTALLED and found["shrimpit"].version == "1.3.0"
     assert found["shrimpit"].name == "Shrimp'It"
     assert found["octotap"].presence is tools.Presence.NOT_IN_CATALOGUE
@@ -823,3 +823,9 @@ def test_the_journal_button_opens_the_latest_log_and_the_menu_the_others(ctl, tr
     assert list(actions) == ["Journal de Shrimp'It", "Journal de OctoTap", "Ouvrir l'emplacement du fichier"]
     actions["Ouvrir l'emplacement du fichier"].trigger()
     assert [path.name for path in shown] == ["shrimpit.log"]
+
+
+def test_every_compatible_application_says_what_an_assistant_can_do(catalogue):
+    for app_id in catalogue.get(TOOL_ID).compatible_apps:
+        info = tools.CONNECTORS.get(app_id)
+        assert info is not None and info.actions, app_id  # no connector without its « ? » bubble

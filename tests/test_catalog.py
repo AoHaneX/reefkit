@@ -29,8 +29,8 @@ def test_shipped_catalogue_is_valid():
         "narwhave": AppStatus.IN_DEVELOPMENT,
         "squidlink": AppStatus.IN_DEVELOPMENT,
         "coralpick": AppStatus.AVAILABLE,
-        "octotap": AppStatus.IN_DEVELOPMENT,
-        "jellytimer": AppStatus.IN_DEVELOPMENT,
+        "octotap": AppStatus.AVAILABLE,
+        "jellytimer": AppStatus.AVAILABLE,
         "reefkit-tools": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
@@ -58,6 +58,8 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "shrimpit",
         "manta-layers",
         "coralpick",
+        "octotap",
+        "jellytimer",
         "reefkit-tools",
     }
     narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
@@ -156,7 +158,7 @@ def test_kind_defaults_to_app_and_the_tool_entry_is_a_published_portable(catalog
     assert tools.repository == "AoHaneX/ReefKit-Tools" and tools.executable_name == "reefkit-tools.exe"
     assert tools.install_types == ("portable",) and tools.installer is None and tools.assets.installer is None
     assert tools.assets.format("1.0.0").portable == "ReefKitTools-v1.0.0-win64.zip"
-    assert tools.compatible_apps == ("shrimpit", "octotap", "coralpick")
+    assert tools.compatible_apps == ("shrimpit", "octotap", "coralpick", "manta-layers", "jellytimer")
     assert tools.user_data[0].path == "%LOCALAPPDATA%\\ReefKit\\Tools"
 
 
