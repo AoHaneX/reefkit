@@ -65,8 +65,9 @@ from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepa
 from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Settings, StateStore, write_json_atomic
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
+from reefkit_launcher.core.usage import Snapshot, Usage
 from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
-from reefkit_launcher.ui.mascot_effects import TEST_SOUND, play_sound, set_playback, set_remote_interactions
+from reefkit_launcher.ui.mascot_effects import TEST_SOUND, hub, play_sound, set_playback, set_remote_interactions
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 from reefkit_launcher.ui.widgets import set_remote_icons
 
@@ -74,6 +75,7 @@ log = logging.getLogger(__name__)
 
 PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000
 STARTUP_CHECK_DELAY_MS = 1500
+USAGE_FLUSH_MS = 2 * 60 * 1000  # the usage counters are written together, never per event
 PROCESS_SCAN_MS = 3000  # light: one process list every 3 s, in a worker, while the window is in front
 PROCESS_SCAN_HIDDEN_MS = 30_000  # nobody reads the result in the tray: a slow heartbeat
 SHUTDOWN_WAIT_MS = 1500  # only checks and scans left: cancelled, a blocked network read is not waited for
@@ -143,6 +145,7 @@ class Controller(QObject):
             None if self.probes.include_system else dataclasses.replace(self.probes, include_system=True)
         )
         self.state = StateStore(paths.state_file)
+        self.usage = Usage(paths.usage_file, enabled=settings.usage_statistics)
         self.github = GitHubClient(self.transport, paths.cache)
         self.installer = InstallManager(
             paths.apps, paths.downloads, paths.logs, self.transport, self.state, self.probes, bin_root=paths.bin
@@ -202,6 +205,14 @@ class Controller(QObject):
         self._launcher_shown = self.launcher_mascot()
         self.rebuild_views()
         self.sync_news()
+        self._usage_timer = QTimer(self)
+        self._usage_timer.setInterval(USAGE_FLUSH_MS)
+        self._usage_timer.timeout.connect(self.usage.flush)
+        self._usage_timer.start()
+        hub.clicked.connect(self._mascot_clicked)
+        hub.animated.connect(self._mascot_animated)
+        self._counting_mascots = True
+        self.usage.count("launcher_opens")
 
     # --- catalogue and views -----------------------------------------------------------------------
 
@@ -313,8 +324,11 @@ class Controller(QObject):
 
         Nothing is installed; an unknown or repeated code changes nothing."""
         result = reef_secrets.redeem(self.secrets, code, self.state.state.unlocked)
+        if result.status != reef_secrets.INVALID:
+            self.usage.count("codes_used")  # the code itself is never kept
         if not result.new:
             return result
+        self.usage.count("variants_unlocked", sum(1 for reward in result.new if reward.kind == "mascot"))
         today = date.today().isoformat()
         for reward in result.new:
             self._mark("unlocked", reward.id, today)
@@ -660,6 +674,11 @@ class Controller(QObject):
             self._mark("postponed", app_id, postpone)
         if previous is None:
             self._mark("seen_notes", app_id, record.version)  # fresh install: nothing "new" to flag
+        if not record.development:  # a repair or a return to an older version is neither
+            if previous is None:
+                self.usage.count("installs")
+            elif versions.is_newer(record.version, previous):
+                self.usage.count("updates")
         updated = self._with_detection(self.views[app_id])
         self._set(updated)
         self.views_changed.emit()
@@ -1016,6 +1035,7 @@ class Controller(QObject):
             self.message.emit("error", error.user_message)
             self._set(self._with_detection(view))
             return
+        self.usage.launched(app_id)
         QTimer.singleShot(1500, self.scan_processes)  # show the close button without waiting for the timer
 
     # --- running instances ---------------------------------------------------------------------------
@@ -1467,6 +1487,7 @@ class Controller(QObject):
         self._reload_catalog()
         self.apply_periodic_setting()
         self.apply_media_settings()
+        self.usage.enabled = self.settings.usage_statistics
 
     # --- mascot animations and sounds ---------------------------------------------------------------------
 
@@ -1588,6 +1609,8 @@ class Controller(QObject):
             self.apply_periodic_setting()
         if names & {"mascot_animations", "sound_effects", "sound_volume"}:
             self.apply_media_settings()
+        if "usage_statistics" in names:
+            self.usage.enabled = self.settings.usage_statistics
         if "official_catalog" in names:
             self._reload_catalog()
         self.views_changed.emit()
@@ -1660,15 +1683,45 @@ class Controller(QObject):
         if wanted & {cache.RELEASES.id, cache.IMAGES.id, cache.MEDIA.id} and self.settings.check_updates_automatically:
             self.check_updates(manual=False)
 
+    # --- usage statistics ----------------------------------------------------------------------------------
+
+    def _mascot_clicked(self) -> None:
+        self.usage.count("mascot_clicks")
+
+    def _mascot_animated(self) -> None:
+        self.usage.count("animations")
+
+    def usage_snapshot(self) -> Snapshot:
+        return self.usage.snapshot()
+
+    def set_usage_enabled(self, enabled: bool) -> None:
+        """Start or stop counting (what was counted stays until it is reset)."""
+        self.settings.usage_statistics = enabled
+        self.save_settings()
+        self.usage.enabled = enabled
+
+    def reset_usage(self) -> bool:
+        """Zero the counters only: the settings, the unlocks and the installations are not touched."""
+        done = self.usage.reset()
+        if not done:
+            self.message.emit("error", "Les compteurs n'ont pas pu être réinitialisés.")
+        return done
+
     def shutdown(self) -> None:
         self._timer.stop()
         self._scan_timer.stop()
+        self._usage_timer.stop()
+        if self._counting_mascots:  # shutdown may run twice (a test, a window closed again)
+            self._counting_mascots = False
+            hub.clicked.disconnect(self._mascot_clicked)
+            hub.animated.disconnect(self._mascot_animated)
         self.runner.cancel_all()
         # Every runner task counts (assistants, uninstall...) except the two that only read: a check, a scan.
         network_only = self.runner.active() <= int(self._checking) + int(self._scanning)
         complete = self.runner.wait(SHUTDOWN_WAIT_MS if network_only else SHUTDOWN_TASKS_WAIT_MS)
         # Only a blocked network read may be abandoned: anything that writes (uninstall, restore...) is waited for.
         self.abandoned_tasks = network_only and not complete
+        self.usage.flush()  # last: whatever the tasks above still counted is written too
 
 
 def _dev_resolved(app: AppEntry, release: DevRelease) -> ResolvedRelease:

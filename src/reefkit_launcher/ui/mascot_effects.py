@@ -132,6 +132,8 @@ class Playback:
 
 class _Hub(QObject):
     changed = Signal()  # the playback choices changed: an effect or a sound in progress may have to stop
+    clicked = Signal()  # a mascot that reacts was clicked (what the usage counters count)
+    animated = Signal()  # ... and an animation really started
 
 
 _playback = Playback()
@@ -564,6 +566,7 @@ class MascotLabel(Label):
         interaction = self._interaction
         if interaction is None or self._still.isNull():
             return
+        hub.clicked.emit()
         if not _playback.animations:
             self._sound(interaction)  # no timer, movie or overlay: the click only has its sound, if sounds are on
             self.played.emit(OFF)  # still a click (the logo checks for updates)
@@ -585,6 +588,7 @@ class MascotLabel(Label):
             self._do_movie(interaction)
         else:
             return
+        hub.animated.emit()
         self.played.emit(effect)
 
     def _sound(self, interaction: Interaction) -> None:

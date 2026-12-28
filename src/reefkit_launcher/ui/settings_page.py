@@ -33,6 +33,8 @@ from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.mascot_window import choose as choose_mascot
 from reefkit_launcher.ui.unlock_card import UnlockCard
+from reefkit_launcher.ui.usage_window import ClickEgg
+from reefkit_launcher.ui.usage_window import show as show_usage
 from reefkit_launcher.ui.widgets import Chip, Label, app_pixmap, clear
 
 
@@ -346,10 +348,31 @@ class SettingsPage(QWidget):
         box.addLayout(backup_row)
         root.addWidget(frame)
 
+        # Local counters: the switch and the reset. The window that shows them is a small secret (see _usage_egg).
+        frame, box = _section(
+            "Statistiques locales",
+            "ReefKit peut compter quelques usages (ouvertures, lancements, installations, mascottes…) pour votre "
+            "seul plaisir. Ce sont de simples nombres, gardés sur ce PC : aucun envoi, aucun identifiant, aucun "
+            "code, aucun chemin.",
+        )
+        self.usage = QCheckBox("Compter mes usages sur ce PC")
+        self.usage.setChecked(settings.usage_statistics)
+        self.usage.toggled.connect(controller.set_usage_enabled)
+        reset_usage = QPushButton("Réinitialiser les compteurs…")
+        reset_usage.clicked.connect(self._reset_usage)
+        usage_row = QHBoxLayout()
+        usage_row.addWidget(self.usage)
+        usage_row.addStretch()
+        usage_row.addWidget(reset_usage)
+        reset_usage.setCursor(Qt.CursorShape.PointingHandCursor)
+        box.addLayout(usage_row)
+        root.addWidget(frame)
+
         # General.
         frame, box = _section("Général")
         row, version = _value_row("Version de ReefKit")
         version.setText(__version__)
+        self._usage_egg = ClickEgg(version, lambda: show_usage(controller, self))
         box.addLayout(row)
         row, self.logs_dir = _value_row("Journaux")
         box.addLayout(row)
@@ -399,6 +422,7 @@ class SettingsPage(QWidget):
             (self.suggestions, settings.tool_suggestions),
             (self.animations, settings.mascot_animations),
             (self.sounds, settings.sound_effects),
+            (self.usage, settings.usage_statistics),
         ):
             box.blockSignals(True)
             box.setChecked(value)
@@ -680,6 +704,16 @@ class SettingsPage(QWidget):
         self.volume_value.setText(f"{self.volume.value()} %")
         for widget in (self.volume, self.volume_value, self.volume_test):
             widget.setEnabled(self.controller.settings.sound_effects)
+
+    def _reset_usage(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Réinitialiser les compteurs",
+            "Remettre tous les compteurs d'usage à zéro ? Vos paramètres, vos déblocages et vos applications ne "
+            "sont pas touchés.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.controller.reset_usage()
 
     def _reset_media(self) -> None:
         self.controller.reset_media_settings()
