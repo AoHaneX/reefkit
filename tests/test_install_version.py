@@ -111,6 +111,7 @@ def test_going_back_keeps_the_newer_version_out_of_the_automatic_updates_and_sta
     assert ctl.view("shrimpit").installation.version == "1.2.0"
     ctl.install_version("shrimpit", "1.1.0")
     wait_until(lambda: not ctl.busy())
+    assert "ramenée à la version 1.1.0" in messages[-1]
     ctl.install("shrimpit")  # « Mettre à jour » takes it back whenever the user wants
     wait_until(lambda: not ctl.busy())
     assert ctl.view("shrimpit").installation.version == "1.2.0" and ctl.state.state.postponed == {}
@@ -119,8 +120,11 @@ def test_going_back_keeps_the_newer_version_out_of_the_automatic_updates_and_sta
 def test_the_controller_tells_the_history_window_why_a_version_is_refused(launcher, transport):
     ctl = launcher()
     history(transport, "1.2.0", "1.1.0")
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append(text))
     ctl.install_version("shrimpit", "1.1.0")  # not installed yet: a fresh install of a chosen version is fine
     wait_until(lambda: not ctl.busy())
+    assert messages[-1] == "Shrimp'It 1.1.0 installée." and not any("ramenée" in text for text in messages)
     assert ctl.view("shrimpit").installation.version == "1.1.0" and ctl.state.state.postponed == {}  # no check yet
     items = {entry.version: entry for entry in ctl.cached_history("shrimpit").entries}
     assert ctl.version_install_reason("shrimpit", items["1.1.0"]).startswith("C'est la version installée")

@@ -695,10 +695,12 @@ class Controller(QObject):
         self.views_changed.emit()
         verb = "mise à jour" if previous else "installée"
         text = f"{view.app.display_name} {record.version} {verb}."
+        if previous is not None and versions.is_newer(previous, record.version):  # what was done, not what is newest
+            text = f"{view.app.display_name} ramenée à la version {record.version}."
         if postpone:
-            text = (
-                f"{view.app.display_name} ramenée à la version {record.version}. La version {postpone} n'est pas "
-                "réinstallée automatiquement ; « Mettre à jour » la remet quand vous voulez."
+            text += (
+                f" La version {postpone} n'est pas installée automatiquement ; « Mettre à jour » la remet quand vous "
+                "voulez."
             )
         if record.development:
             text = f"{view.app.display_name} {record.version} installée (version de test)."
