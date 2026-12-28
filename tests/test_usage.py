@@ -76,6 +76,26 @@ def test_a_damaged_file_is_never_trusted(tmp_path, content):
     assert snapshot.active_days == 0
 
 
+def test_a_file_that_could_not_be_read_or_comes_from_a_newer_reefkit_is_never_overwritten(tmp_path, monkeypatch):
+    path = tmp_path / "usage.json"
+    newer = json.dumps({"schema": 2, "counters": {"installs": 9}})
+    path.write_text(newer, encoding="utf-8")
+    counters = Usage(path)
+    counters.count("installs")
+    assert not counters.flush() and path.read_text(encoding="utf-8") == newer  # downgrade and back: nothing lost
+    assert counters.snapshot().counters["installs"] == 1  # still counted for this session
+    assert counters.reset() and json.loads(path.read_text(encoding="utf-8"))["schema"] == 1  # asked for: rewritten
+
+    def locked(_path):
+        raise PermissionError("in use")
+
+    path.write_text(newer, encoding="utf-8")
+    monkeypatch.setattr(usage_module, "read_json", locked)
+    unreadable = Usage(path)
+    unreadable.count("updates")
+    assert not unreadable.flush() and path.read_text(encoding="utf-8") == newer
+
+
 def test_values_read_from_the_file_are_bounded(tmp_path):
     path = tmp_path / "usage.json"
     launches = {f"app-{number}": 1 for number in range(MAX_APPLICATIONS + 20)}
