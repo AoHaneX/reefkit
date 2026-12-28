@@ -24,7 +24,15 @@ from reefkit_launcher.core.catalog import AppEntry, Catalog
 from reefkit_launcher.core.detection import Installation, Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
-from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, HistoryResult, Offline, ReleaseInfo
+from reefkit_launcher.core.github import (
+    AssetInfo,
+    FetchResult,
+    GitHubClient,
+    HistoryEntry,
+    HistoryResult,
+    Offline,
+    ReleaseInfo,
+)
 from reefkit_launcher.core.http import MAX_PARALLEL_REQUESTS, Transport, UrllibTransport
 from reefkit_launcher.core.installer import (
     AppRunning,
@@ -40,7 +48,7 @@ from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_or
 from reefkit_launcher.core.mascots import MascotVariant
 from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
 from reefkit_launcher.core.remote_catalog import CatalogStore, RefreshOutcome, source_for
-from reefkit_launcher.core.resolver import ResolvedRelease, has_trusted_hash, resolve
+from reefkit_launcher.core.resolver import ResolvedRelease, has_trusted_hash, release_for_install, resolve
 from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
 from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Settings, StateStore
 from reefkit_launcher.core.tools import TOOL_ID
@@ -65,6 +73,7 @@ RUN_VALUE_NAME = APP_NAME
 # What an install request was, so "Réessayer" runs the same one again.
 PUBLIC = "public"
 DEV = "dev"
+VERSION = "version:"  # followed by the version asked for in the history window
 
 
 def user_message(error: BaseException) -> str:
@@ -595,7 +604,9 @@ class Controller(QObject):
         self._progress_at[app_id] = now
         self._set(view.with_(task=TaskState(progress.stage, progress.done, progress.total)))
 
-    def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool) -> None:
+    def _on_installed(
+        self, app_id: str, record: InstallRecord, automatic: bool, postpone: str | None = None
+    ) -> None:
         self._tasks.pop(app_id, None)
         view = self.views.get(app_id)
         if view is None:
@@ -603,6 +614,8 @@ class Controller(QObject):
         previous = view.installation.version if view.installation else None
         self._set(view.with_(task=None, error=None))  # first: a failed state write must not leave it busy
         self._mark("postponed", app_id, None)
+        if postpone:  # an older version was chosen on purpose: the newer one is not installed behind its back
+            self._mark("postponed", app_id, postpone)
         if previous is None:
             self._mark("seen_notes", app_id, record.version)  # fresh install: nothing "new" to flag
         updated = self._with_detection(self.views[app_id])
@@ -610,6 +623,11 @@ class Controller(QObject):
         self.views_changed.emit()
         verb = "mise à jour" if previous else "installée"
         text = f"{view.app.display_name} {record.version} {verb}."
+        if postpone:
+            text = (
+                f"{view.app.display_name} ramenée à la version {record.version}. La version {postpone} n'est pas "
+                "réinstallée automatiquement ; « Mettre à jour » la remet quand vous voulez."
+            )
         if record.development:
             text = f"{view.app.display_name} {record.version} installée (version de test)."
         self.message.emit("info", text)
@@ -640,6 +658,69 @@ class Controller(QObject):
             return
         self._set(view.with_(task=None, error=user_message(error)))
         self.message.emit("error", f"{view.app.display_name} : {user_message(error)}")
+
+    # --- a chosen version (from the history) -------------------------------------------------------------------
+
+    def version_install_reason(self, app_id: str, entry: HistoryEntry) -> str:
+        """``""`` when the history window may offer « Installer cette version » for ``entry``, else why not."""
+        view = self.views.get(app_id)
+        if view is None or not view.app.public_downloads:
+            return "Cette application n'est pas téléchargeable."
+        if self.is_pc_copy(app_id):
+            return "Copie du PC : le bac à sable ne la modifie jamais."
+        if view.task is not None:
+            return "Une opération est déjà en cours pour cette application."
+        current = view.installation
+        resolved, reason = release_for_install(view.app, entry, self.installer.choose_method(view.app, current))
+        if resolved is None:
+            return reason
+        if current is not None and versions.parse(current.version) == versions.parse(resolved.version):
+            return "C'est la version installée (« Réparer » la réinstalle)."
+        if current is not None and current.kind == "installer" and versions.is_newer(current.version, resolved.version):
+            return "Un retour en arrière n'est pas possible sur une copie installée par l'installeur Windows."
+        return ""
+
+    def install_version(self, app_id: str, version: str) -> None:
+        """Install exactly ``version`` (a published, verifiable release), older ones included; worker thread.
+
+        Everything is checked again with GitHub's data in the worker. The version replaced stays on disk
+        (« Restaurer »), and when a newer release exists it is deferred, so the automatic installation does not put
+        it straight back; « Mettre à jour » takes it whenever the user wants.
+        """
+        view = self.views.get(app_id)
+        if view is None or app_id in self._tasks or not view.app.public_downloads or self.is_pc_copy(app_id):
+            return
+        if self._cleaning:
+            self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
+            return
+        current = view.installation
+        busy = current is not None and current.managed and not view.app.is_tool  # a tool's server may stay open
+        if busy and self.installer.is_running(current.directory):
+            self.message.emit("error", f"{view.app.display_name} est ouverte : fermez-la, puis réessayez.")
+            return
+        self._last_action[app_id] = f"{VERSION}{version}"
+        app, installer, github = view.app, self.installer, self.github
+        newest = view.resolved.version if view.resolved else None
+
+        def work(report, cancelled):
+            release = github.find_release(app.repository, version)
+            resolved = resolve(app, release) if release else None
+            asset = resolved.asset_for(installer.choose_method(app, current)) if resolved else None
+            if resolved is None or not has_trusted_hash(resolved, asset):
+                raise VersionUnavailable(version)
+            return installer.install(app, resolved, current, report, cancelled)
+
+        def done(record: InstallRecord) -> None:
+            older = bool(newest) and versions.is_newer(newest, record.version)
+            self._on_installed(app_id, record, False, postpone=newest if older else None)
+
+        self._set(view.with_(task=TaskState("verify"), error=None))
+        self._tasks[app_id] = self.runner.start(
+            work,
+            done,
+            lambda error: self._on_install_failed(app_id, error),
+            lambda progress: self._on_progress(app_id, progress),
+        )
 
     # --- repair ----------------------------------------------------------------------------------------------
 
@@ -730,8 +811,11 @@ class Controller(QObject):
         if view is None:
             return
         self._set(view.with_(error=None))
-        if self._last_action.get(app_id) == DEV:
+        last = self._last_action.get(app_id, "")
+        if last == DEV:
             self.install_dev(app_id)
+        elif last.startswith(VERSION):
+            self.install_version(app_id, last.removeprefix(VERSION))
         elif view.resolved is None:
             self.check_updates(manual=True)
         elif view.installation is None or view.update_available:
@@ -743,8 +827,11 @@ class Controller(QObject):
 
     def retry_after_conflict(self, app_id: str) -> None:
         """The application was open; run again the install that found it open (public update or test build)."""
-        if self._last_action.get(app_id) == DEV:
+        last = self._last_action.get(app_id, "")
+        if last == DEV:
             self.install_dev(app_id)
+        elif last.startswith(VERSION):
+            self.install_version(app_id, last.removeprefix(VERSION))
         else:
             self.install(app_id)
 

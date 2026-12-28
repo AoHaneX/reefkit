@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMenu, QPushButton, QWidget, QWidgetAction
 
-from reefkit_launcher.core import windows
+from reefkit_launcher.core import versions, windows
 from reefkit_launcher.core.library import manage_items, menu_items
 from reefkit_launcher.core.processes import CloseResult
 from reefkit_launcher.ui import dialogs
@@ -65,6 +65,7 @@ class AppActions(QObject):
         controller.uninstall_blocked.connect(self._uninstall_blocked)
         controller.history_loaded.connect(self._history_loaded)
         controller.repair_unavailable.connect(self._repair_unavailable)
+        controller.views_changed.connect(self._refresh_history_windows)
 
     # --- context menu ----------------------------------------------------------------------------------
 
@@ -255,6 +256,50 @@ class AppActions(QObject):
             return
         self.controller.install(app_id)
 
+    # --- a chosen version ----------------------------------------------------------------------------------------
+
+    def install_version(self, app_id: str, version: str) -> None:
+        """« Installer cette version » of the history: confirm (older versions with a warning), then install."""
+        view = self.controller.view(app_id)
+        if view is None or not version:
+            return
+        name, current = view.app.display_name, view.installation
+        window = self.history_windows.get(app_id)
+        if window is not None:  # the button may be stale: ask the controller again
+            entry = next((item for item in window.entries if item.version == version), None)
+            if entry is None or self.controller.version_install_reason(app_id, entry):
+                return
+        if current is not None and versions.is_newer(current.version, version):
+            newest = view.resolved.version if view.resolved else None
+            later = f" La version {newest} n'est pas réinstallée automatiquement." if newest else ""
+            if not dialogs.confirm(
+                self.window,
+                f"Revenir à la version {version}",
+                f"Remplacer {name} {current.version} par la version {version}, plus ancienne ?",
+                f"Installer la version {version}",
+                destructive=False,
+                details="Les données créées par une version plus récente ne sont peut-être pas lisibles par une "
+                "version plus ancienne ; ReefKit ne les modifie pas. La version actuelle reste sur le disque : "
+                f"« Restaurer » la remet en place.{later} « Mettre à jour » reprend les mises à jour à tout moment.",
+            ):
+                return
+        elif not dialogs.confirm(
+            self.window,
+            f"Installer la version {version}",
+            f"Installer {name} {version} ?",
+            "Installer",
+            destructive=False,
+            details="Vos données sont conservées."
+            + (
+                " Cette installation n'est pas gérée par ReefKit : la version sera installée dans le dossier de "
+                "ReefKit, l'ancienne reste en place."
+                if current is not None and not current.managed
+                else ""
+            ),
+        ):
+            return
+        self.controller.install_version(app_id, version)
+
     # --- repair ----------------------------------------------------------------------------------------------
 
     def repair(self, app_id: str) -> None:
@@ -417,16 +462,29 @@ class AppActions(QObject):
         window = self.history_windows.get(app_id)
         if window is None:
             window = HistoryWindow(view.app.display_name, self.window)
+            window.install_reason = lambda entry, key=app_id: self.controller.version_install_reason(key, entry)
+            window.install_requested.connect(lambda version, key=app_id: self.install_version(key, version))
             self.history_windows[app_id] = window
-        installed = view.installation.version if view.installation else None
-        latest = view.resolved.version if view.update_available and view.resolved else None
-        window.set_versions(installed, latest)
+        window.set_versions(*self._history_versions(view))
         cached = self.controller.cached_history(app_id)
         window.set_result(cached, loading=True)
         window.show()
         window.raise_()
         window.activateWindow()
         self.controller.load_history(app_id)
+
+    @staticmethod
+    def _history_versions(view) -> tuple[str | None, str | None]:
+        installed = view.installation.version if view.installation else None
+        return installed, view.resolved.version if view.update_available and view.resolved else None
+
+    def _refresh_history_windows(self) -> None:
+        """An install, a restore or a check moved the versions: the open windows follow (tags, button)."""
+        for app_id, window in self.history_windows.items():
+            view = self.controller.view(app_id)
+            if view is not None and window.isVisible():
+                window.set_versions(*self._history_versions(view))
+                window.refresh()
 
     def _history_loaded(self, app_id: str, result) -> None:
         window = self.history_windows.get(app_id)

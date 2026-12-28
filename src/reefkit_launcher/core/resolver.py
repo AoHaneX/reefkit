@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from reefkit_launcher.core.catalog import AppEntry
-from reefkit_launcher.core.github import AssetInfo, ReleaseInfo
+from reefkit_launcher.core.github import AssetInfo, HistoryEntry, ReleaseInfo
 
 _SHA256 = re.compile(r"\b[0-9a-fA-F]{64}\b")
 
@@ -61,6 +61,28 @@ def resolve(app: AppEntry, release: ReleaseInfo) -> ResolvedRelease | None:
                 legacy=True,
             )
     return None
+
+
+def release_for_install(app: AppEntry, entry: HistoryEntry, method: str) -> tuple[ResolvedRelease | None, str]:
+    """``(resolved, "")`` when ReefKit may install this published release; ``(None, reason)`` otherwise.
+
+    Only an official release (a strict ``vX.Y.Z`` tag, not a pre-release) whose files the catalogue knows and
+    that can be checked against a trusted SHA-256 is ever offered: no incompatibility and no missing
+    verification is worked around. ``method`` is how the application would be installed (portable|installer).
+    """
+    if entry.prerelease:
+        return None, "Pré-version : ReefKit n'installe que les versions officielles."
+    release = entry.release()
+    if release is None:
+        known = bool(entry.assets)
+        return None, "Version non officielle." if known else "Fichiers inconnus : actualisez l'historique."
+    resolved = resolve(app, release)
+    asset = resolved.asset_for(method) if resolved else None
+    if resolved is None or asset is None:
+        return None, "Aucun fichier compatible avec cette application dans cette version."
+    if not has_trusted_hash(resolved, asset):
+        return None, "Aucune empreinte ne permet de vérifier cette version : elle n'est pas proposée."
+    return resolved, ""
 
 
 def has_trusted_hash(resolved: ResolvedRelease, asset: AssetInfo | None) -> bool:
