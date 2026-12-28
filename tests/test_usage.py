@@ -199,6 +199,23 @@ def test_mascot_clicks_and_animations_are_counted_and_with_animations_off_only_t
         set_playback(True, True, 100)
 
 
+def test_a_movie_that_cannot_start_is_a_click_but_not_an_animation(make, qapp, monkeypatch):  # noqa: F811
+    ctl = make()
+    monkeypatch.setitem(
+        mascot_effects.INTERACTIONS, "ghost/default", mascot_effects.Interaction("movie", (("nope.webp", 100),))
+    )
+    label = MascotLabel()
+    pixmap = QPixmap(32, 32)
+    pixmap.fill()
+    label.set_mascot(pixmap, "ghost/default")
+    played = []
+    label.played.connect(played.append)
+    label.play()
+    counters = ctl.usage.snapshot().counters
+    assert counters["mascot_clicks"] == 1 and counters["animations"] == 0
+    assert played == ["movie"]  # the logo still checks for updates on such a click
+
+
 def test_a_mascot_that_does_not_react_is_not_counted(make, qapp):  # noqa: F811
     ctl = make()
     label = MascotLabel()
