@@ -9,10 +9,10 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import logging
-import shutil
 import sys
 import threading
 import time
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
@@ -21,6 +21,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import (
+    cache,
     mascots,
     news,
     preferences,
@@ -34,7 +35,7 @@ from reefkit_launcher.core import (
 from reefkit_launcher.core.catalog import AppEntry, Catalog
 from reefkit_launcher.core.detection import Installation, Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
-from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
+from reefkit_launcher.core.downloader import DownloadCancelled
 from reefkit_launcher.core.github import (
     AssetInfo,
     FetchResult,
@@ -113,6 +114,7 @@ class Controller(QObject):
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     favorites_changed = Signal()  # a star was added or removed, or « favourites first » was switched
+    cache_changed = Signal()  # the cache was measured or cleared: ``cache_usage`` is up to date
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
     catalog_changed = Signal()  # a catalogue was adopted, or its status (source, date, last error) moved
     launcher_update_changed = Signal(object)
@@ -172,6 +174,8 @@ class Controller(QObject):
         self.prepared_launcher: tuple[Path, tuple[str, ...]] | None = None
         self.offline = False
         self._cleaning = False
+        self._measuring = False
+        self.cache_usage: list[cache.Usage] | None = None  # None: not measured yet
         self._start_menu_busy = False
         self._start_menu_again = False
         self._timer = QTimer(self)
@@ -1569,7 +1573,34 @@ class Controller(QObject):
         self.favorites_changed.emit()
         self.order_changed.emit()
 
-    def clean_cache(self) -> None:
+    # --- cache -----------------------------------------------------------------------------------------
+
+    def refresh_cache_usage(self) -> None:
+        """Measure the cache in a worker (it walks folders); ``cache_changed`` follows."""
+        if self._measuring or self._cleaning:
+            return
+        self._measuring = True
+        paths = self.paths
+
+        def work(report, cancelled):
+            return cache.measure(paths)
+
+        def done(usage: list[cache.Usage]) -> None:
+            self._measuring = False
+            self.cache_usage = usage
+            self.cache_changed.emit()
+
+        def failed(error: BaseException) -> None:
+            self._measuring = False
+            log.warning("cache.measure_failed error=%s", error)
+
+        self.runner.start(work, done, failed)
+
+    def clean_cache(self, only: Collection[str] | None = None) -> None:
+        """Give the cache back (the categories of ``only``, default all), without blocking the window.
+
+        See ``core/cache`` for what is never removed. Nothing is cleared during a check, a download or an
+        installation: those are using these folders."""
         if self.busy() or self.prepared_launcher:
             self.message.emit(
                 "error", "Nettoyage impossible pendant une vérification, un téléchargement ou une installation."
@@ -1579,24 +1610,34 @@ class Controller(QObject):
         self._cleaning = True
 
         def work(report, cancelled):
-            freed = Downloader(self.transport, paths.downloads).clean()
-            releases = paths.cache / "releases"
-            if releases.is_dir():
-                freed += sum(f.stat().st_size for f in releases.rglob("*") if f.is_file())
-                shutil.rmtree(releases, ignore_errors=True)
-            return freed
+            return cache.clear(paths, only, cancelled)
 
-        def done(freed: int) -> None:
+        def done(result: cache.Cleared) -> None:
             from reefkit_launcher.core.library import human_size
 
             self._cleaning = False
-            self.message.emit("info", f"Cache nettoyé ({human_size(freed) if freed else '0 o'} libérés).")
+            text = f"Cache vidé : {human_size(result.freed) if result.freed else '0 o'} libérés."
+            if result.skipped:
+                text += f" {result.skipped} fichier(s) en cours d'utilisation conservé(s)."
+            self._after_cache_cleared(only)
+            self.message.emit("info", text)
+            self.refresh_cache_usage()
 
         def failed(error: BaseException) -> None:
             self._cleaning = False
             self.message.emit("error", user_message(error))
 
         self.runner.start(work, done, failed)
+
+    def _after_cache_cleared(self, only: Collection[str] | None) -> None:
+        """Make the running launcher match the emptied cache, and fetch again at once if it is allowed to check."""
+        wanted = {category.id for category in cache.CATEGORIES} if only is None else set(only)
+        if wanted & {cache.IMAGES.id, cache.MEDIA.id}:
+            self._reload_catalog()  # offline: the last valid catalogue stays, pictures fall back to the bundled ones
+        elif cache.RELEASES.id in wanted:
+            self.rebuild_views()
+        if wanted & {cache.RELEASES.id, cache.IMAGES.id, cache.MEDIA.id} and self.settings.check_updates_automatically:
+            self.check_updates(manual=False)
 
     def shutdown(self) -> None:
         self._timer.stop()
