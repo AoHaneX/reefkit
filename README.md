@@ -54,9 +54,16 @@ Au démarrage, ReefKit affiche toutes les applications de la suite. Le badge sou
 êtes : **Non installée**, **À jour**, **Mise à jour disponible**… Les applications encore **en développement**
 apparaissent en gris : vous pouvez consulter leur fiche, mais pas encore les installer.
 
-Les filtres **Toutes / Installées / Non installées** et la barre de recherche aident à s'y retrouver. La barre de
-gauche donne un accès direct à chaque application ; une pastille y signale les mises à jour. Les flèches en haut
-(ou Alt+← / Alt+→, ou les boutons latéraux de la souris) permettent de revenir en arrière, comme dans un navigateur.
+Les filtres **Toutes / Installées / Non installées / Favoris** et la barre de recherche aident à s'y retrouver. La
+barre de gauche donne un accès direct à chaque application. Les flèches en haut (ou Alt+← / Alt+→, ou les boutons
+latéraux de la souris) permettent de revenir en arrière, comme dans un navigateur.
+
+- **Favoris** : l'étoile d'une tuile ou d'une fiche met l'application en favori (installée ou non, et le favori
+  survit à une désinstallation) ; « Favoris en premier » les place avant les autres. Dans la zone de notification, le
+  sous-menu **Lancer** liste les favoris installés et en lance un d'un clic.
+- **Pastilles** : une pastille cyan signale une mise à jour disponible, une pastille **bleue** une nouveauté (une
+  nouvelle application, une version plus récente que celle que vous avez vue, ou une note du catalogue). Ouvrir la
+  fiche efface la bleue ; elle n'ouvre, ne télécharge et n'installe rien.
 
 ### Installer une application
 
@@ -81,6 +88,14 @@ Une fois l'application installée, le bouton principal devient **Lancer**.
   que l'application est ouverte, et vos données (préférences, projets, historique) sont toujours conservées.
 - **Revenir en arrière** : si ReefKit a installé l'application en version portable, la version précédente est
   gardée après une mise à jour. Le bouton **Restaurer la version…** de la fiche la remet en place en un clic.
+- **Installer une autre version** : dans l'historique des versions (menu « ⋯ »), **Installer cette version** installe
+  une version publiée compatible, même plus ancienne, avec la même vérification d'empreinte que pour une mise à jour.
+  Une version plus ancienne demande une confirmation, et la plus récente n'est pas réinstallée dans votre dos
+  (**Mettre à jour** la remet quand vous voulez). C'est impossible pour une copie du PC que ReefKit ne gère pas, une
+  application ouverte ou une version dont aucune empreinte de confiance n'est publiée.
+- **Réparer** : le menu « ⋯ » d'une application installée par ReefKit propose **Réparer**. ReefKit télécharge de nouveau
+  le paquet officiel de la version installée, vérifie son empreinte et ne remplace que les fichiers abîmés ou manquants
+  (une copie posée par l'installeur Windows repasse par l'installeur officiel). Vos données ne sont pas touchées.
 - **Fermer l'application** : quand elle est ouverte, une croix apparaît à côté de **Lancer**. ReefKit lui demande de
   se fermer normalement, comme si vous cliquiez sur sa croix, et vous laisse enregistrer votre travail. Il ne force la
   fermeture qu'après une seconde confirmation de votre part.
@@ -148,6 +163,10 @@ change : l'application, elle, n'est pas modifiée.
 
 La mascotte classique garde ses petites animations au clic ; une mascotte spéciale sans animation à elle fait un tour sur elle-même.
 
+**Rifty**, le logo de ReefKit en haut de la barre latérale, est une mascotte comme les autres : Paramètres → **Mascotte
+de ReefKit** ouvre la même galerie (variantes libres ou débloquées par un code, aperçu, retour à l'officielle). Le clic
+sur le logo continue de vérifier les mises à jour, et l'icône de ReefKit dans Windows ne change pas.
+
 ### Les secrets du récif
 
 Dans les paramètres, la section **Secrets du récif** accepte des codes (majuscules et espaces sans importance) qui
@@ -164,14 +183,26 @@ La roue crantée en bas à gauche ouvre les paramètres :
 - choisir si la croix de la fenêtre quitte ReefKit ou le garde dans la zone de notification ;
 - rechercher et installer automatiquement les mises à jour. L'installation automatique est désactivée par défaut ;
   activée, elle ne concerne que les applications installées par ReefKit, et jamais pendant leur utilisation ;
-- ouvrir le dossier des applications ou nettoyer le cache des téléchargements.
+- **Animations et sons** : couper les animations des mascottes ou les sons, régler leur volume (celui de Windows n'est
+  jamais touché) ;
+- **Stockage** : voir la taille du cache par catégorie et le **vider** sans toucher aux applications, aux paramètres,
+  aux favoris ni aux déblocages ;
+- **Sauvegarde et restauration** : exporter vos préférences (réglages généraux, favoris, ordre des applications,
+  mascottes choisies) dans un fichier, ou en importer un. Le fichier ne contient jamais de code, de déblocage,
+  d'accès développeur ni de chemin, et l'importer n'installe ni ne lance rien ;
+- **Statistiques locales** : de simples compteurs (ouvertures, lancements, installations…) gardés sur ce PC, jamais
+  envoyés, qu'une case coupe et qu'un bouton remet à zéro. Un petit secret du numéro de version, dans Général, les
+  affiche ;
+- ouvrir le dossier des applications.
 
 ![Les paramètres : démarrage, mises à jour et stockage](docs/images/parametres.png)
 
 ## Où sont mes données ?
 
 Presque tout ce que ReefKit écrit se trouve dans `%LOCALAPPDATA%\ReefKit` : les applications installées en version portable
-(`Apps`), le cache, les journaux, vos réglages (`settings.json`) et l'état des installations, vos secrets débloqués et le choix des mascottes (`state.json`).
+(`Apps`), le cache, les journaux, vos réglages et vos favoris (`settings.json`), l'état des installations, vos
+secrets débloqués et le choix des mascottes (`state.json`), vos compteurs locaux (`usage.json`) et les sauvegardes
+automatiques faites avant un import de paramètres (`backups`).
 
 Les données de chaque application (projets, préférences, historique) sont rangées ailleurs, par l'application
 elle-même. ReefKit n'y touche jamais, même quand il désinstalle une application.
@@ -193,6 +224,10 @@ informations connues et vérifiera les mises à jour au retour du réseau.
 **Comment ReefKit connaît-il les nouvelles applications ?** Il actualise sa liste en ligne (catalogue officiel signé,
 dépôt `reefkit-catalog`), sans compte et sans nouvelle version de ReefKit. Si GitHub est injoignable ou si le catalogue
 est invalide, il garde le dernier catalogue valide. Paramètres → Catalogue permet de le désactiver.
+
+**ReefKit envoie-t-il des statistiques ?** Non. Les compteurs d'usage (Paramètres → Statistiques locales) restent
+dans `usage.json` sur votre PC : aucun envoi, aucun identifiant, aucun code ni chemin. Vous pouvez les couper et les
+remettre à zéro.
 
 **Est-ce que ReefKit peut installer n'importe quoi ?** Non. Il ne télécharge que depuis les dépôts GitHub de
 BlueShrimp listés dans son catalogue, et refuse tout fichier dont l'empreinte ne correspond pas à celle publiée.
