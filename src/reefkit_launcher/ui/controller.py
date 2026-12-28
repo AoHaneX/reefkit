@@ -84,6 +84,7 @@ class Controller(QObject):
     close_failed = Signal(str)  # app id: the close task itself failed (process list unavailable…)
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
+    favorites_changed = Signal()  # a star was added or removed, or « favourites first » was switched
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
     catalog_changed = Signal()  # a catalogue was adopted, or its status (source, date, last error) moved
     launcher_update_changed = Signal(object)
@@ -226,6 +227,7 @@ class Controller(QObject):
                 release_error=old.release_error if old else None,
                 dev=self._dev_state(app.id),
                 mascot=self.mascot_of(app),
+                favorite=app.id in self.settings.favorites,
             )
             views[app.id] = self._with_detection(view)
         self.views = views
@@ -1011,6 +1013,33 @@ class Controller(QObject):
             lambda result: self.history_loaded.emit(app_id, result),
             lambda error: self.history_loaded.emit(app_id, HistoryResult([], False, None)),
         )
+
+    # --- favourites -------------------------------------------------------------------------------------------
+
+    def is_favorite(self, app_id: str) -> bool:
+        return app_id in self.settings.favorites
+
+    def set_favorite(self, app_id: str, favorite: bool) -> None:
+        """Star or unstar an application, installed or not (the star survives an uninstall). Saved at once."""
+        view = self.views.get(app_id)
+        if view is None or self.is_favorite(app_id) == favorite:
+            return
+        if favorite:
+            self.settings.favorites = [*self.settings.favorites, app_id]
+        else:
+            self.settings.favorites = [item for item in self.settings.favorites if item != app_id]
+        self.save_settings()
+        self._set(view.with_(favorite=favorite))
+        self.favorites_changed.emit()
+
+    def toggle_favorite(self, app_id: str) -> None:
+        self.set_favorite(app_id, not self.is_favorite(app_id))
+
+    def set_favorites_first(self, enabled: bool) -> None:
+        if self.settings.favorites_first != enabled:
+            self.settings.favorites_first = enabled
+            self.save_settings()
+            self.favorites_changed.emit()
 
     # --- sidebar order --------------------------------------------------------------------------------------
 

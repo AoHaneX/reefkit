@@ -24,6 +24,7 @@ from reefkit_launcher.ui.widgets import (
     STATUS_TONES,
     TEST_BUILD_LABEL,
     Chip,
+    FavoriteButton,
     FlowLayout,
     HelpBubble,
     Label,
@@ -39,6 +40,7 @@ TILE_WIDTH, TILE_HEIGHT, ICON = 196, 246, 112
 class AppTile(QFrame):
     activated = Signal(str)
     menu_requested = Signal(str, QPoint)
+    favorite_toggled = Signal(str)
 
     def __init__(self, view: AppView, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -79,6 +81,11 @@ class AppTile(QFrame):
         layout.addLayout(chips)
         layout.addLayout(test_row)
         self.app_id = view.app.id
+        # The star floats over the corner: empty ones only show while the tile is hovered or focused.
+        self.star = FavoriteButton(26, self)
+        self.star.move(TILE_WIDTH - 26 - 6, 6)
+        self.star.toggled_by_user.connect(lambda: self.favorite_toggled.emit(self.app_id))
+        self._hovered = False
         self.update_view(view)
 
     def update_view(self, view: AppView) -> None:
@@ -107,6 +114,8 @@ class AppTile(QFrame):
         self.chip.setText(status_text(view))
         self.chip.set_tone(STATUS_TONES[view.status])
         self.help.set_content(view.app.display_name, view.app.features)
+        self.star.set_favorite(view.favorite, view.app.display_name)
+        self._show_star()
         self.new_chip.setVisible(view.notes_unseen)
         self.kind_chip.setVisible(view.app.is_tool)
         self.test_chip.setVisible(view.test_build and view.task is None and view.status is not Status.TEST_INSTALLED)
@@ -122,9 +131,22 @@ class AppTile(QFrame):
         self.setToolTip(tip)
         self.setAccessibleName(f"{view.app.display_name}, {view.status.value}")
 
+    def _show_star(self) -> None:
+        self.star.setVisible(self.star.favorite or self._hovered or self.hasFocus() or self.star.hasFocus())
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        self._show_star()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        self._show_star()
+
     def event(self, event) -> bool:
         if event.type() in (event.Type.HoverEnter, event.Type.HoverLeave):
-            self.setProperty("hover", "true" if event.type() == event.Type.HoverEnter else "false")
+            self._hovered = event.type() == event.Type.HoverEnter
+            self._show_star()
+            self.setProperty("hover", "true" if self._hovered else "false")
             self.style().unpolish(self)
             self.style().polish(self)
         return super().event(event)
@@ -193,6 +215,13 @@ class LibraryPage(QWidget):
         self.search.setMaximumWidth(360)
         self.search.textChanged.connect(self.populate)
         bar.addWidget(self.search, 1)
+        self.favorites_first = QPushButton("Favoris en premier")
+        self.favorites_first.setCheckable(True)
+        self.favorites_first.setChecked(controller.settings.favorites_first)
+        self.favorites_first.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.favorites_first.setToolTip("Place les applications favorites avant les autres")
+        self.favorites_first.toggled.connect(controller.set_favorites_first)
+        bar.addWidget(self.favorites_first)
         bar.addStretch()
         root.addLayout(bar)
 
@@ -239,6 +268,7 @@ class LibraryPage(QWidget):
 
         controller.views_changed.connect(self.populate)
         controller.view_changed.connect(self.update_tile)
+        controller.favorites_changed.connect(self.populate)
         controller.checking_changed.connect(self.set_checking)
         self.set_checking(controller.checking)
         self.populate()
@@ -260,7 +290,7 @@ class LibraryPage(QWidget):
 
     def populate(self) -> None:
         views = self.controller.library_views()
-        shown = apply_filter(views, self.filter, self.search.text())
+        shown = apply_filter(views, self.filter, self.search.text(), self.controller.settings.favorites_first)
         for app_id in list(self.tiles):
             if app_id not in {view.app.id for view in views}:
                 tile = self.tiles.pop(app_id)
@@ -272,6 +302,7 @@ class LibraryPage(QWidget):
             if tile is None:
                 tile = AppTile(view, self.grid_host)
                 tile.activated.connect(self.open_app)
+                tile.favorite_toggled.connect(self.controller.toggle_favorite)
                 tile.menu_requested.connect(self.menu_requested)
                 self.tiles[view.app.id] = tile
             else:
@@ -299,6 +330,8 @@ class LibraryPage(QWidget):
             self.empty_label.setText(f"Aucune application ne correspond à « {self.search.text().strip()} ».")
         elif self.filter is Filter.INSTALLED:
             self.empty_label.setText("Aucune application installée pour le moment.")
+        elif self.filter is Filter.FAVORITES:
+            self.empty_label.setText("Aucun favori pour le moment : cliquez sur l'étoile d'une application.")
         else:
             self.empty_label.setText("Toutes les applications du catalogue sont installées.")
 

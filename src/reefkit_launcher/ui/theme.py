@@ -161,6 +161,10 @@ QLabel#chip[tone="busy"] {{ color: {c["text.accent"]}; border-color: {c["progres
 QPushButton#helpBubble {{ border-radius: 10px; padding: 0; font-size: 12px; font-weight: 700;
     background: {c["surface.input"]}; color: {c["text.status"]}; border: 1px solid {c["border.input"]}; }}
 QPushButton#helpBubble:hover {{ background: {c["button.hover.background"]}; border-color: {c["button.hover.border"]}; }}
+QPushButton#favoriteStar {{ background: transparent; border: 1px solid transparent; border-radius: 13px; padding: 0; }}
+QPushButton#favoriteStar:hover {{ background: {c["button.hover.background"]};
+    border-color: {c["button.hover.border"]}; }}
+QPushButton#favoriteStar:focus {{ border-color: {c["border.focus"]}; }}
 QFrame#helpPopup {{ background: {c["menu.background"]}; border: 1px solid {c["border.panel"]};
     border-radius: {RADIUS_PANEL}px; }}
 
