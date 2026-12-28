@@ -26,10 +26,12 @@ from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import cache, windows
 from reefkit_launcher.core.catalog import LAUNCHER_PORTFOLIO_PAGE, portfolio_url
 from reefkit_launcher.core.library import human_size
+from reefkit_launcher.core.mascots import LAUNCHER_ID
 from reefkit_launcher.core.preferences import BACKUP_FOLDER, PreferencesError
 from reefkit_launcher.core.reef_secrets import INVALID, MAX_CODE_LENGTH, NEW, Reward
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
+from reefkit_launcher.ui.mascot_window import choose as choose_mascot
 from reefkit_launcher.ui.unlock_card import UnlockCard
 from reefkit_launcher.ui.widgets import Chip, Label, app_pixmap, clear
 
@@ -139,6 +141,27 @@ class SettingsPage(QWidget):
         self.suggestions.setChecked(settings.tool_suggestions)
         self.suggestions.toggled.connect(self._set_suggestions)
         box.addWidget(self.suggestions)
+        root.addWidget(frame)
+
+        # ReefKit's own mascot: the logo of the sidebar.
+        frame, box = _section(
+            "Mascotte de ReefKit",
+            "Le logo en haut de la barre latérale est la mascotte de ReefKit. Un clic dessus vérifie les mises à jour "
+            "et la fait réagir. Son apparence se change ici ; l'icône de ReefKit dans Windows reste la même.",
+        )
+        mascot_row = QHBoxLayout()
+        self.mascot_picture = Label()
+        self.mascot_picture.setFixedSize(64, 64)
+        self.mascot_name = Label()
+        self.mascot_name.setObjectName("fieldValue")
+        self.mascot_name.setWordWrap(True)
+        self.mascot_button = QPushButton("Choisir la mascotte…")
+        self.mascot_button.clicked.connect(lambda: choose_mascot(controller, LAUNCHER_ID, self.window()))
+        self.mascot_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        mascot_row.addWidget(self.mascot_picture)
+        mascot_row.addWidget(self.mascot_name, 1)
+        mascot_row.addWidget(self.mascot_button)
+        box.addLayout(mascot_row)
         root.addWidget(frame)
 
         # Mascot animations and sounds: applied at once, kept in settings.json.
@@ -358,6 +381,7 @@ class SettingsPage(QWidget):
                 button.setObjectName("accent")
         controller.checking_changed.connect(self._checking)
         controller.cache_changed.connect(self._show_cache)
+        controller.launcher_mascot_changed.connect(self._show_mascot)
         controller.catalog_changed.connect(self._show_catalog)
         controller.developer_changed.connect(self._show_developer)
         self.refresh()
@@ -405,6 +429,12 @@ class SettingsPage(QWidget):
         self._show_last_check()
         self._show_developer()
         self._show_cache()
+        self._show_mascot()
+
+    def _show_mascot(self) -> None:
+        variant = self.controller.launcher_mascot()
+        self.mascot_picture.setPixmap(app_pixmap(self.controller.mascot_owner(LAUNCHER_ID), 64, icon=variant.icon))
+        self.mascot_name.setText(variant.name)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -577,10 +607,10 @@ class SettingsPage(QWidget):
         """The card of each mascot a code just unlocked, one after the other (the window stays usable behind)."""
         while self._cards:
             reward = self._cards.pop(0)
-            view = self.controller.view(reward.app)
-            if view is None:
+            app = self.controller.mascot_owner(reward.app)
+            if app is None:
                 continue
-            card = UnlockCard(reward, view.app, self.window())
+            card = UnlockCard(reward, app, self.window(), project=reward.app != LAUNCHER_ID)
             card.project_requested.connect(self._show_project)
             card.finished.connect(self._next_card)
             card.finished.connect(card.deleteLater)
@@ -594,7 +624,9 @@ class SettingsPage(QWidget):
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 4, 0, 4)
         view = controller.view(reward.app) if reward.app else None
-        app = view.app if view else controller.secrets.applications.get(reward.app)
+        app = (
+            view.app if view else controller.mascot_owner(reward.app) or controller.secrets.applications.get(reward.app)
+        )
         picture = Label()
         picture.setFixedSize(64, 64)
         if app is not None and reward.kind in ("mascot", "application"):
@@ -605,9 +637,9 @@ class SettingsPage(QWidget):
         layout.addWidget(picture)
         layout.addWidget(text, 1)
         action = None
-        if reward.kind == "mascot" and view is not None:
+        if reward.kind == "mascot" and app is not None and reward.app in (LAUNCHER_ID, *controller.views):
             action = QPushButton("Utiliser maintenant")
-            action.setEnabled(view.mascot_id != reward.variant_id)
+            action.setEnabled(controller.mascot_of(app).id != reward.variant_id)
             action.clicked.connect(lambda: self._use(reward, action))
         elif reward.kind == "application" and view is not None:
             action = QPushButton("Voir la fiche")

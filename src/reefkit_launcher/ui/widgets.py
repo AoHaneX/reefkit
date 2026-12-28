@@ -191,7 +191,7 @@ def _icon_image(icon: str | None) -> QImage | None:
     """The downloaded mascot, else the bundled one, else ``None`` (the caller draws the monogram)."""
     if not icon:
         return None
-    for path in (_remote_icons / icon if _remote_icons else None, asset("apps", icon)):
+    for path in (_remote_icons / icon if _remote_icons else None, asset("apps", icon), asset("brand", icon)):
         image = QImage(str(path)) if path is not None and path.is_file() else QImage()
         if not image.isNull():
             if max(image.width(), image.height()) > ICON_SOURCE_MAX:  # the biggest use is 256 px (2x: 512)
@@ -199,6 +199,11 @@ def _icon_image(icon: str | None) -> QImage | None:
                 image = image.scaled(ICON_SOURCE_MAX, ICON_SOURCE_MAX, keep, smooth)
             return image
     return None
+
+
+def icon_image(icon: str | None) -> QImage | None:
+    """The picture of a mascot by file name (downloaded first, then bundled), or ``None``."""
+    return _icon_image(icon)
 
 
 GREYED_OPACITY = 0.7
