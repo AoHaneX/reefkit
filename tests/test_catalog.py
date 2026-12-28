@@ -31,6 +31,7 @@ def test_shipped_catalogue_is_valid():
         "coralpick": AppStatus.AVAILABLE,
         "octotap": AppStatus.AVAILABLE,
         "jellytimer": AppStatus.AVAILABLE,
+        "sardiping": AppStatus.AVAILABLE,
         "reefkit-tools": AppStatus.AVAILABLE,
     }
     squidlink = catalog.get("squidlink")
@@ -51,6 +52,7 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "coralpick",
         "octotap",
         "jellytimer",
+        "sardiping",
         "reefkit-tools",
         "future-app",
     }
@@ -60,6 +62,7 @@ def test_every_status_is_shown_but_only_available_apps_download_publicly(catalog
         "coralpick",
         "octotap",
         "jellytimer",
+        "sardiping",
         "reefkit-tools",
     }
     narwhave, planned = catalog.get("narwhave"), catalog.get("future-app")
@@ -200,11 +203,17 @@ def test_schema_accepts_the_shipped_catalogue_and_rejects_a_bad_kind():
 
 
 def test_revision_minimum_launcher_and_icons_are_parsed(catalog_data):
-    catalog_data.update(revision=3, minLauncherVersion="1.4.0", icons={"a.png": {"sha256": "b" * 64, "size": 12}})
+    shipped = parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA))
+    revision = shipped.revision + 1
+    catalog_data.update(
+        revision=revision, minLauncherVersion="1.4.0", icons={"a.png": {"sha256": "b" * 64, "size": 12}}
+    )
     parsed = parse_catalog(catalog_data)
-    assert parsed.revision == 3 and parsed.minimum_launcher == "1.4.0" and parsed.icons["a.png"].size == 12
-    assert parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)).revision == 0  # an older catalogue has none
-    assert parsed.is_newer_than(parse_catalog(copy.deepcopy(SHIPPED_CATALOG_DATA)))
+    assert parsed.revision == revision and parsed.minimum_launcher == "1.4.0" and parsed.icons["a.png"].size == 12
+    assert parsed.is_newer_than(shipped)
+    assert shipped.revision > 0  # the shipped copy carries the revision of the published catalogue it was taken from
+    del catalog_data["revision"]
+    assert parse_catalog(catalog_data).revision == 0  # an older catalogue has none
 
 
 @pytest.mark.parametrize(
@@ -235,6 +244,7 @@ def test_portfolio_pages_of_the_shipped_catalogue():
         "coralpick": f"{PORTFOLIO_BASE_URL}coralpick.html",
         "octotap": f"{PORTFOLIO_BASE_URL}octotap.html",
         "jellytimer": f"{PORTFOLIO_BASE_URL}jellytimer.html",
+        "sardiping": f"{PORTFOLIO_BASE_URL}sardiping.html",
         "reefkit-tools": f"{PORTFOLIO_BASE_URL}reefkit-tools.html",
     }
     assert PORTFOLIO_BASE_URL == "https://blue-shrimp.rainbowaohane.workers.dev/"

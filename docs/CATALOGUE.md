@@ -41,8 +41,10 @@ conservée) et `catalog_last_refresh` (affichée dans Paramètres avec la derni�
 embarquées (`assets/apps/`) restent la solution de repli : on les met à jour à chaque version du launcher.
 
 Le catalogue du launcher et celui du dépôt `reefkit-catalog` doivent rester d'accord : à chaque version du launcher,
-recopier le catalogue officiel dans `catalog.json` ici (ainsi qu'`assets/apps/`) ; un launcher livré avec un
-catalogue plus récent que celui en ligne l'emporte jusqu'à la prochaine publication.
+recopier le catalogue officiel dans `catalog.json` ici (applications, `updated` et `revision`, mais pas `icons`, qui ne
+sert qu'au téléchargement) et ses mascottes dans `assets/apps/` (empreintes à comparer à `icons`) ; ce que la version
+du launcher ajoute et qui n'est pas encore publié (`features`, `compatibleApps`) reste dans la copie embarquée. Un
+launcher livré avec un catalogue plus récent que celui en ligne l'emporte jusqu'à la prochaine publication.
 
 ## Secrets du récif (manifeste secondaire)
 

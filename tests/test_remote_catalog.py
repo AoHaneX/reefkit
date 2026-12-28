@@ -6,14 +6,14 @@ import hashlib
 import json
 import struct
 import zlib
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
 from reefkit_launcher.core import ed25519, remote_catalog
 from reefkit_launcher.core.remote_catalog import OFFICIAL_CATALOG_URL, CatalogSource, CatalogStore, source_for
 from reefkit_launcher.core.storage import Settings
-from tests.conftest import FakeTransport, response
+from tests.conftest import SHIPPED_CATALOG_DATA, FakeTransport, response
 
 OFFICIAL = CatalogSource(OFFICIAL_CATALOG_URL, True)
 ASSETS = OFFICIAL_CATALOG_URL.rsplit("/", 1)[0] + "/assets/apps/"
@@ -43,7 +43,11 @@ def signature_file(body: bytes, seed: bytes = SEED, key_id: str = "test") -> byt
     return json.dumps({"keyId": key_id, "algorithm": "ed25519", "signature": sig}).encode()
 
 
-def remote_data(catalog_data: dict, updated: str = "2026-12-26", revision: int = 1, apps=(), icons=None) -> dict:
+AFTER_SHIPPED = (date.fromisoformat(SHIPPED_CATALOG_DATA["updated"]) + timedelta(days=1)).isoformat()
+
+
+def remote_data(catalog_data: dict, updated: str = AFTER_SHIPPED, revision: int = 1, apps=(), icons=None) -> dict:
+    """A catalogue newer than the shipped one (a copy of the published one, with its date and revision)."""
     data = copy.deepcopy(catalog_data)
     data["updated"], data["revision"] = updated, revision
     data["applications"] += [copy.deepcopy(app) for app in apps]
@@ -251,7 +255,7 @@ def test_cache_is_only_used_for_the_source_it_came_from(store, transport, catalo
 
 
 def test_a_newer_bundled_catalogue_beats_an_older_cache(store, transport, catalog_data, tmp_path):
-    serve(transport, remote_data(catalog_data, updated="2026-12-26"))
+    serve(transport, remote_data(catalog_data))
     store.refresh(transport)
     newer = copy.deepcopy(catalog_data)
     newer["updated"] = "2027-02-01"

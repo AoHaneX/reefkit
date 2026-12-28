@@ -2,7 +2,8 @@
   "$schema": "./catalog.schema.json",
   "catalogVersion": 1,
   "releaseConvention": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
+  "revision": 5,
   "publisher": "BlueShrimp (AoHane)",
   "applications": [
     {
@@ -518,6 +519,80 @@
         {
           "path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run (valeur JellyTimer)",
           "content": "Lancement au démarrage, seulement s'il est activé ; retiré par la désinstallation."
+        }
+      ],
+      "requirements": [],
+      "compatibility": {
+        "firstConventionVersion": "1.0.0",
+        "legacy": []
+      }
+    },
+    {
+      "id": "sardiping",
+      "portfolioPage": "sardiping.html",
+      "displayName": "SardiPing",
+      "description": "Surveillance locale de votre connexion Internet : latence, pertes, coupures, débit et consommation par application.",
+      "features": [
+        "Surveille en continu la latence, la gigue et les pertes de votre connexion, sans droits administrateur.",
+        "Détecte les coupures sur plusieurs preuves et en garde l'historique.",
+        "Mesure votre débit à la demande (serveur de Cloudflare ou le vôtre) et montre le débit réellement utilisé.",
+        "Montre ce que chaque programme consomme, en direct ou sur 24 heures, 7 et 30 jours.",
+        "Diagnostic prudent : « probable », jamais « panne de votre fournisseur ».",
+        "Redémarre ou rallume une carte réseau d'un clic.",
+        "Fenêtre compacte à modules, premier plan en option, zone de notification.",
+        "100 % local : aucun compte, aucune télémétrie."
+      ],
+      "status": "available",
+      "developmentBuilds": false,
+      "icon": "sardiping.png",
+      "distribution": {
+        "provider": "github-releases",
+        "repository": "AoHaneX/sardiping",
+        "channel": "latest"
+      },
+      "availableVersion": "1.0.0",
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "minOsVersion": "10.0.19041"
+      },
+      "tag": "v{version}",
+      "assets": {
+        "portable": "SardiPing-v{version}-win64.zip",
+        "installer": "SardiPing-v{version}-setup.exe",
+        "checksums": "SHA256SUMS.txt"
+      },
+      "executable": {
+        "name": "SardiPing.exe",
+        "relativePath": "SardiPing.exe"
+      },
+      "install": {
+        "types": [
+          "portable",
+          "installer"
+        ],
+        "preferred": "portable",
+        "installer": {
+          "technology": "inno-setup",
+          "appId": "{6CF2534F-AE91-4B01-86B8-D05B77311BB1}",
+          "silentArguments": [
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER"
+          ],
+          "uninstallKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6CF2534F-AE91-4B01-86B8-D05B77311BB1}_is1",
+          "defaultDirectory": "%LOCALAPPDATA%\\Programs\\SardiPing"
+        }
+      },
+      "userData": [
+        {
+          "path": "%LOCALAPPDATA%\\BlueShrimp\\SardiPing",
+          "content": "Historique des mesures (30 jours par défaut), pannes, préférences et disposition des modules"
+        },
+        {
+          "path": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run (valeur SardiPing)",
+          "content": "Lancement au démarrage, seulement s'il est activé ; retiré par la désinstallation"
         }
       ],
       "requirements": [],
