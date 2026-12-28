@@ -115,6 +115,12 @@ def test_the_export_never_carries_secrets_unlocks_paths_or_hidden_content(make, 
     assert "install_updates_automatically" not in document["settings"]  # a permission, asked for in the UI only
     assert document["settings"]["favorites"] == ["octotap"]
     assert "shrimpit" not in document["mascots"]  # a variant a code unlocked is left out, so a restore keeps it
+    document["mascots"]["shrimpit"] = "shrimpit/default"  # a file made elsewhere asks for the official one
+    path = tmp_path / "official.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    plan = ctl.prepare_import(path)
+    assert "shrimpit" not in plan.mascots and not any("Shrimp'It" in line for line in plan.changes)
+    assert ctl.apply_import(plan) is None and ctl.state.state.mascots["shrimpit"] == "shrimpit/neon"
 
 
 def test_a_hostile_file_can_only_change_the_listed_preferences(make, tmp_path):
@@ -367,3 +373,24 @@ def test_the_settings_page_asks_before_it_applies_and_reports_a_bad_file(make, t
     page._import()
     assert "n'a pas pu être lu" in shown[-1]
     page.deleteLater()
+
+
+def test_the_backup_is_as_shareable_as_an_export_and_an_export_never_overwrites_the_launchers_files(make, tmp_path):
+    ctl = make()
+    assert ctl.redeem("boo").new
+    ctl.set_mascot("shrimpit", "shrimpit/neon")
+    ctl.set_favorite("reef-ghost", True)
+    ctl.set_favorite("octotap", True)
+    path = exported(ctl, tmp_path)
+    ctl.set_favorite("octotap", False)  # so that the import has something to change
+    assert ctl.apply_import(ctl.prepare_import(path)) is None
+    backups = sorted((ctl.paths.home / preferences.BACKUP_FOLDER).glob(preferences.BACKUP_PATTERN))
+    assert len(backups) == 1
+    text = backups[0].read_text(encoding="utf-8")
+    assert "reef-ghost" not in text and "neon" not in text
+
+    for own in (ctl.paths.settings_file, ctl.paths.state_file, ctl.paths.usage_file):
+        own.touch()
+        before = own.read_bytes()
+        assert "fichier de ReefKit" in ctl.export_preferences(own)
+        assert own.read_bytes() == before

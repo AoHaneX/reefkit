@@ -227,6 +227,8 @@ def plan_import(document: dict, settings: Settings, mascots: Mapping[str, str], 
         current = mascots.get(app_id)
         if (current is None and official) or current == variant_id:
             continue
+        if current is not None and current not in available:  # a variant a code unlocked: a file never replaces it
+            continue
         new_mascots[app_id] = None if official else variant_id
         before = available.get(current or official_id(app_id), "Mascotte officielle")
         changes.append(f"Mascotte de {scope.apps[app_id]} : {before} → {available[variant_id]}")

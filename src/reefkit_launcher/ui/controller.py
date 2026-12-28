@@ -1531,17 +1531,17 @@ class Controller(QObject):
 
     # --- export and import of the preferences ---------------------------------------------------------
 
-    def _preferences_scope(self, *, everything: bool = False) -> preferences.Scope:
-        """What a preferences file may mention. A shared export leaves out the hidden applications this user
-        unlocked and the variants a code unlocked; ``everything`` (the automatic backup) keeps them."""
+    def _preferences_scope(self) -> preferences.Scope:
+        """What a preferences file may mention: never the hidden applications this user unlocked nor the variants a
+        code unlocked. The automatic backup before an import uses it too: it is a file in the export format, and
+        one a user could be asked to send."""
         views = self.library_views()
         public = {app.id for app in self._public.applications}
-        private = () if everything else [view.app.id for view in views if view.app.id not in public]
-        unlocked = self.state.state.unlocked if everything else ()
+        private = [view.app.id for view in views if view.app.id not in public]
 
         def variants(app_id: str) -> dict[str, str]:
             view = self.views.get(app_id)
-            found = mascots.variants(view.app, self.secrets, unlocked) if view else []
+            found = mascots.variants(view.app, self.secrets, ()) if view else []
             return {variant.id: variant.name for variant in found}
 
         return preferences.Scope(
@@ -1553,6 +1553,9 @@ class Controller(QObject):
         document = preferences.build_export(
             self.settings, self.state.state.mascots, self._preferences_scope(), version=__version__, today=date.today()
         )
+        own = (self.paths.settings_file, self.paths.state_file, self.paths.usage_file, self.paths.developer_file)
+        if any(path.resolve() == item.resolve() for item in own):
+            return "Ce fichier est un fichier de ReefKit lui-même : choisissez un autre emplacement."
         try:
             write_json_atomic(path, document)
         except OSError as error:
@@ -1575,7 +1578,7 @@ class Controller(QObject):
         backup = preferences.build_export(
             self.settings,
             self.state.state.mascots,
-            self._preferences_scope(everything=True),
+            self._preferences_scope(),
             version=__version__,
             today=date.today(),
         )

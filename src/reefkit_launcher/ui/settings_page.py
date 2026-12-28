@@ -811,8 +811,10 @@ class SettingsPage(QWidget):
         answer = QMessageBox.question(
             self,
             "Rétablir les paramètres",
-            "Rétablir tous les paramètres par défaut ? Le démarrage avec Windows sera désactivé. Les applications "
-            "installées et leurs données ne sont pas touchées.",
+            "Rétablir tous les paramètres par défaut ? Le démarrage avec Windows sera désactivé, et vos favoris, "
+            "l'ordre des applications et vos choix de réglages seront effacés (« Exporter mes paramètres… » les "
+            "garde d'abord). Les applications installées et leurs données, vos déblocages, vos mascottes et vos "
+            "compteurs locaux ne sont pas touchés.",
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.controller.reset_settings()
