@@ -60,6 +60,38 @@ def no_setup_request(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_registry_writes(monkeypatch):
+    """No test ever changes the real Windows registry (« Start with Windows », uninstall entries, setup request).
+
+    ``reset_settings`` turns « Start with Windows » off: unguarded, a test run would delete the developer's own
+    ``Run`` value, and fail with WinError 5 where the registry is read-only. The helpers are replaced by an in-memory
+    ``Run`` key and every ``winreg`` write is made to fail loudly, so a new path to the registry cannot slip through.
+    """
+    from reefkit_launcher.core import windows
+
+    run_values: dict[str, str] = {}
+
+    def set_run_entry(name: str, command: str | None) -> None:
+        if command is None:
+            run_values.pop(name, None)
+        else:
+            run_values[name] = command
+
+    monkeypatch.setattr(windows, "set_run_entry", set_run_entry)
+    monkeypatch.setattr(windows, "get_run_entry", run_values.get)
+    monkeypatch.setattr(windows, "startup_disabled_by_user", lambda name: False)
+    monkeypatch.setattr(windows, "remove_user_uninstall_entry", lambda app_id: False)
+    if windows.IS_WINDOWS:
+
+        def refuse(*_args, **_kwargs):
+            raise AssertionError("a test tried to write the real Windows registry")
+
+        for name in ("CreateKey", "CreateKeyEx", "SetValue", "SetValueEx", "DeleteKey", "DeleteKeyEx", "DeleteValue"):
+            monkeypatch.setattr(windows.winreg, name, refuse)
+    return run_values
+
+
+@pytest.fixture(autouse=True)
 def test_catalogue(tmp_path_factory, monkeypatch):
     """Controllers read CATALOG_DATA (shipped catalogue + PLANNED_APP) instead of the bundled file."""
     path = tmp_path_factory.getbasetemp() / "catalog.test.json"
