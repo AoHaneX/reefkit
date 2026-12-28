@@ -3,7 +3,7 @@
 import json
 from dataclasses import replace
 
-from reefkit_launcher.core.github import API, GitHubClient, HistoryResult, parse_history
+from reefkit_launcher.core.github import API, GitHubClient, HistoryResult, Offline, parse_history
 from reefkit_launcher.core.resolver import release_for_install
 from reefkit_launcher.ui.history_window import HistoryWindow
 from tests.conftest import response, serve_release
@@ -66,6 +66,18 @@ def test_a_history_cached_by_1_3_0_is_fetched_again_so_that_it_gains_the_files(t
     assert "If-None-Match" not in transport.calls[0][1]  # a 304 would have kept the entries without files
     assert result.entries[0].assets and github.find_release(REPO, "1.0.0") is not None
     assert github.find_release(REPO, "9.9.9") is None
+
+
+def test_a_history_that_cannot_be_read_is_not_a_release_that_is_gone(tmp_path, transport):
+    github = GitHubClient(transport, tmp_path)
+    try:
+        github.find_release(REPO, "1.0.0")  # nothing routes: offline
+    except Offline:
+        pass
+    else:
+        raise AssertionError("an unreadable history must not look like a missing release")
+    transport.routes[HISTORY_URL] = response(404, {"message": "Not Found"})
+    assert github.find_release(REPO, "1.0.0") is None  # GitHub answered: there is nothing of that version
 
 
 def test_going_back_keeps_the_newer_version_out_of_the_automatic_updates_and_stays_reversible(launcher, transport):
