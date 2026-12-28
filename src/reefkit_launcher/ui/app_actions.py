@@ -66,6 +66,7 @@ class AppActions(QObject):
         controller.history_loaded.connect(self._history_loaded)
         controller.repair_unavailable.connect(self._repair_unavailable)
         controller.views_changed.connect(self._refresh_history_windows)
+        controller.view_changed.connect(self._refresh_history_button)
 
     # --- context menu ----------------------------------------------------------------------------------
 
@@ -473,6 +474,12 @@ class AppActions(QObject):
             if view is not None and window.isVisible():
                 window.set_versions(*self._history_versions(view))
                 window.refresh()
+
+    def _refresh_history_button(self, app_id: str) -> None:
+        """A task started or ended on this application: its history window must not offer an install that is refused."""
+        window = self.history_windows.get(app_id)
+        if window is not None and window.isVisible():
+            window.refresh_button()
 
     def _history_loaded(self, app_id: str, result) -> None:
         window = self.history_windows.get(app_id)

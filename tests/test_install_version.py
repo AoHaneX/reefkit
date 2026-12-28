@@ -135,6 +135,22 @@ def test_the_controller_tells_the_history_window_why_a_version_is_refused(launch
     )
 
 
+def test_the_install_button_follows_a_task_that_starts_while_the_window_is_open(qapp):
+    window = HistoryWindow("Shrimp'It")
+    busy = []
+    window.install_reason = lambda entry: "Une opération est déjà en cours." if busy else ""
+    window.set_versions("1.2.0", None)
+    window.set_result(HistoryResult(entries("1.2.0", "1.1.0"), False, 1.0))
+    window.list.setCurrentRow(1)
+    assert window.install_button.isEnabled()
+    busy.append(1)  # an update or a repair starts from the application's page
+    window.refresh_button()
+    assert not window.install_button.isEnabled() and "déjà en cours" in window.install_note.text()
+    busy.clear()
+    window.refresh_button()
+    assert window.install_button.isEnabled() and window.install_note.text() == ""
+
+
 def test_the_history_window_tags_the_versions_and_only_enables_what_can_be_installed(qapp):
     window = HistoryWindow("Shrimp'It")
     found = entries("1.3.0", "1.2.0", "1.1.0")
