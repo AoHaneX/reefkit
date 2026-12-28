@@ -23,8 +23,9 @@ from PySide6.QtWidgets import (
 )
 
 from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
-from reefkit_launcher.core import windows
+from reefkit_launcher.core import cache, windows
 from reefkit_launcher.core.catalog import LAUNCHER_PORTFOLIO_PAGE, portfolio_url
+from reefkit_launcher.core.library import human_size
 from reefkit_launcher.core.preferences import BACKUP_FOLDER, PreferencesError
 from reefkit_launcher.core.reef_secrets import INVALID, MAX_CODE_LENGTH, NEW, Reward
 from reefkit_launcher.ui import theme
@@ -186,20 +187,29 @@ class SettingsPage(QWidget):
         box.addLayout(row)
         row, self.downloads_dir = _value_row("Téléchargements temporaires")
         box.addLayout(row)
+        row, self.cache_total = _value_row("Cache de ReefKit")
+        box.addLayout(row)
+        self.cache_rows: dict[str, QLabel] = {}
+        for category in cache.CATEGORIES:
+            row, value = _value_row(f"   {category.label}")
+            box.addLayout(row)
+            self.cache_rows[category.id] = value
         storage_buttons = QHBoxLayout()
         open_apps = QPushButton("Ouvrir le dossier")
         open_apps.clicked.connect(lambda: self._open(controller.paths.apps))
-        clean = QPushButton("Nettoyer le cache")
-        clean.setToolTip("Supprime les téléchargements temporaires et les informations de release en cache")
-        clean.clicked.connect(controller.clean_cache)
-        for button in (open_apps, clean):
+        self.clean = QPushButton("Vider le cache…")
+        self.clean.setToolTip("Libère les copies que ReefKit peut retélécharger ; rien d'autre n'est touché")
+        self.clean.clicked.connect(self._clear_cache)
+        for button in (open_apps, self.clean):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             storage_buttons.addWidget(button)
         storage_buttons.addStretch()
         box.addLayout(storage_buttons)
         storage_hint = Label(
             "Les applications déjà installées restent à leur emplacement. Les données des applications (projets, "
-            "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par ReefKit."
+            "préférences, historique) sont stockées ailleurs et ne sont jamais supprimées par ReefKit. Vider le "
+            "cache ne supprime ni vos paramètres, favoris ou déblocages, ni les sauvegardes, ni les versions "
+            "précédentes, ni le dernier catalogue valide."
         )
         storage_hint.setObjectName("muted")
         storage_hint.setWordWrap(True)
@@ -347,6 +357,7 @@ class SettingsPage(QWidget):
             if not button.objectName():
                 button.setObjectName("accent")
         controller.checking_changed.connect(self._checking)
+        controller.cache_changed.connect(self._show_cache)
         controller.catalog_changed.connect(self._show_catalog)
         controller.developer_changed.connect(self._show_developer)
         self.refresh()
@@ -393,6 +404,38 @@ class SettingsPage(QWidget):
         self._show_catalog()
         self._show_last_check()
         self._show_developer()
+        self._show_cache()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.controller.refresh_cache_usage()  # the folders are walked in a worker, the figures arrive a moment later
+
+    def _show_cache(self) -> None:
+        usage = self.controller.cache_usage
+        if usage is None:
+            self.cache_total.setText("calcul en cours…")
+            self.clean.setEnabled(False)
+            return
+        total = sum(item.size for item in usage)
+        self.cache_total.setText(f"{human_size(total) if total else '0 o'} (tout est récupérable)")
+        for item in usage:
+            self.cache_rows[item.category.id].setText(human_size(item.size) if item.size else "0 o")
+        self.clean.setEnabled(total > 0)
+
+    def _clear_cache(self) -> None:
+        usage = [item for item in self.controller.cache_usage or [] if item.size]
+        if not usage:
+            return
+        costs = "\n".join(f"• {item.category.label} : {item.category.cost}" for item in usage)
+        answer = QMessageBox.question(
+            self,
+            "Vider le cache",
+            f"Libérer {human_size(sum(item.size for item in usage))} ?\n\n{costs}\n\n"
+            "Ne sont jamais supprimés : les applications installées et leurs données, vos paramètres, favoris et "
+            "déblocages, les sauvegardes, les versions précédentes et le dernier catalogue valide.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.controller.clean_cache()
 
     def _show_developer(self) -> None:
         """GitHub CLI, session, local configuration and the verified test builds; never a token or CLI output."""

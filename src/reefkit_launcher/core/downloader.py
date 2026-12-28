@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 CHUNK = 256 * 1024
 RETRIES = 3
-# Proof that a downloads folder belongs to ReefKit: cleaning empties only a folder that carries it.
+# Proof that a downloads folder belongs to ReefKit: clearing the cache empties only a folder that carries it.
 OWNER_MARKER = ".reefkit-downloads"
 
 
@@ -26,7 +26,7 @@ def claim_folder(folder: Path, trusted: bool) -> None:
 
     A folder that already holds other files is never claimed when it is not trusted: with ``REEFKIT_HOME``
     pointing at, say, the user's profile, its ``Downloads`` folder is the user's own and must never be
-    emptied by « Nettoyer le cache ».
+    emptied by « Vider le cache ».
     """
     folder.mkdir(parents=True, exist_ok=True)
     marker = folder / OWNER_MARKER
@@ -167,30 +167,3 @@ class Downloader:
             raise NetworkError(str(error) or type(error).__name__) from error
         finally:
             response.close()
-
-    def clean(self) -> int:
-        """Remove leftovers (partial or finished downloads); returns the bytes freed.
-
-        Only in a folder ReefKit owns (see ``claim_folder``); links are never followed.
-        """
-        freed = 0
-        if not self.folder.is_dir():
-            return 0
-        if not (self.folder / OWNER_MARKER).is_file():
-            log.warning("download.clean_refused folder=%s reason=not_owned", self.folder)
-            return 0
-        for item in self.folder.iterdir():
-            if item.name == OWNER_MARKER:
-                continue
-            try:
-                if item.is_symlink() or item.is_junction():
-                    item.unlink()  # the link only, never what it points to
-                elif item.is_file():
-                    freed += item.stat().st_size
-                    item.unlink()
-                elif item.is_dir():
-                    freed += sum(f.stat().st_size for f in item.rglob("*") if f.is_file())
-                    shutil.rmtree(item)
-            except OSError as error:
-                log.warning("download.clean_failed path=%s error=%s", item, error)
-        return freed
