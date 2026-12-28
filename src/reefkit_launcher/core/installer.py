@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -109,6 +110,34 @@ class RepairResult:
         if self.repaired:
             return f"{name} {self.version} réparée : {self.damaged} fichier(s) sur {self.compared} remplacé(s)."
         return f"{name} {self.version} : les {self.compared} fichiers sont conformes au paquet officiel."
+
+
+def _keep_added_files(old: Path, new: Path) -> None:
+    """Carry what the user added to a version folder (a config file next to the exe) into its replacement.
+
+    A repair swaps whole folders; without this, anything the official package does not contain would be lost with the
+    old folder. A hard link costs nothing and survives the later deletion of the old folder; a copy is the fallback.
+    Links and junctions are never followed.
+    """
+    try:
+        for folder, names, files in os.walk(old):
+            names[:] = [n for n in names if not _is_link(Path(folder, n))]
+            for name in files:
+                source = Path(folder, name)
+                destination = new / source.relative_to(old)
+                if destination.exists() or destination.is_symlink() or _is_link(source):
+                    continue
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(source, destination)
+                except OSError:
+                    shutil.copy2(source, destination)
+    except OSError as error:
+        raise InstallError(f"Impossible de conserver vos fichiers ajoutés ({error}). Rien n'a été modifié.") from error
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
 
 
 ProgressCallback = Callable[[Progress], None]
@@ -282,6 +311,7 @@ class InstallManager:
                 if current is not None and current.directory.resolve() == target.resolve():
                     self.ensure_not_running(current)
                 displaced = root / f"{resolved.version}.old-{datetime.now():%Y%m%d%H%M%S}"
+                _keep_added_files(target, staging)  # before anything moves: a failure here changes nothing
                 target.replace(displaced)
             try:
                 staging.replace(target)

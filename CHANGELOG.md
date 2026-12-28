@@ -43,7 +43,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   *de la version installée* et vérifie son empreinte. Une copie portable est comparée fichier par fichier et n'est
   remplacée que si quelque chose est abîmé ou manquant, par une copie neuve basculée d'un coup (l'ancien dossier reste
   jusqu'à la bascule) ; une copie posée par l'installeur Windows repasse par l'installeur officiel de la même version.
-  Les données de l'application ne sont pas touchées. Si cette version n'est plus téléchargeable de façon vérifiable,
+  Les données de l'application et les fichiers que vous avez ajoutés dans son dossier ne sont pas touchés. Si cette version n'est plus téléchargeable de façon vérifiable,
   ReefKit le dit et ne propose que la plus récente version compatible, jamais sans accord.
 - **Installer une version de l'historique** : dans « Historique des versions », « Installer cette version » installe une
   version publiée compatible, y compris plus ancienne (avertissement et confirmation), avec la même vérification
