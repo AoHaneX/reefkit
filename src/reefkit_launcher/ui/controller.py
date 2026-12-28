@@ -6,6 +6,7 @@ back here through queued signals, so ``views`` is only ever touched from the GUI
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import shutil
@@ -18,8 +19,17 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
-from reefkit_launcher.core import mascots, processes, reef_secrets, shortcuts, stable_path, versions, windows
+from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY, __version__
+from reefkit_launcher.core import (
+    mascots,
+    preferences,
+    processes,
+    reef_secrets,
+    shortcuts,
+    stable_path,
+    versions,
+    windows,
+)
 from reefkit_launcher.core.catalog import AppEntry, Catalog
 from reefkit_launcher.core.detection import Installation, Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
@@ -50,7 +60,7 @@ from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessPro
 from reefkit_launcher.core.remote_catalog import CatalogStore, RefreshOutcome, source_for
 from reefkit_launcher.core.resolver import ResolvedRelease, has_trusted_hash, release_for_install, resolve
 from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
-from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Settings, StateStore
+from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Settings, StateStore, write_json_atomic
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
@@ -604,9 +614,7 @@ class Controller(QObject):
         self._progress_at[app_id] = now
         self._set(view.with_(task=TaskState(progress.stage, progress.done, progress.total)))
 
-    def _on_installed(
-        self, app_id: str, record: InstallRecord, automatic: bool, postpone: str | None = None
-    ) -> None:
+    def _on_installed(self, app_id: str, record: InstallRecord, automatic: bool, postpone: str | None = None) -> None:
         self._tasks.pop(app_id, None)
         view = self.views.get(app_id)
         if view is None:
@@ -1399,6 +1407,96 @@ class Controller(QObject):
         self.set_startup(False)
         self._reload_catalog()
         self.apply_periodic_setting()
+
+    # --- export and import of the preferences ---------------------------------------------------------
+
+    def _preferences_scope(self, *, everything: bool = False) -> preferences.Scope:
+        """What a preferences file may mention. A shared export leaves out the hidden applications this user
+        unlocked and the variants a code unlocked; ``everything`` (the automatic backup) keeps them."""
+        views = self.library_views()
+        public = {app.id for app in self._public.applications}
+        private = () if everything else [view.app.id for view in views if view.app.id not in public]
+        unlocked = self.state.state.unlocked if everything else ()
+
+        def variants(app_id: str) -> dict[str, str]:
+            view = self.views.get(app_id)
+            found = mascots.variants(view.app, self.secrets, unlocked) if view else []
+            return {variant.id: variant.name for variant in found}
+
+        return preferences.Scope(
+            {view.app.id: view.app.display_name for view in views}, variants, private, self._alphabetical_ids()
+        )
+
+    def export_preferences(self, path: Path) -> str | None:
+        """Write the shareable preferences to ``path``; ``None`` on success, else a message for the user."""
+        document = preferences.build_export(
+            self.settings, self.state.state.mascots, self._preferences_scope(), version=__version__, today=date.today()
+        )
+        try:
+            write_json_atomic(path, document)
+        except OSError as error:
+            log.error("preferences.export_failed error=%s", error)
+            return f"Le fichier n'a pas pu être écrit : {error.strerror or error}."
+        log.info("preferences.exported")
+        return None
+
+    def prepare_import(self, path: Path) -> preferences.ImportPlan:
+        """Read and check a preferences file and say what importing it would change; nothing is modified.
+        Raises ``PreferencesError`` with a message for the user."""
+        document = preferences.read_document(path)
+        return preferences.plan_import(document, self.settings, self.state.state.mascots, self._preferences_scope())
+
+    def apply_import(self, plan: preferences.ImportPlan) -> str | None:
+        """Apply a confirmed plan after saving the current preferences in ``backups/``; ``None`` on success.
+
+        The plan only holds values that were validated against what this launcher offers. If a write fails,
+        the previous preferences are restored and nothing is left half done."""
+        backup = preferences.build_export(
+            self.settings,
+            self.state.state.mascots,
+            self._preferences_scope(everything=True),
+            version=__version__,
+            today=date.today(),
+        )
+        try:
+            preferences.write_backup(self.paths.home / preferences.BACKUP_FOLDER, backup, datetime.now())
+        except OSError as error:
+            log.error("preferences.backup_failed error=%s", error)
+            return "La sauvegarde automatique de vos paramètres actuels a échoué : rien n'a été modifié."
+        before = dataclasses.replace(self.settings)
+        before.favorites, before.app_order = list(self.settings.favorites), list(self.settings.app_order)
+        try:
+            for name, value in plan.settings.items():
+                setattr(self.settings, name, value)
+            self.settings.save(self.paths.settings_file)
+            if plan.mascots:
+                self.state.choose_mascots(dict(plan.mascots))
+        except OSError as error:
+            log.error("preferences.import_failed error=%s", error)
+            for name in plan.settings:
+                setattr(self.settings, name, getattr(before, name))
+            with contextlib.suppress(OSError):
+                self.settings.save(self.paths.settings_file)
+            return "L'import a échoué : vos paramètres précédents ont été rétablis."
+        self._after_import(plan)
+        log.info("preferences.imported settings=%d mascots=%d", len(plan.settings), len(plan.mascots))
+        return None
+
+    def _after_import(self, plan: preferences.ImportPlan) -> None:
+        """Bring the running launcher in line with the preferences just imported."""
+        names = set(plan.settings)
+        for app_id, view in list(self.views.items()):
+            favorite = self.is_favorite(app_id)
+            mascot = self.mascot_of(view.app)
+            if favorite != view.favorite or mascot != view.mascot:
+                self._set(view.with_(favorite=favorite, mascot=mascot))
+        if "check_updates_automatically" in names:
+            self.apply_periodic_setting()
+        if "official_catalog" in names:
+            self._reload_catalog()
+        self.views_changed.emit()
+        self.favorites_changed.emit()
+        self.order_changed.emit()
 
     def clean_cache(self) -> None:
         if self.busy() or self.prepared_launcher:
