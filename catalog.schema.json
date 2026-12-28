@@ -87,6 +87,11 @@
           "maxItems": 8,
           "items": { "type": "string", "minLength": 1, "maxLength": 160 }
         },
+        "news": {
+          "description": "Facultatif. Note éditoriale courte (« Nouveau : … ») : tant que son texte change, la pastille bleue de l'application réapparaît chez ceux qui n'ont pas encore ouvert sa fiche. Absent : seule une nouvelle application ou une nouvelle version allume la pastille.",
+          "type": "string",
+          "maxLength": 80
+        },
         "compatibleApps": {
           "description": "Entrées de type tool seulement : identifiants des applications avec lesquelles l'outil fonctionne. La fiche indique lesquelles sont installées ; un identifiant absent du catalogue est signalé comme tel.",
           "type": "array",

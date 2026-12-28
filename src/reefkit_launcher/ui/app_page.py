@@ -383,6 +383,7 @@ class AppPage(QWidget):
         self.app_id = app_id
         self.refresh()
         self.controller.mark_notes_seen(app_id)
+        self.controller.mark_news_seen(app_id)
 
     def set_actions(self, actions) -> None:
         self.actions = actions

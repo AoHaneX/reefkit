@@ -130,6 +130,7 @@ class LegacyRule:
 
 MAX_FEATURES = 8
 MAX_FEATURE_LENGTH = 160
+MAX_NEWS_LENGTH = 80  # the editorial note behind the blue dot
 
 
 def portfolio_url(page: object) -> str:
@@ -158,6 +159,8 @@ class AppEntry:
     portfolio_page: str = ""
     # What the application can do, one short sentence each (the « ? » bubble next to its status).
     features: tuple[str, ...] = ()
+    # Optional editorial note (« Nouveau : … »): a change of its text shows the blue dot again until the page is opened.
+    news: str = ""
     # Ids of the applications a tool works with (tools only; shown on its page, never used to install anything).
     compatible_apps: tuple[str, ...] = ()
     # Publication block: empty defaults when the catalogue does not describe it (see ``published``).
@@ -298,6 +301,10 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
     if not isinstance(features, list) or not all(isinstance(item, str) and item for item in features):
         log.warning("%s.features ignorée : liste de phrases attendue", where)
         features = []
+    news = data.get("news", "")
+    if not isinstance(news, str) or len(news.strip()) > MAX_NEWS_LENGTH:
+        log.warning("%s.news ignorée : une phrase de %d caractères au plus attendue", where, MAX_NEWS_LENGTH)
+        news = ""
     compatible = data.get("compatibleApps", [])
     if not isinstance(compatible, list) or not all(isinstance(item, str) and _ID.match(item) for item in compatible):
         problems.append(f"{where}.compatibleApps : liste d'identifiants d'applications")
@@ -314,6 +321,7 @@ def _parse_app(data: Any, problems: list[str]) -> AppEntry | None:
         "kind": kind,
         "portfolio_page": portfolio_page,
         "features": tuple(item[:MAX_FEATURE_LENGTH] for item in features[:MAX_FEATURES]),
+        "news": news.strip(),
         "compatible_apps": tuple(compatible),
     }
 

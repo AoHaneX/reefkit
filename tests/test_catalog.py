@@ -289,6 +289,16 @@ def test_features_are_kept_capped_and_ignored_when_malformed(catalog_data):
     assert parsed.get("manta-layers").features == ()  # the catalogue stays usable, only the bubble disappears
 
 
+def test_the_editorial_news_note_is_trimmed_and_ignored_when_unusable(catalog_data):
+    app(catalog_data, "shrimpit")["news"] = "  Nouveau : export WebP  "
+    app(catalog_data, "octotap")["news"] = "x" * 81
+    app(catalog_data, "manta-layers")["news"] = ["pas une phrase"]
+    parsed = parse_catalog(catalog_data)
+    assert parsed.get("shrimpit").news == "Nouveau : export WebP"
+    assert parsed.get("octotap").news == "" and parsed.get("manta-layers").news == ""  # never rejects the catalogue
+    assert parsed.get("octotap") is not None and parsed.get("coralpick").news == ""  # absent: no note
+
+
 @pytest.mark.parametrize("page", ["octotap.html", "manta-layers.html", "reefkit-tools.html", "a1.html"])
 def test_portfolio_page_is_a_plain_file_name_on_the_one_base_address(page):
     assert portfolio_url(page) == PORTFOLIO_BASE_URL + page

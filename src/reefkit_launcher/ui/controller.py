@@ -22,6 +22,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import (
     mascots,
+    news,
     preferences,
     processes,
     reef_secrets,
@@ -194,6 +195,7 @@ class Controller(QObject):
         )
         self.apply_media_settings()
         self.rebuild_views()
+        self.sync_news()
 
     # --- catalogue and views -----------------------------------------------------------------------
 
@@ -279,12 +281,14 @@ class Controller(QObject):
             if installation is None and outside is not None:
                 # Isolated sandbox: the PC's copy counts as installed (launch, version, history), read-only.
                 installation = outside
-        seen = self.state.state.seen_notes.get(app.id)
+        state = self.state.state
+        seen = state.seen_notes.get(app.id)
         unseen = bool(installation and installation.version and seen and seen != installation.version)
         return view.with_(
             outside_sandbox=outside,
             installation=installation,
             notes_unseen=unseen,
+            news=news.unread(app, view.latest_version, state.news_seen) if state.news_ready else "",
             postponed_version=self.state.state.postponed.get(app.id),
         )
 
@@ -310,6 +314,9 @@ class Controller(QObject):
         if any(reward.kind == "application" for reward in result.new):
             self.catalog = self._adopt(self._public)
             self.rebuild_views()
+            for reward in result.new:  # the unlock card already announced it: no blue dot for it
+                if reward.kind == "application":
+                    self.mark_news_seen(reward.app)
             self.catalog_changed.emit()
             if self._checking:
                 self._recheck = True  # that check was not asked about it
@@ -505,6 +512,7 @@ class Controller(QObject):
                     release_error=user_message(fetched.error) if fetched.error else None,
                 )
             )
+        self.sync_news()
         self.offline = bool(results) and all(isinstance(item.error, Offline) for item in results.values())
         self.settings.last_check = datetime.now().isoformat(timespec="seconds")
         self.save_settings()
@@ -1342,6 +1350,31 @@ class Controller(QObject):
             self._set(self._with_detection(view))
             self.views_changed.emit()
             self.sync_start_menu()
+
+    def sync_news(self) -> None:
+        """Record what is known without telling the user: everything on the first run, then a version learned for an
+        application first seen without one. Nothing else: an application new to the catalogue keeps its blue dot."""
+        state = self.state.state
+        quiet = news.silent_updates(
+            ((view.app, view.latest_version) for view in self.views.values()), state.news_seen, state.news_ready
+        )
+        if quiet or not state.news_ready:
+            try:
+                self.state.record_news(quiet)
+            except OSError as error:
+                log.error("state.save_failed news error=%s", error)
+
+    def mark_news_seen(self, app_id: str) -> None:
+        """The page of an application was opened: its blue dot goes away, and stays away after a restart."""
+        view = self.views.get(app_id)
+        if view is None:
+            return
+        current = news.token(view.latest_version, view.app.news)
+        if self.state.state.news_seen.get(app_id) != current:
+            self._mark("news_seen", app_id, current)
+        if view.news:
+            self._set(view.with_(news=""))
+            self.views_changed.emit()
 
     def mark_notes_seen(self, app_id: str) -> None:
         view = self.views.get(app_id)

@@ -97,12 +97,17 @@ class AppTile(QFrame):
             view.greyed,
             view.update_available,
             view.installed,
+            bool(view.news),
         )
         if look != getattr(self, "_look", None):
             self._look = look
-            pixmap = app_pixmap(view.app, ICON, greyed=view.greyed, icon=view.mascot_icon)
+            ratio = self.devicePixelRatioF() or 1.0  # drawn at the screen's density: sharp dots at 125 %, 150 %…
+            pixmap = app_pixmap(view.app, round(ICON * ratio), greyed=view.greyed, icon=view.mascot_icon)
+            pixmap.setDevicePixelRatio(ratio)
             if view.update_available:
                 pixmap = badge_dot(pixmap)
+            if view.news:
+                pixmap = badge_dot(pixmap, "news", slot=int(view.update_available))
             self.icon.setPixmap(pixmap)
             self.setProperty("greyed", "true" if view.greyed else "false")
             self.style().unpolish(self)
@@ -128,6 +133,8 @@ class AppTile(QFrame):
             tip += f"\nVersion installée : {view.installation.version}"
         if view.latest_version:
             tip += f"\nDernière version : {view.latest_version}"
+        if view.news:
+            tip += f"\n{view.news}"
         self.setToolTip(tip)
         self.setAccessibleName(f"{view.app.display_name}, {view.status.value}")
 
