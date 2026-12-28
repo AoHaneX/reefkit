@@ -306,7 +306,8 @@ class GitHubClient:
         """The official release of exactly ``version``, with its files; ``None`` when it no longer exists.
 
         The cached history answers first; one that does not know the version (or predates the files) is fetched
-        again. Pre-releases and odd tags are never returned.
+        again. Pre-releases and odd tags are never returned. When that fetch fails (offline, rate limit, GitHub
+        down) nothing is known about the version: the error is raised, never mistaken for « it is gone ».
         """
         wanted = versions.parse(version)
         if wanted is None:
@@ -323,7 +324,14 @@ class GitHubClient:
             )
 
         cached = self.cached_history(repository)
-        return (lookup(cached.entries) if cached else None) or lookup(self.fetch_history(repository).entries)
+        found = lookup(cached.entries) if cached else None
+        if found is not None:
+            return found
+        fetched = self.fetch_history(repository)
+        found = lookup(fetched.entries)
+        if found is None and fetched.error is not None and not isinstance(fetched.error, ReleaseNotFound):
+            raise fetched.error
+        return found
 
     def _history_file(self, repository: str) -> Path:
         return self.cache_dir.parent / "history" / f"{repository.replace('/', '__')}.json"
