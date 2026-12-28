@@ -53,6 +53,7 @@ BOOLEANS = {
     "favorites_first": "Favoris en premier dans la bibliothèque",
     "mascot_animations": "Animations des mascottes",
     "sound_effects": "Effets sonores des mascottes",
+    "usage_statistics": "Compteurs d'usage locaux",
 }
 INTEGERS = {"sound_volume": ("Volume des effets sonores", 0, 100)}  # name -> (label, minimum, maximum)
 LISTS = ("favorites", "app_order")

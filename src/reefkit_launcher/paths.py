@@ -101,6 +101,11 @@ class AppPaths:
         return self.home / "state.json"
 
     @property
+    def usage_file(self) -> Path:
+        """The local usage counters (numbers only, never sent anywhere), see core/usage.py."""
+        return self.home / "usage.json"
+
+    @property
     def developer_file(self) -> Path:
         """Optional developer configuration (private test-build repositories). Never bundled, never a token."""
         return self.home / "developer.json"

@@ -116,6 +116,7 @@ class Settings:
     mascot_animations: bool = True  # a click on a mascot plays its animation
     sound_effects: bool = True  # the mascots' sounds
     sound_volume: int = 100  # 0-100, ReefKit's own effects only: the Windows volume is never touched
+    usage_statistics: bool = True  # count what ReefKit does in usage.json (local only, see core/usage.py)
 
     @classmethod
     def load(cls, path: Path) -> Settings:
