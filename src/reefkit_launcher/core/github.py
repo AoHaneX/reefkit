@@ -24,6 +24,7 @@ API_HEADERS = {
 }
 # A release list of 100 entries with long notes stays far below this; anything larger is refused unread.
 MAX_API_RESPONSE = 16 * 1024 * 1024
+HISTORY_SCHEMA = 2  # 2: every history entry carries the files of its release
 
 
 class GitHubError(Exception):
@@ -84,20 +85,8 @@ class ReleaseInfo:
         return {asset.name for asset in self.assets}
 
 
-def parse_release(data: Any, repository: str) -> ReleaseInfo:
-    """Turn a GitHub release object into :class:`ReleaseInfo`; reject drafts and foreign download URLs."""
-    if not isinstance(data, dict):
-        raise InvalidResponse("release: object expected")
-    try:
-        tag = str(data["tag_name"])
-        raw_assets = data.get("assets") or []
-    except KeyError as error:
-        raise InvalidResponse(f"release: missing {error}") from error
-    if data.get("draft"):
-        raise InvalidResponse("release: drafts are never used")
-    version = versions.version_from_tag(tag)
-    if version is None:
-        raise InvalidResponse(f"release: tag {tag!r} is not vMAJOR.MINOR.PATCH")
+def parse_assets(raw_assets: Any, repository: str) -> list[AssetInfo]:
+    """The files of a release; one that is not served from this repository's own release URLs is dropped."""
     prefix = f"https://github.com/{repository}/releases/download/".lower()
     assets = []
     for raw in raw_assets:
@@ -120,6 +109,24 @@ def parse_release(data: Any, repository: str) -> ReleaseInfo:
                 content_type=str(raw.get("content_type") or ""),
             )
         )
+    return assets
+
+
+def parse_release(data: Any, repository: str) -> ReleaseInfo:
+    """Turn a GitHub release object into :class:`ReleaseInfo`; reject drafts and foreign download URLs."""
+    if not isinstance(data, dict):
+        raise InvalidResponse("release: object expected")
+    try:
+        tag = str(data["tag_name"])
+        raw_assets = data.get("assets") or []
+    except KeyError as error:
+        raise InvalidResponse(f"release: missing {error}") from error
+    if data.get("draft"):
+        raise InvalidResponse("release: drafts are never used")
+    version = versions.version_from_tag(tag)
+    if version is None:
+        raise InvalidResponse(f"release: tag {tag!r} is not vMAJOR.MINOR.PATCH")
+    assets = parse_assets(raw_assets, repository)
     return ReleaseInfo(
         tag=tag,
         version=version,
@@ -295,6 +302,29 @@ class GitHubClient:
 
     # --- full history (patch notes of every release) ----------------------------------------------------
 
+    def find_release(self, repository: str, version: str) -> ReleaseInfo | None:
+        """The official release of exactly ``version``, with its files; ``None`` when it no longer exists.
+
+        The cached history answers first; one that does not know the version (or predates the files) is fetched
+        again. Pre-releases and odd tags are never returned.
+        """
+        wanted = versions.parse(version)
+        if wanted is None:
+            return None
+
+        def lookup(entries: list[HistoryEntry]) -> ReleaseInfo | None:
+            return next(
+                (
+                    release
+                    for entry in entries
+                    if versions.parse(entry.version) == wanted and (release := entry.release()) is not None
+                ),
+                None,
+            )
+
+        cached = self.cached_history(repository)
+        return (lookup(cached.entries) if cached else None) or lookup(self.fetch_history(repository).entries)
+
     def _history_file(self, repository: str) -> Path:
         return self.cache_dir.parent / "history" / f"{repository.replace('/', '__')}.json"
 
@@ -302,14 +332,19 @@ class GitHubClient:
         """The last history fetched, readable offline."""
         try:
             data = json.loads(self._history_file(repository).read_text(encoding="utf-8"))
-            entries = sort_history([HistoryEntry(**entry) for entry in data["entries"]])
+            entries = sort_history([_history_from_dict(entry) for entry in data["entries"]])
             return HistoryResult(entries, True, float(data["fetched_at"]))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
     def _store_history(self, repository: str, etag: str | None, entries: list[HistoryEntry]) -> None:
         path = self._history_file(repository)
-        payload = {"etag": etag, "fetched_at": self.clock(), "entries": _history_to_dict(entries)}
+        payload = {
+            "etag": etag,
+            "schema": HISTORY_SCHEMA,
+            "fetched_at": self.clock(),
+            "entries": _history_to_dict(entries),
+        }
         _write_cache(path, payload)
 
     def fetch_history(self, repository: str) -> HistoryResult:
@@ -317,7 +352,9 @@ class GitHubClient:
         cached = self.cached_history(repository)
         etag = None
         with contextlib.suppress(OSError, ValueError):
-            etag = json.loads(self._history_file(repository).read_text(encoding="utf-8")).get("etag")
+            saved = json.loads(self._history_file(repository).read_text(encoding="utf-8"))
+            # A history cached before the files were kept must be fetched again, whatever GitHub says about its ETag.
+            etag = saved.get("etag") if saved.get("schema") == HISTORY_SCHEMA else None
         url = f"{API}/repos/{repository}/releases?per_page=100"
         try:
             response = self._request(url, etag if cached else None)
@@ -333,7 +370,7 @@ class GitHubClient:
                 data = json.loads(_read_body(response))
             except (UnicodeDecodeError, json.JSONDecodeError) as error:
                 raise InvalidResponse("invalid JSON") from error
-            entries = parse_history(data)
+            entries = parse_history(data, repository)
             self._store_history(repository, response.header("ETag"), entries)
             log.info("github.history repo=%s releases=%d", repository, len(entries))
             return HistoryResult(entries, False, self.clock())
@@ -355,6 +392,17 @@ class HistoryEntry:
     body: str
     prerelease: bool
     html_url: str
+    # The files of that release (same rules as the latest one); empty for a history cached by ReefKit 1.3.0.
+    assets: tuple[AssetInfo, ...] = ()
+
+    def release(self) -> ReleaseInfo | None:
+        """An official release ReefKit may install from: a strict ``vX.Y.Z`` tag, not a pre-release, with files."""
+        version = versions.version_from_tag(self.tag)
+        if version is None or self.prerelease or not self.assets:
+            return None
+        return ReleaseInfo(
+            self.tag, version, self.name, self.body, self.published_at, self.html_url, self.prerelease, self.assets
+        )
 
 
 @dataclass
@@ -373,8 +421,11 @@ def history_version(tag: str) -> str | None:
     return candidate if versions.parse(candidate) is not None else None
 
 
-def parse_history(data: Any) -> list[HistoryEntry]:
-    """Published releases of a ``/releases`` list, newest version first (drafts and odd tags skipped)."""
+def parse_history(data: Any, repository: str | None = None) -> list[HistoryEntry]:
+    """Published releases of a ``/releases`` list, newest version first (drafts and odd tags skipped).
+
+    With ``repository`` the files of each release are kept too (what installing an older version needs).
+    """
     if not isinstance(data, list):
         raise InvalidResponse("releases: list expected")
     entries = []
@@ -386,6 +437,10 @@ def parse_history(data: Any) -> list[HistoryEntry]:
         if version is None:
             continue
         url = str(item.get("html_url") or "")
+        try:
+            assets = tuple(parse_assets(item.get("assets") or [], repository)) if repository else ()
+        except (InvalidResponse, TypeError, ValueError):
+            assets = ()  # one odd file never hides the release from the list, it only cannot be installed
         entries.append(
             HistoryEntry(
                 version=version,
@@ -395,6 +450,7 @@ def parse_history(data: Any) -> list[HistoryEntry]:
                 body=str(item.get("body") or ""),
                 prerelease=bool(item.get("prerelease")),
                 html_url=url if url.startswith("https://github.com/") else "",
+                assets=assets,
             )
         )
     return sort_history(entries)
@@ -408,6 +464,10 @@ def sort_history(entries: list[HistoryEntry]) -> list[HistoryEntry]:
 
 def _history_to_dict(entries: list[HistoryEntry]) -> list[dict[str, Any]]:
     return [asdict(entry) for entry in entries]
+
+
+def _history_from_dict(data: dict[str, Any]) -> HistoryEntry:
+    return HistoryEntry(**{**data, "assets": tuple(AssetInfo(**asset) for asset in data.get("assets") or [])})
 
 
 def pick_release(data: Any, repository: str) -> ReleaseInfo:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import stat
 import zipfile
@@ -102,3 +103,53 @@ def extract(
     except BaseException:
         shutil.rmtree(destination, ignore_errors=True)
         raise
+
+
+def _digest(stream) -> str:
+    digest = hashlib.sha256()
+    while chunk := stream.read(1024 * 1024):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def differences(
+    zip_path: Path,
+    folder: Path,
+    cancelled: Callable[[], bool] = lambda: False,
+    progress: Callable[[int, int], None] | None = None,
+) -> tuple[int, list[str]]:
+    """Compare every file of a (verified) archive with the same file under ``folder``; nothing is written.
+
+    Returns how many files were compared and the names of those that are missing or different (size, then
+    SHA-256). A link or junction under ``folder`` is never followed: whatever it leads to outside the folder
+    counts as different, and is never read. Extra files in ``folder`` are not reported.
+    """
+    root = folder.resolve()
+    compared, different = 0, []
+    with zipfile.ZipFile(zip_path) as archive:
+        entries = inspect(archive)
+        total = sum(info.file_size for info in entries) or 1
+        done = 0
+        for info in entries:
+            if cancelled():
+                raise InterruptedError("comparaison annulée")
+            if info.is_dir():
+                continue
+            compared += 1
+            if not _same_file(archive, info, root, root / _member_path(info.filename)):
+                different.append(info.filename)
+            done += info.file_size
+            if progress:
+                progress(done, total)
+    return compared, different
+
+
+def _same_file(archive: zipfile.ZipFile, info: zipfile.ZipInfo, root: Path, target: Path) -> bool:
+    try:
+        real = target.resolve(strict=True)
+        if not real.is_relative_to(root) or not real.is_file() or real.stat().st_size != info.file_size:
+            return False
+        with archive.open(info) as expected, open(real, "rb") as found:
+            return _digest(expected) == _digest(found)
+    except OSError:
+        return False

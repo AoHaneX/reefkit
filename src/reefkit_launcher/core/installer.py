@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from reefkit_launcher.core import archive, stable_path, windows
+from reefkit_launcher.core import archive, stable_path, versions, windows
 from reefkit_launcher.core.catalog import AppEntry
 from reefkit_launcher.core.detection import Installation, Probes, detect
 from reefkit_launcher.core.downloader import (
@@ -71,6 +71,14 @@ class AppBusy(InstallError):
     """Another operation already runs on this application."""
 
 
+class VersionUnavailable(InstallError):
+    """The exact version cannot be fetched again (release removed, no matching file, nothing to verify it with)."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(f"La version {version} n'est plus disponible en téléchargement vérifiable.")
+        self.version = version
+
+
 class AppRunning(InstallError):
     def __init__(self, processes: list[Path]) -> None:
         super().__init__("L'application est en cours d'utilisation. Fermez-la, puis réessayez.")
@@ -82,6 +90,25 @@ class Progress:
     stage: str  # download | verify | extract | install | done
     done: int = 0
     total: int = 0
+
+
+@dataclass(frozen=True)
+class RepairResult:
+    """What a repair found and did. ``compared`` is 0 for an Inno Setup copy: its files are not compared one by one."""
+
+    version: str
+    method: str  # files | installer
+    compared: int = 0
+    damaged: int = 0
+    repaired: bool = False
+
+    def describe(self, name: str) -> str:
+        """The result in plain words; it never claims more than was done."""
+        if self.method == "installer":
+            return f"{name} {self.version} réinstallée avec son installeur officiel (fichiers non comparés un à un)."
+        if self.repaired:
+            return f"{name} {self.version} réparée : {self.damaged} fichier(s) sur {self.compared} remplacé(s)."
+        return f"{name} {self.version} : les {self.compared} fichiers sont conformes au paquet officiel."
 
 
 ProgressCallback = Callable[[Progress], None]
@@ -301,6 +328,68 @@ class InstallManager:
             if package is not None:
                 package.unlink(missing_ok=True)
             self._release(app.id)
+
+    def repair(
+        self,
+        app: AppEntry,
+        current: Installation | None,
+        resolved: ResolvedRelease,
+        progress: ProgressCallback = lambda _p: None,
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> RepairResult:
+        """Put an installation back to the official files of its own version, leaving user data alone.
+
+        Only a copy ReefKit manages, on the public channel, and only the same version as the release given. A
+        portable copy is compared file by file with the official archive (downloaded and verified first) and is
+        only replaced if something is missing or different, through the usual swap that keeps the old folder
+        until the new one is in place. An Inno Setup copy has no per-file reference: its official installer of
+        that version is run again over it, which is what the installer does for an update.
+        """
+        if current is None or not current.managed or current.development:
+            raise InstallError("Cette installation n'est pas gérée par ReefKit : elle ne peut pas être réparée ici.")
+        installed = versions.parse(current.version)
+        if installed is None or installed != versions.parse(resolved.version):
+            raise InstallError("La version installée n'est pas celle de la release proposée.")
+        if current.kind == "installer":
+            self.install_with_installer(app, resolved, current, progress, cancelled)
+            return RepairResult(resolved.version, "installer", repaired=True)
+        asset = resolved.portable
+        if asset is None:
+            raise VersionUnavailable(resolved.version)
+        if not current.directory.resolve().is_relative_to(self.versions_dir(app.id).resolve()):
+            raise InstallError("L'installation n'est pas dans le dossier de ReefKit : réparation refusée.")
+        if not app.is_tool:
+            self.ensure_not_running(current)
+        self._acquire(app.id)
+        package: Path | None = None
+        keep = False  # the package is the replacement when something is damaged, rubbish otherwise
+        try:
+            ensure_free_space(self.apps_root, asset.size * 3)
+            package = self.download_release_asset(resolved, asset, progress, cancelled)
+            progress(Progress("compare"))
+            try:
+                compared, different = archive.differences(
+                    package, current.directory, cancelled, lambda d, t: progress(Progress("compare", d, t))
+                )
+            except archive.UnsafeArchive as error:
+                raise InstallError(f"Archive refusée : {error}") from error
+            except InterruptedError as error:
+                raise InstallCancelled() from error
+            if not different:
+                progress(Progress("done"))
+                log.info("repair.intact app=%s version=%s files=%d", app.id, resolved.version, compared)
+                return RepairResult(resolved.version, "files", compared)
+            keep = True
+        finally:
+            self._release(app.id)
+            if package is not None and not keep:
+                package.unlink(missing_ok=True)
+        try:  # the usual swap: the damaged folder is only removed once the new one is in place
+            self.install_portable(app, resolved, current, progress, cancelled, fetch=lambda *_: package)
+        finally:
+            package.unlink(missing_ok=True)
+        log.info("repair.done app=%s version=%s damaged=%d of %d", app.id, resolved.version, len(different), compared)
+        return RepairResult(resolved.version, "files", compared, len(different), repaired=True)
 
     def sync_stable_path(self, app: AppEntry, record: InstallRecord) -> None:
         """Point a tool's stable launch point at the version just made current."""

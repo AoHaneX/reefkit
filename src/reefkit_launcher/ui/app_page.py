@@ -49,6 +49,7 @@ STAGES = {
     "verify": "Vérification des empreintes…",
     "download": "Téléchargement",
     "extract": "Extraction de l'archive…",
+    "compare": "Comparaison avec le paquet officiel…",
     "install": "Installation…",
 }
 

@@ -28,6 +28,7 @@ MANAGE_ICONS = {
     "github": "github",
     "portfolio": "page",
     "mascot": "mascot",
+    "repair": "refresh",
     "uninstall": "trash",
 }
 
@@ -63,6 +64,7 @@ class AppActions(QObject):
         controller.close_failed.connect(self._close_failed)
         controller.uninstall_blocked.connect(self._uninstall_blocked)
         controller.history_loaded.connect(self._history_loaded)
+        controller.repair_unavailable.connect(self._repair_unavailable)
 
     # --- context menu ----------------------------------------------------------------------------------
 
@@ -108,6 +110,7 @@ class AppActions(QObject):
             has_repository=bool(view.app.repository),
             has_portfolio=bool(view.app.portfolio_url),
             uninstall_reason=self.controller.uninstall_reason(app_id) if installation else None,
+            repairable=self.controller.can_repair(app_id),
         )
         if not items:
             return None
@@ -212,6 +215,7 @@ class AppActions(QObject):
             "github": lambda: self.open_github(app_id),
             "portfolio": lambda: self.open_portfolio(app_id),
             "mascot": lambda: self.choose_mascot(app_id),
+            "repair": lambda: self.repair(app_id),
         }
         handler = handlers.get(key)
         if handler is not None:
@@ -250,6 +254,54 @@ class AppActions(QObject):
         ):
             return
         self.controller.install(app_id)
+
+    # --- repair ----------------------------------------------------------------------------------------------
+
+    def repair(self, app_id: str) -> None:
+        view, current = self.controller.view(app_id), self.controller.repair_target(app_id)
+        if view is None or current is None:
+            return
+        name = view.app.display_name
+        if not view.app.is_tool and self.controller.running_count(app_id):
+            dialogs.inform(self.window, f"Réparer {name}", f"{name} est ouverte : fermez-la, puis réessayez.")
+            return
+        data = ", ".join(location.content.lower() for location in view.app.user_data)
+        if dialogs.confirm(
+            self.window,
+            f"Réparer {name}",
+            f"Réparer {name} {current.version} ?",
+            "Réparer",
+            destructive=False,
+            details="ReefKit télécharge de nouveau le paquet officiel de cette version, vérifie son empreinte puis "
+            "le compare aux fichiers installés : seuls les fichiers abîmés ou manquants justifient un "
+            "remplacement. Vos données" + (f" ({data})" if data else "") + " ne sont pas touchées.",
+        ):
+            self.controller.repair(app_id)
+
+    def _repair_unavailable(self, app_id: str, version: str) -> None:
+        """The exact version is gone: say so, and only offer the newest compatible one (never install it unasked)."""
+        view = self.controller.view(app_id)
+        if view is None:
+            return
+        name, newest = view.app.display_name, view.resolved
+        if newest is None or newest.version == version:
+            dialogs.inform(
+                self.window,
+                f"Réparer {name}",
+                f"La version {version} de {name} n'est plus disponible en téléchargement vérifiable, "
+                "et aucune autre version compatible n'est proposée pour le moment.",
+            )
+            return
+        if dialogs.confirm(
+            self.window,
+            f"Réparer {name}",
+            f"La version {version} de {name} n'est plus disponible en téléchargement vérifiable.",
+            f"Installer la version {newest.version}",
+            destructive=False,
+            details=f"La version {newest.version} est la plus récente version compatible. Elle remplacera "
+            "l'installation actuelle ; vos données sont conservées. Rien n'est installé sans votre accord.",
+        ):
+            self.install(app_id)
 
     # --- closing running instances ---------------------------------------------------------------------
 
