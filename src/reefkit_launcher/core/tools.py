@@ -255,6 +255,32 @@ CONNECTORS = {
             "Ne rien lancer : c'est toujours vous qui démarrez l'automatisation.",
         ),
     ),
+    "manta-layers": ConnectorInfo(
+        "Manta Layers",
+        "Inspecter, aperçu et modifier vos projets à calques, et exporter les images, dans les dossiers autorisés.",
+        "Les dossiers que vous choisissez ; une modification se prépare d'abord et demande votre accord.",
+        "Faites retoucher et exporter vos projets Manta Layers par votre assistant grâce à ReefKit Tools.",
+        (
+            "Ouvrir un projet et lister ses calques.",
+            "Afficher l'aperçu d'un calque, d'une zone ou de l'image entière.",
+            "Préparer des modifications, que vous validez avant qu'elles soient appliquées.",
+            "Créer un projet et générer des variantes d'une composition.",
+            "Exporter le projet ou ses calques en images.",
+        ),
+    ),
+    "jellytimer": ConnectorInfo(
+        "JellyTimer",
+        "Lancer et suivre des minuteurs, alarmes, chronomètres et sessions Pomodoro depuis votre assistant.",
+        "Aucun dossier à choisir ; importer un son ou exporter demande un dossier autorisé.",
+        "Réglez vos minuteurs et vos alarmes avec votre assistant grâce à ReefKit Tools.",
+        (
+            "Démarrer, ajuster et arrêter des minuteurs.",
+            "Créer et modifier des alarmes.",
+            "Lancer un chronomètre, une session Pomodoro ou une sieste.",
+            "Gérer vos programmes et vos sons, consulter l'historique.",
+            "Demander confirmation avant toute modification de ce que vous avez enregistré.",
+        ),
+    ),
     "coralpick": ConnectorInfo(
         "CoralPick",
         "Extraire les couleurs d'une image, gérer vos palettes, vérifier un contraste et exporter un thème.",

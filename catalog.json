@@ -400,7 +400,7 @@
       ],
       "displayName": "OctoTap",
       "description": "Automatisation locale et contrôlable des clics et des touches, avec arrêt d'urgence.",
-      "status": "in-development",
+      "status": "available",
       "developmentBuilds": false,
       "icon": "octotap.png",
       "distribution": {
@@ -408,7 +408,7 @@
         "repository": "AoHaneX/octotap",
         "channel": "latest"
       },
-      "availableVersion": null,
+      "availableVersion": "1.0.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
@@ -467,7 +467,7 @@
       ],
       "displayName": "JellyTimer",
       "description": "Minuteurs, chronomètre, alarmes et sessions Pomodoro avec rappels de fin de session.",
-      "status": "in-development",
+      "status": "available",
       "developmentBuilds": false,
       "icon": "jellytimer.png",
       "distribution": {
@@ -475,7 +475,7 @@
         "repository": "AoHaneX/jellytimer",
         "channel": "latest"
       },
-      "availableVersion": null,
+      "availableVersion": "1.0.0",
       "platform": {
         "os": "windows",
         "arch": "x64",
@@ -543,7 +543,9 @@
       "compatibleApps": [
         "shrimpit",
         "octotap",
-        "coralpick"
+        "coralpick",
+        "manta-layers",
+        "jellytimer"
       ],
       "developmentBuilds": false,
       "distribution": {
