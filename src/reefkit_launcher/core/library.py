@@ -203,7 +203,7 @@ def secondary_actions(view: AppView) -> list[Action]:
 class MenuItem:
     """One entry of an application's context menu; ``key == "-"`` is a separator."""
 
-    key: str  # open | launch | install | update | close | history | mascot | uninstall | -
+    key: str  # open | launch | install | update | close | history | mascot | repair | uninstall | -
     label: str = ""
     enabled: bool = True
     tip: str = ""
@@ -258,6 +258,7 @@ def manage_items(
     has_repository: bool = True,
     uninstall_reason: str | None = None,
     has_portfolio: bool = False,
+    repairable: bool = False,
 ) -> list[MenuItem]:
     """The « ⋯ » menu of the details page: secondary actions only, impossible ones left out.
 
@@ -278,6 +279,8 @@ def manage_items(
     if has_portfolio:
         items.append(MenuItem("portfolio", "Voir la page du projet"))
     items.append(MenuItem("mascot", "Thème de la mascotte"))
+    if repairable:  # only for a copy ReefKit manages, see Controller.can_repair
+        items.append(MenuItem("repair", "Réparer l'installation", not busy, "Opération en cours" if busy else ""))
     if installation is not None and uninstall_reason is None:
         items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", not busy, "Opération en cours" if busy else "")]
     if view.app.is_tool:

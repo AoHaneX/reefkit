@@ -21,20 +21,28 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from reefkit_launcher import APP_NAME, LAUNCHER_REPOSITORY
 from reefkit_launcher.core import mascots, processes, reef_secrets, shortcuts, stable_path, versions, windows
 from reefkit_launcher.core.catalog import AppEntry, Catalog
-from reefkit_launcher.core.detection import Probes, detect, validate_manual_choice
+from reefkit_launcher.core.detection import Installation, Probes, detect, validate_manual_choice
 from reefkit_launcher.core.devaccess import DevAccessError, DeveloperAccess, DevRelease, DevSnapshot, GhCliProvider
 from reefkit_launcher.core.downloader import DownloadCancelled, Downloader
 from reefkit_launcher.core.github import AssetInfo, FetchResult, GitHubClient, HistoryResult, Offline, ReleaseInfo
 from reefkit_launcher.core.http import MAX_PARALLEL_REQUESTS, Transport, UrllibTransport
-from reefkit_launcher.core.installer import AppRunning, InstallCancelled, InstallError, InstallManager, Progress
+from reefkit_launcher.core.installer import (
+    AppRunning,
+    InstallCancelled,
+    InstallError,
+    InstallManager,
+    Progress,
+    RepairResult,
+    VersionUnavailable,
+)
 from reefkit_launcher.core.launching import LaunchError, launch
 from reefkit_launcher.core.library import AppView, Status, TaskState, grouped_order, ordered_ids
 from reefkit_launcher.core.mascots import MascotVariant
 from reefkit_launcher.core.processes import CloseResult, ProcessInfo, ProcessProbe
 from reefkit_launcher.core.remote_catalog import CatalogStore, RefreshOutcome, source_for
-from reefkit_launcher.core.resolver import ResolvedRelease, resolve
+from reefkit_launcher.core.resolver import ResolvedRelease, has_trusted_hash, resolve
 from reefkit_launcher.core.self_update import LauncherUpdate, find_update, prepare_update
-from reefkit_launcher.core.storage import DEVELOPMENT, InstallRecord, Settings, StateStore
+from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Settings, StateStore
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
@@ -90,6 +98,7 @@ class Controller(QObject):
     launcher_update_changed = Signal(object)
     launcher_download_changed = Signal()
     first_install = Signal(str, bool)  # app id installed for the first time, by an automatic task
+    repair_unavailable = Signal(str, str)  # app id, installed version that can no longer be fetched
 
     def __init__(
         self,
@@ -631,6 +640,85 @@ class Controller(QObject):
             return
         self._set(view.with_(task=None, error=user_message(error)))
         self.message.emit("error", f"{view.app.display_name} : {user_message(error)}")
+
+    # --- repair ----------------------------------------------------------------------------------------------
+
+    def repair_target(self, app_id: str) -> Installation | None:
+        """The copy a repair would work on: the detected one, or the one ReefKit recorded when its executable is gone.
+
+        A damaged copy is exactly the one detection no longer finds, so the record (portable, public channel) counts.
+        """
+        view = self.views.get(app_id)
+        if view is None:
+            return None
+        if view.installation is not None:
+            return view.installation
+        record = self.state.record(app_id)
+        if record and record.kind == "portable" and record.channel == STABLE and record.version:
+            return Installation("portable", Path(record.executable), record.version, Path(record.directory), "ReefKit")
+        return None
+
+    def can_repair(self, app_id: str) -> bool:
+        """The menu offers « Réparer » only for a copy ReefKit manages, of a published app and a known version."""
+        view, current = self.views.get(app_id), self.repair_target(app_id)
+        if view is None or current is None or not view.app.public_downloads or self.is_pc_copy(app_id):
+            return False
+        return current.managed and not current.development and versions.parse(current.version) is not None
+
+    def repair(self, app_id: str) -> None:
+        """Compare the installed version with its official package and replace what is damaged (worker thread).
+
+        The window asked first. Nothing runs if the application is open, another operation is under way, or the
+        exact version can no longer be downloaded and verified (``repair_unavailable``: the window offers the
+        newest compatible one, never installs it by itself).
+        """
+        view, current = self.views.get(app_id), self.repair_target(app_id)
+        if view is None or current is None or not self.can_repair(app_id) or app_id in self._tasks:
+            return
+        if self._cleaning:
+            self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
+            return
+        if not view.app.is_tool and self.installer.is_running(current.directory):
+            self.message.emit("error", f"{view.app.display_name} est ouverte : fermez-la, puis relancez la réparation.")
+            return
+        app, version, installer, github = view.app, current.version, self.installer, self.github
+        latest = view.release
+        known = latest if latest and versions.parse(latest.version) == versions.parse(version) else None
+
+        def work(report, cancelled):
+            release = known or github.find_release(app.repository, version)
+            resolved = resolve(app, release) if release else None
+            asset = resolved.asset_for("installer" if current.kind == "installer" else "portable") if resolved else None
+            if resolved is None or not has_trusted_hash(resolved, asset):
+                raise VersionUnavailable(version)
+            return installer.repair(app, current, resolved, report, cancelled)
+
+        def done(result: RepairResult) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(self._with_detection(latest.with_(task=None, error=None)))
+            self.views_changed.emit()
+            self.message.emit("info", result.describe(app.display_name))
+
+        def failed(error: BaseException) -> None:
+            self._tasks.pop(app_id, None)
+            latest = self.views.get(app_id)
+            if latest is not None:
+                self._set(latest.with_(task=None))
+            if isinstance(error, DownloadCancelled | InstallCancelled):
+                self.message.emit("info", f"{app.display_name} : réparation annulée.")
+            elif isinstance(error, VersionUnavailable):
+                self.repair_unavailable.emit(app_id, error.version)
+            elif isinstance(error, AppRunning):
+                self.message.emit("error", f"{app.display_name} est ouverte : fermez-la, puis relancez la réparation.")
+            else:
+                self.message.emit("error", f"{app.display_name} : {user_message(error)}")
+
+        self._set(view.with_(task=TaskState("verify"), error=None))
+        self._tasks[app_id] = self.runner.start(
+            work, done, failed, lambda progress: self._on_progress(app_id, progress)
+        )
 
     def cancel(self, app_id: str) -> None:
         task = self._tasks.get(app_id)

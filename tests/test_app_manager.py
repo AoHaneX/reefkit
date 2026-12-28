@@ -531,7 +531,7 @@ def test_uninstall_through_the_window_keeps_state_in_sync(mgr, transport, system
     page.show_app("shrimpit")
     assert page.manage_button.isVisibleTo(page) and page.primary.text() == "Lancer"
     manage = [a.data() for a in actions.build_manage_menu("shrimpit").actions() if a.data()]
-    assert manage == ["folder", "shortcut", "github", "portfolio", "mascot", "uninstall"]
+    assert manage == ["folder", "shortcut", "github", "portfolio", "mascot", "repair", "uninstall"]
 
     answers.append(False)  # cancelled: nothing happens
     actions.uninstall("shrimpit")

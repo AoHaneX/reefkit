@@ -63,6 +63,21 @@ def resolve(app: AppEntry, release: ReleaseInfo) -> ResolvedRelease | None:
     return None
 
 
+def has_trusted_hash(resolved: ResolvedRelease, asset: AssetInfo | None) -> bool:
+    """A reference exists to verify ``asset`` with (GitHub digest, checksums file, release notes); no network.
+
+    Installing, repairing or going back to a version all need one: without it ReefKit never downloads the file.
+    """
+    if asset is None:
+        return False
+    if asset.sha256:
+        return True
+    if resolved.integrity == "checksums-file":
+        return resolved.checksums is not None
+    noted = hashes_from_release_notes(resolved.release.body, asset.name)
+    return resolved.integrity == "release-notes" and noted is not None
+
+
 def parse_checksums_file(text: str) -> dict[str, str]:
     """``<sha256>  <name>`` lines (``*name`` for binary mode is accepted) -> {name: sha256}."""
     result = {}
