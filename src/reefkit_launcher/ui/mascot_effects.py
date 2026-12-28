@@ -545,25 +545,31 @@ class MascotLabel(Label):
         if variant_id != self._variant:
             self._cancel()
             self._variant = variant_id
-        interaction = interaction_for(variant_id)  # a refresh may bring a remote one for the same variant
-        if interaction != self._interaction:
-            self._next = 0  # a "sequence" starts again from its first movie
-        self._interaction = interaction
         self._still = pixmap
         self._large = large or pixmap  # what the swimming mascot is drawn from when it is huge
         if not self._busy:
             self.setPixmap(pixmap)
-        self.setCursor(Qt.CursorShape.PointingHandCursor if self._interaction else Qt.CursorShape.ArrowCursor)
+        self._resolve()
+
+    def _resolve(self) -> Interaction | None:
+        """What a click does now. Asked again at every click: a refresh of the remote animations reaches a mascot
+        that is already on screen (the logo of the sidebar is never set again) without waiting for a new picture."""
+        interaction = interaction_for(self._variant)
+        if interaction != self._interaction:
+            self._next = 0  # a "sequence" starts again from its first movie
+            self._interaction = interaction
+            self.setCursor(Qt.CursorShape.PointingHandCursor if interaction else Qt.CursorShape.ArrowCursor)
+        return interaction
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._interaction:
+        if event.button() == Qt.MouseButton.LeftButton and self._resolve():
             self.play()
             event.accept()
         else:
             super().mousePressEvent(event)
 
     def play(self) -> None:
-        interaction = self._interaction
+        interaction = self._resolve()
         if interaction is None or self._still.isNull():
             return
         hub.clicked.emit()
