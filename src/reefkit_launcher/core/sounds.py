@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import struct
 import wave
 from array import array
 from pathlib import Path
@@ -56,9 +57,9 @@ def scaled_copy(source: Path, volume: int, folder: Path) -> Path | None:
                 older.unlink()
         temporary = target.with_suffix(".tmp")
         with wave.open(str(temporary), "wb") as writer:
-            writer.setparams(params)
+            writer.setparams(params._replace(nframes=0))  # the header's count may lie: close() writes the real one
             writer.writeframes(scaled.tobytes())
         temporary.replace(target)
         return target
-    except (OSError, EOFError, wave.Error):
+    except (OSError, EOFError, wave.Error, struct.error):
         return None

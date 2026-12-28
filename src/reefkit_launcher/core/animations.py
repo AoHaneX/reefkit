@@ -148,6 +148,8 @@ def check_media(name: str, data: bytes) -> str | None:
             with wave.open(io.BytesIO(data)) as sound:
                 if sound.getcomptype() != "NONE" or sound.getnframes() <= 0:
                     return "son WAV illisible (PCM sans compression attendu)"
+                if sound.getnframes() * sound.getsampwidth() * sound.getnchannels() > len(data):
+                    return "son WAV tronqué ou à taille annoncée fausse"
         except (wave.Error, EOFError):
             return "ce n'est pas un WAV PCM"
         return None

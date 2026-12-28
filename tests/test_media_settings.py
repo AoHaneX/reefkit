@@ -95,6 +95,16 @@ def test_a_sound_that_cannot_be_scaled_is_silent_rather_than_louder_than_asked(t
         assert list(result.readframes(3)) == [128, 128 + int(127 * 0.25), 128 - int(128 * 0.25)]
 
 
+def test_a_sound_whose_header_announces_more_than_it_holds_is_still_scaled_to_what_it_holds(tmp_path):
+    source = write_wav(tmp_path / "lying.wav", array("h", [0, 20000, -20000, 1000]))
+    raw = bytearray(source.read_bytes())
+    start = raw.index(b"data") + 4
+    raw[start : start + 4] = (0xFFFFFFF0).to_bytes(4, "little")  # the size of the data chunk
+    source.write_bytes(bytes(raw))
+    quiet = sounds.scaled_copy(source, 50, tmp_path / "cache")
+    assert quiet is not None and peak(quiet) == pytest.approx(20000 * 0.25, rel=0.01)
+
+
 @windows_only
 def test_the_volume_applies_to_every_sound_played_and_zero_or_off_plays_nothing(quiet_playback, tmp_path):
     folder = tmp_path / "sounds"
