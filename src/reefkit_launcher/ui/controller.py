@@ -179,7 +179,9 @@ class Controller(QObject):
         self.offline = False
         self._cleaning = False
         self._measuring = False
+        self._measure_again = False  # asked for while a measure ran: its figures may already be out of date
         self.cache_usage: list[cache.Usage] | None = None  # None: not measured yet
+        self.cache_unmeasurable = False
         self._start_menu_busy = False
         self._start_menu_again = False
         self._timer = QTimer(self)
@@ -448,6 +450,10 @@ class Controller(QObject):
 
     def check_updates(self, manual: bool = True) -> None:
         if self._checking:
+            return
+        if self._cleaning:  # the cleaning task is emptying the folders a check writes to
+            if manual:
+                self.message.emit("error", "Nettoyage du cache en cours : réessayez dans un instant.")
             return
         self._checking = True
         self.checking_changed.emit(True)
@@ -1621,7 +1627,10 @@ class Controller(QObject):
 
     def refresh_cache_usage(self) -> None:
         """Measure the cache in a worker (it walks folders); ``cache_changed`` follows."""
-        if self._measuring or self._cleaning:
+        if self._cleaning:
+            return
+        if self._measuring:
+            self._measure_again = True
             return
         self._measuring = True
         paths = self.paths
@@ -1629,14 +1638,23 @@ class Controller(QObject):
         def work(report, cancelled):
             return cache.measure(paths)
 
-        def done(usage: list[cache.Usage]) -> None:
+        def ended() -> None:
             self._measuring = False
+            again, self._measure_again = self._measure_again, False
+            if again:
+                self.refresh_cache_usage()
+            else:
+                self.cache_changed.emit()
+
+        def done(usage: list[cache.Usage]) -> None:
             self.cache_usage = usage
-            self.cache_changed.emit()
+            self.cache_unmeasurable = False
+            ended()
 
         def failed(error: BaseException) -> None:
-            self._measuring = False
             log.warning("cache.measure_failed error=%s", error)
+            self.cache_unmeasurable = self.cache_usage is None
+            ended()
 
         self.runner.start(work, done, failed)
 
@@ -1645,6 +1663,9 @@ class Controller(QObject):
 
         See ``core/cache`` for what is never removed. Nothing is cleared during a check, a download or an
         installation: those are using these folders."""
+        if self._cleaning:
+            self.message.emit("info", "Nettoyage du cache déjà en cours.")
+            return
         if self.busy() or self.prepared_launcher:
             self.message.emit(
                 "error", "Nettoyage impossible pendant une vérification, un téléchargement ou une installation."
@@ -1670,6 +1691,7 @@ class Controller(QObject):
         def failed(error: BaseException) -> None:
             self._cleaning = False
             self.message.emit("error", user_message(error))
+            self.refresh_cache_usage()  # part of it may have been cleared before the failure
 
         self.runner.start(work, done, failed)
 
