@@ -91,6 +91,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 - Les animations de la mascotte sont attachées à la **variante** (`ui/mascot_effects.INTERACTIONS`) et non plus à
   l'application : la mascotte classique de Shrimp'It garde ses deux animations, une variante sans animation propre fait un tour sur elle-même ;
   changer de variante arrête proprement l'effet en cours (animation, minuteurs, surcouches, son).
+- **OctoTap** et **JellyTimer** (1.0.0) passent à « Disponible » dans le catalogue embarqué, avec leurs connecteurs pour
+  les assistants IA.
 - Paramètres → Stockage : « Nettoyer le cache » devient **« Vider le cache… »**, par catégories, avec la liste de ce
   qui est supprimé et de ce qui ne l'est jamais (voir « Ajouté »).
 - Les réglages de ReefKit sont désormais regroupés par thème dans Paramètres : Animations et sons, Mascotte de ReefKit,

@@ -33,7 +33,7 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 16 | Désactiver le démarrage dans le Gestionnaire des tâches, rouvrir Paramètres | La case reflète l'état réel et un message l'explique |
 | 17 | « Fermer réduit… » activé, fermer la fenêtre | ReefKit reste dans la zone de notification (message une seule fois) ; menu : Ouvrir, Vérifier, Quitter |
 | 18 | Installation automatique activée, une mise à jour disponible, application fermée | Installée sans intervention, notification « Mise à jour installée » |
-| 19 | Nettoyer le cache, Rétablir les paramètres par défaut (confirmation) | Cache vidé ; réglages par défaut ; démarrage avec Windows désactivé ; applications intactes |
+| 19 | « Vider le cache… » (choisir les catégories), Rétablir les paramètres par défaut (confirmation) | Cache vidé ; réglages par défaut ; démarrage avec Windows désactivé ; applications intactes |
 | 20 | Fermer puis rouvrir ReefKit | Taille de fenêtre, réglages, applications installées et versions conservés |
 | 21 | Désinstaller ReefKit (Paramètres Windows) | Entrée `Run` supprimée ; `%LOCALAPPDATA%\ReefKit` et les applications installées conservés |
 

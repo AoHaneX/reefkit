@@ -13,7 +13,7 @@
   "userData": [
     {
       "path": "%LOCALAPPDATA%\\ReefKit",
-      "content": "Réglages, état des installations, cache, journaux et copies portables des applications"
+      "content": "Réglages, état des installations (secrets débloqués compris), compteurs locaux (usage.json), sauvegardes avant un import de paramètres (backups), cache, journaux et copies portables des applications"
     },
     {
       "path": "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\ReefKit",
