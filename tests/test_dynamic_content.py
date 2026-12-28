@@ -2,7 +2,7 @@
 
 One scenario through the real controller and the three signed manifests (``catalog.json``, ``secrets.json``,
 ``animations.json``): an application, a description, mascot variants of an application and of ReefKit's own logo
-(Rifty), a code, a hidden application, an animation with its sound, then a change of each. The engine limits
+(Rift), a code, a hidden application, an animation with its sound, then a change of each. The engine limits
 (effects, validation, signature) are tested next to their code; this only proves the pieces work together.
 """
 
@@ -51,8 +51,8 @@ def publish_secrets(transport, revision: int, pictures: dict[str, bytes]) -> Non
         },
         "applications": [GHOST],
         "rewards": [
-            {"id": "mascot:reefkit/coral", "name": "Rifty corail", "icon": "rifty-coral.png", "free": True},
-            {"id": "mascot:reefkit/abyss", "name": "Rifty des abysses", "icon": "rifty-abyss.png"},
+            {"id": "mascot:reefkit/coral", "name": "Rift corail", "icon": "rift-coral.png", "free": True},
+            {"id": "mascot:reefkit/abyss", "name": "Rift des abysses", "icon": "rift-abyss.png"},
             {"id": "application:reef-ghost"},
         ],
         "codes": {"plongee": ["mascot:reefkit/abyss", "application:reef-ghost"]},
@@ -81,7 +81,7 @@ def test_content_is_added_then_changed_without_a_launcher_release(ctl, transport
     assert ctl.view("new-app") is None and [v.id for v in ctl.mascot_variants("reefkit")] == ["reefkit/default"]
 
     publish_catalog(transport, signed, catalog_data, revision=1, mascot=png(), etag='"e1"')
-    publish_secrets(transport, 1, {"rifty-coral.png": coral, "rifty-abyss.png": abyss})
+    publish_secrets(transport, 1, {"rift-coral.png": coral, "rift-abyss.png": abyss})
     publish_animations(transport, animations_manifest(files, behaviour), files)
     check(ctl)
 
@@ -92,10 +92,10 @@ def test_content_is_added_then_changed_without_a_launcher_release(ctl, transport
         "Compresser des images",
         "Convertir en WebP",
     )
-    # a free Rifty variant now, another one behind its code, with the application that code reveals
+    # a free Rift variant now, another one behind its code, with the application that code reveals
     assert [v.id for v in ctl.mascot_variants("reefkit")] == ["reefkit/default", "reefkit/coral"]
     assert ctl.has_hidden_mascots("reefkit") and ctl.view("reef-ghost") is None
-    assert ctl.set_mascot("reefkit", "reefkit/coral") and widgets.icon_image("rifty-coral.png") is not None
+    assert ctl.set_mascot("reefkit", "reefkit/coral") and widgets.icon_image("rift-coral.png") is not None
     # a movie and its sound for that variant
     own = mascot_effects.interaction_for("reefkit/coral")
     assert own.effect == "movie" and own.movies[0][0].endswith("coral.webp") and own.sound.endswith("pop.wav")
@@ -120,12 +120,12 @@ def test_content_is_added_then_changed_without_a_launcher_release(ctl, transport
     ctl.launcher_mascot_changed.connect(lambda: redraws.append(1))
     bigger = png(32, 32)
     publish_catalog(transport, signed, catalog_data, revision=2, mascot=png(), etag='"e2"')
-    publish_secrets(transport, 2, {"rifty-coral.png": bigger, "rifty-abyss.png": abyss})
+    publish_secrets(transport, 2, {"rift-coral.png": bigger, "rift-abyss.png": abyss})
     longer = {"reefkit/coral": {**behaviour["reefkit/coral"], "movies": [{"file": "coral.webp", "ms": 4000}]}}
     publish_animations(transport, animations_manifest(files, longer, revision=2), files)
     check(ctl)
     assert ctl.view("shrimpit").app.description.endswith("révision 2.")
-    assert widgets.icon_image("rifty-coral.png").width() == 32 and redraws  # the logo is drawn again
+    assert widgets.icon_image("rift-coral.png").width() == 32 and redraws  # the logo is drawn again
     assert mascot_effects.interaction_for("reefkit/coral").movies[0][1] == 4000
 
 

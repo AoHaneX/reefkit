@@ -116,7 +116,7 @@ class Controller(QObject):
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     favorites_changed = Signal()  # a star was added or removed, or « favourites first » was switched
-    launcher_mascot_changed = Signal()  # the mascot of the logo (Rifty) was changed, or the one chosen is gone
+    launcher_mascot_changed = Signal()  # the mascot of the logo (Rift) was changed, or the one chosen is gone
     cache_changed = Signal()  # the cache was measured or cleared: ``cache_usage`` is up to date
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
     catalog_changed = Signal()  # a catalogue was adopted, or its status (source, date, last error) moved
@@ -368,7 +368,7 @@ class Controller(QObject):
         return bool(owner) and mascots.has_hidden(owner, self.secrets, self.state.state.unlocked)
 
     def launcher_mascot(self) -> MascotVariant:
-        """The mascot of the logo in the sidebar (Rifty unless the user chose another one that is available)."""
+        """The mascot of the logo in the sidebar (Rift unless the user chose another one that is available)."""
         return self.mascot_of(mascots.launcher_entry())
 
     def set_mascot(self, app_id: str, variant_id: str | None) -> bool:

@@ -205,7 +205,7 @@ dossier 1.3.0, chaîne dynamique complète avec de faux manifestes signés. À f
    supprimé et ce qui ne l'est jamais ; après le nettoyage, applications, favoris, déblocages, catalogue, sauvegardes et
    versions précédentes sont intacts, et les images distantes se retéléchargent à la vérification suivante. Refusé pendant
    une installation.
-10. **Rifty** : Paramètres → Mascotte de ReefKit : l'officielle est choisie, la galerie indique qu'il peut en rester
+10. **Rift** : Paramètres → Mascotte de ReefKit : l'officielle est choisie, la galerie indique qu'il peut en rester
     d'autres seulement s'il en existe ; avec une variante publiée, l'aperçu, « Appliquer » et « Revenir à l'officielle »
     changent le logo à l'instant ; le clic sur le logo vérifie toujours les mises à jour ; l'icône de la fenêtre et de la
     zone de notification ne change pas.
@@ -213,7 +213,7 @@ dossier 1.3.0, chaîne dynamique complète avec de faux manifestes signés. À f
     récif » ; les lancements, installations et clics de mascotte y montent ; couper la case arrête le comptage ;
     « Réinitialiser » remet à zéro sans toucher aux réglages ni aux déblocages ; aucun trafic réseau n'est causé par ces
     compteurs.
-12. **Contenu dynamique** : publier sur `reefkit-catalog` une description modifiée, une variante de Rifty et une
+12. **Contenu dynamique** : publier sur `reefkit-catalog` une description modifiée, une variante de Rift et une
     animation pour elle ; relancer une vérification : tout apparaît sans redémarrer ReefKit, hors ligne aussi après
     un redémarrage ; une signature invalide ou un fichier altéré est refusé sans rien perdre.
 13. **Arrêt propre** : quitter pendant une vérification, puis pendant un nettoyage du cache : pas de processus

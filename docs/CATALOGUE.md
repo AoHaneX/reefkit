@@ -82,8 +82,8 @@ mascottes de Shrimp'It) et la complète avec la copie signée :
 ```
 
 - `rewards[].id` : `<type>:<nom>`, `mascot:<application>/<variante>` pour une mascotte (`default` est réservé à la mascotte
-  officielle). `reefkit` est un propriétaire à part : la mascotte du launcher lui-même (**Rifty**, le logo de la barre
-  latérale), qui n'est jamais une application du catalogue. `mascot:reefkit/neon` ajoute donc une variante de Rifty,
+  officielle). `reefkit` est un propriétaire à part : la mascotte du launcher lui-même (**Rift**, le logo de la barre
+  latérale), qui n'est jamais une application du catalogue. `mascot:reefkit/neon` ajoute donc une variante de Rift,
   avec les mêmes champs, le même code, la même carte et les mêmes animations (`reefkit/neon` dans `animations.json`) que
   n'importe quelle variante, sans nouvelle version de ReefKit. Types : `application`, `mascot`, `theme`, `background`, `easter_egg` ; un autre type est ignoré.
 - `mascot` : `name` et `icon` (PNG en minuscules) obligatoires, `free: true` pour l'offrir sans code ; `application` :
@@ -93,7 +93,7 @@ mascottes de Shrimp'It) et la complète avec la copie signée :
   (`#rrggbb`, remplace la couleur de la rareté) et `image` (PNG de `assets/cards/` du launcher ; sans elle, la carte
   montre la mascotte). Les images de carte ne sont pas téléchargées.
 - `officialNames` : le nom de la mascotte officielle d'une application (`"shrimpit": "Shrimpy classique"`), `reefkit` pour
-  Rifty (`"reefkit": "Rifty"`) ; la copie signée complète l'embarquée.
+  Rift (`"reefkit": "Rift"`) ; la copie signée complète l'embarquée.
 - `codes` : sans casse, 40 caractères au plus, chacun vers une ou plusieurs récompenses ; 200 récompenses et 200 codes
   au plus. Un code déjà publié ne se réutilise pas pour autre chose.
 - Un manifeste se suffit à lui-même : il complète le registre embarqué et remplace le manifeste signé précédent (il ne
@@ -166,7 +166,7 @@ existent.
 
 Avec les trois fichiers signés (`catalog.json`, `secrets.json`, `animations.json`) : ajouter une application, changer
 sa description, ses `features`, son statut ou sa note `news` ; ajouter ou modifier une mascotte, une variante d'une
-application ou de Rifty, un code, une application cachée ; ajouter ou modifier une animation WebP ou GIF, un son WAV,
+application ou de Rift, un code, une application cachée ; ajouter ou modifier une animation WebP ou GIF, un son WAV,
 sa durée, son ordre ou son plateau. Ce qui demande une version du launcher : un nouvel effet d'animation, un type de
 récompense avec un écran, une image de carte de déblocage, un nouveau champ du catalogue, un nouveau propriétaire
 GitHub autorisé. Le tableau complet est dans [ARCHITECTURE.md](ARCHITECTURE.md) (« Contenu dynamique »), et
