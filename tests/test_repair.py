@@ -1,13 +1,14 @@
 """Repair: compare an installed version with its official package, replace only what is damaged, lose nothing."""
 
 import _winapi
+import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from reefkit_launcher.core import archive
+from reefkit_launcher.core import archive, installer
 from reefkit_launcher.core.downloader import DownloadError
 from reefkit_launcher.core.github import API
 from reefkit_launcher.core.installer import InstallError, RepairResult
@@ -73,6 +74,55 @@ def test_files_the_user_added_to_the_version_folder_survive_a_repair(env):
     assert (fixed / "config.ini").read_text() == "mine"
     assert (fixed / "plugins" / "extra.dll").read_bytes() == b"extra"
     assert [p.name for p in fixed.parent.iterdir()] == ["1.1.0"]
+
+
+def test_a_folder_the_user_made_where_the_package_has_a_file_does_not_block_the_repair(env):
+    current = install(env)
+    Path(current.directory, "ShrimpIt.exe").unlink()
+    Path(current.directory, "ShrimpIt.exe").mkdir()  # a folder named like the official executable
+    Path(current.directory, "ShrimpIt.exe", "notes.txt").write_text("mine")
+    Path(current.directory, "config.ini").write_text("mine")
+    result = env.manager.repair(env.app, current, env.publish("1.1.0"))
+    assert result.repaired
+    fixed = Path(env.current().directory)
+    assert (fixed / "ShrimpIt.exe").read_bytes() == b"MZ-app"  # the official file wins
+    assert (fixed / "config.ini").read_text() == "mine"  # the rest of the user's files is still carried over
+
+
+def test_a_file_the_user_made_where_the_package_has_a_folder_does_not_block_the_repair(env):
+    current = install(env)
+    shutil.rmtree(Path(current.directory, "_internal"))
+    Path(current.directory, "_internal").write_text("not a folder")
+    result = env.manager.repair(env.app, current, env.publish("1.1.0"))
+    assert result.repaired
+    assert Path(env.current().directory, "_internal", "lib.dll").read_bytes() == b"dll"
+
+
+def refuse(*args, **kwargs):
+    raise PermissionError("denied")
+
+
+def test_a_user_file_is_copied_when_a_link_is_not_possible(env, monkeypatch):
+    current = install(env)
+    Path(current.directory, "config.ini").write_text("mine")
+    Path(current.directory, "_internal", "lib.dll").write_bytes(b"corrupted")
+    monkeypatch.setattr(installer.os, "link", refuse)
+    assert env.manager.repair(env.app, current, env.publish("1.1.0")).repaired
+    assert Path(env.current().directory, "config.ini").read_text() == "mine"
+
+
+def test_a_user_file_that_cannot_be_carried_over_stops_the_repair_before_anything_moves(env, monkeypatch):
+    current = install(env)
+    Path(current.directory, "config.ini").write_text("mine")
+    Path(current.directory, "_internal", "lib.dll").write_bytes(b"corrupted")
+    monkeypatch.setattr(installer.os, "link", refuse)
+    monkeypatch.setattr(installer.shutil, "copy2", refuse)
+    with pytest.raises(InstallError, match="Rien n'a été modifié"):
+        env.manager.repair(env.app, current, env.publish("1.1.0"))
+    assert Path(current.directory, "_internal", "lib.dll").read_bytes() == b"corrupted"  # left as it was
+    assert Path(current.directory, "config.ini").read_text() == "mine"
+    assert [p.name for p in Path(current.directory).parent.iterdir()] == ["1.1.0"]
+    assert not list((env.tmp / "Apps" / "shrimpit").glob(".staging-*"))
 
 
 def test_the_previous_version_stays_restorable_after_a_repair(env):
