@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from collections.abc import Callable
+
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -31,6 +34,8 @@ def _date(iso: str) -> str:
 class HistoryWindow(QDialog):
     """One window per application, reused: selecting a version only changes the reading pane."""
 
+    install_requested = Signal(str)  # a version the user asked to install (the controller checks it again)
+
     def __init__(self, display_name: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Historique — {display_name}")
@@ -39,6 +44,10 @@ class HistoryWindow(QDialog):
         self.entries: list[HistoryEntry] = []
         self.installed: str | None = None
         self.latest: str | None = None
+        self._result: HistoryResult | None = None
+        self._loading = False
+        # Says why a version cannot be installed (``""``: it can); set by the window that owns the application.
+        self.install_reason: Callable[[HistoryEntry], str] = lambda entry: "Installation impossible."
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
@@ -73,7 +82,14 @@ class HistoryWindow(QDialog):
         splitter.setSizes([220, 680])
         root.addWidget(splitter, 1)
         row = QHBoxLayout()
-        row.addStretch()
+        self.install_note = Label()
+        self.install_note.setObjectName("muted")
+        self.install_note.setWordWrap(True)
+        self.install_button = QPushButton("Installer cette version")
+        self.install_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.install_button.clicked.connect(lambda: self.install_requested.emit(self.current_version() or ""))
+        row.addWidget(self.install_note, 1)
+        row.addWidget(self.install_button)
         root.addLayout(row)
         self.set_result(None, loading=True)
 
@@ -83,6 +99,7 @@ class HistoryWindow(QDialog):
     def set_result(self, result: HistoryResult | None, loading: bool = False) -> None:
         """Show ``result`` (keeps the selected version when it still exists)."""
         selected = self.current_version()
+        self._result, self._loading = result, loading
         entries = result.entries if result else []
         self.entries = entries
         self.list.blockSignals(True)
@@ -107,6 +124,10 @@ class HistoryWindow(QDialog):
         else:
             self._clear_pane()
 
+    def refresh(self) -> None:
+        """Draw the list again (tags, install button) after the installed version changed."""
+        self.set_result(self._result, self._loading)
+
     def _label(self, entry: HistoryEntry) -> str:
         tags = []
         if self.installed and versions.parse(self.installed) == versions.parse(entry.version):
@@ -118,9 +139,15 @@ class HistoryWindow(QDialog):
             and versions.is_newer(entry.version, self.installed)
         ):
             tags.append("Disponible")
+        if entry.version == self.latest_stable():
+            tags.append("dernière stable")
         if entry.prerelease:
             tags.append("pré-version")
         return f"v{entry.version}" + (f"   · {' · '.join(tags)}" if tags else "")
+
+    def latest_stable(self) -> str | None:
+        """The highest version that is not a pre-release (entries come newest first)."""
+        return next((entry.version for entry in self.entries if not entry.prerelease), None)
 
     def current_version(self) -> str | None:
         item = self.list.currentItem()
@@ -130,6 +157,8 @@ class HistoryWindow(QDialog):
         self.title.setText("")
         self.meta.setText("")
         self.notes.set_markdown("")
+        self.install_button.setEnabled(False)
+        self.install_note.setText("")
 
     def _show_selected(self, current: QListWidgetItem | None, _previous=None) -> None:
         if current is None:
@@ -142,5 +171,15 @@ class HistoryWindow(QDialog):
         self.title.setText(
             f"Version {entry.version}" + (f" — {entry.name}" if entry.name not in (entry.tag, "") else "")
         )
-        self.meta.setText(f"Publiée le {_date(entry.published_at)}" + (" · pré-version" if entry.prerelease else ""))
+        facts = [f"Publiée le {_date(entry.published_at)}"]
+        if self.installed and versions.parse(self.installed) == versions.parse(entry.version):
+            facts.append("version actuelle")
+        if entry.version == self.latest_stable():
+            facts.append("dernière version stable")
+        if entry.prerelease:
+            facts.append("pré-version")
+        self.meta.setText(" · ".join(facts))
         self.notes.set_markdown(entry.body.strip() or "_Cette version n'a pas de notes de version._")
+        reason = self.install_reason(entry)
+        self.install_button.setEnabled(not reason)
+        self.install_note.setText(reason)
