@@ -200,7 +200,13 @@ class CatalogStore:
             return self._fetch(transport, source, offline, secrets)
         except Exception as error:  # network, JSON, signature, validation: never fatal
             log.warning("catalog.remote_rejected url=%s error=%s", source.url, error)
-            return RefreshOutcome(offline, error=str(error) or type(error).__name__, secrets=secrets)
+            changed = False
+            if not isinstance(error, NetworkError):  # refused, not unreachable: the signed secrets' pictures still come
+                try:
+                    changed = self._sync_icons(transport, source, offline, secrets)
+                except Exception as sync_error:  # never fatal
+                    log.warning("catalog.icons_failed error=%s", sync_error)
+            return RefreshOutcome(offline, changed=changed, error=str(error) or type(error).__name__, secrets=secrets)
 
     def _fetch(
         self, transport: Transport, source: CatalogSource, offline: Catalog, secrets: SecretBook
@@ -334,7 +340,8 @@ class CatalogStore:
             body = self._signed_body(transport, url)
             if body is None:  # nothing published: keep what is in use
                 return current
-            remote = parse_secrets(json.loads(body.decode("utf-8")), "remote", current)
+            # Against the bundled registry alone, as the cache is read at the next start: a manifest stands by itself.
+            remote = parse_secrets(json.loads(body.decode("utf-8")), "remote", self._bundled_secrets())
             if remote.minimum_launcher and versions.is_newer(remote.minimum_launcher, self.launcher_version):
                 raise Rejected(f"demande ReefKit {remote.minimum_launcher} ou plus récent")
             if remote.order < current.order:
@@ -451,6 +458,13 @@ class CatalogStore:
                 raise Rejected(f"plus ancien ({remote.updated}) que celui déjà connu ({known.updated})")
             if remote.updated > (self.today() + timedelta(days=1)).isoformat():
                 raise Rejected(f"daté du futur ({remote.updated})")
+            wanted = remote.needed()
+            base = url.rsplit("/", 1)[0] + "/assets/animations/"
+            self._sync_files(transport, base, wanted, self.animations_dir, check_media)
+            ready = usable(remote, self.animations_dir)
+            if known is not None and len(ready) < len(remote.interactions):
+                # Nothing is replaced until the new files are all there: the animations in use keep playing offline.
+                raise Rejected("fichiers manquants ou refusés, l'ancien manifeste reste en place")
             try:  # meta last: the copy counts as cached only once it matches its bytes
                 storage.write_bytes_atomic(self.animations_path, body)
                 storage.write_json_atomic(
@@ -458,11 +472,8 @@ class CatalogStore:
                 )
             except OSError as error:  # the manifest is valid: use it now, cache it next time
                 log.warning("animations.cache_write_failed error=%s", error)
-            wanted = remote.needed()
-            base = url.rsplit("/", 1)[0] + "/assets/animations/"
-            self._sync_files(transport, base, wanted, self.animations_dir, check_media)
             self._prune(self.animations_dir, wanted)
-            return usable(remote, self.animations_dir)
+            return ready
         except Exception as error:  # network, JSON, signature, validation: never fatal
             log.warning("animations.remote_rejected url=%s error=%s", url, error)
             return current

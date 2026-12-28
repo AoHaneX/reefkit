@@ -33,7 +33,7 @@ Côté launcher (`core/remote_catalog.py`), activé par défaut, désactivable d
 | Schéma | `catalogVersion` inconnu ou `minLauncherVersion` supérieur à la version du launcher : refusé, l'ancien catalogue reste ; les champs inconnus sont ignorés |
 | Cache | `%LOCALAPPDATA%\ReefKit\Cache\catalog\` : les octets signés (`catalog.json`), `meta.json` (adresse, ETag, SHA-256) et `icons/` ; écritures atomiques ; une copie altérée ou venue d'une autre adresse est ignorée |
 | Mascottes | `icons` du catalogue (nom, SHA-256, taille) : une mascotte n'est utilisée qu'après vérification de la taille, de l'empreinte, de l'en-tête PNG et des dimensions. Repli : mascotte embarquée, puis monogramme. Jamais de mascotte inventée |
-| Applications installées | retirée du catalogue en ligne, une application installée reste dans la bibliothèque (lancement, mise à jour, désinstallation) ; rien n'est désinstallé ni supprimé |
+| Applications installées | retirée du catalogue en ligne, une application installée reste dans la bibliothèque (lancement, mise à jour, désinstallation) ; rien n'est désinstallé ni supprimé. Une application **cachée** dont le manifeste n'est plus publié reste visible jusqu'au prochain démarrage seulement : ne retirer un manifeste qu'après avoir laissé le temps de désinstaller |
 
 Réglages (`settings.json`) : `official_catalog` (vrai par défaut), `remote_catalog_url` (avancé : un autre catalogue
 d'un dépôt AoHaneX public, **sans signature**, qui remplace l'officiel ; une adresse déjà saisie avant le catalogue en ligne est
@@ -57,9 +57,9 @@ mascottes de Shrimp'It) et la complète avec la copie signée :
 | Source | uniquement le catalogue officiel signé ; jamais avec une adresse de catalogue personnalisée |
 | Adoption | même signature Ed25519 (`TRUSTED_KEYS`), puis `parse_secrets` ; absent (404) : le registre en cours est conservé |
 | Régression | refusé s'il est plus ancien (`updated`, puis `revision`) que celui déjà connu, daté de plus d'un jour dans le futur, ou si `minLauncherVersion` dépasse la version du launcher |
-| Fusion | l'embarqué est complété, jamais réduit : la copie distante gagne sur le même identifiant ou code |
+| Fusion | l'embarqué est complété, jamais réduit : la copie distante gagne sur le même identifiant ou code. Le manifeste signé remplace le précédent : il doit être complet (voir plus bas) |
 | Cache | `Cache\catalog\secrets.json` + `secrets.meta.json` (SHA-256) ; copie altérée ignorée |
-| Images | `icons` (nom, SHA-256, taille) comme dans le catalogue, vérifiées une à une ; chargées avec une actualisation réussie du catalogue |
+| Images | `icons` (200 au plus ; nom, SHA-256, taille) comme dans le catalogue, vérifiées une à une ; chargées à chaque actualisation, y compris quand le catalogue du jour est refusé |
 
 ```json
 {
@@ -96,9 +96,11 @@ mascottes de Shrimp'It) et la complète avec la copie signée :
   Rifty (`"reefkit": "Rifty"`) ; la copie signée complète l'embarquée.
 - `codes` : sans casse, 40 caractères au plus, chacun vers une ou plusieurs récompenses ; 200 récompenses et 200 codes
   au plus. Un code déjà publié ne se réutilise pas pour autre chose.
-- Un manifeste peut n'ajouter que des `codes` vers des récompenses déjà connues du launcher (embarquées ou d'un
-  manifeste précédent) ; un code vers une récompense que personne ne définit refuse tout le manifeste. Redéfinir une
-  récompense ou un code existant le remplace (la copie signée gagne) : ne le faire que pour corriger.
+- Un manifeste se suffit à lui-même : il complète le registre embarqué et remplace le manifeste signé précédent (il ne
+  s'y ajoute pas). Il peut n'ajouter que des `codes` vers des récompenses embarquées ; un code vers une récompense que
+  ni le launcher ni ce manifeste ne définissent refuse tout le manifeste, y compris vers une récompense d'un manifeste
+  précédent : republier alors ses récompenses. Redéfinir une récompense ou un code embarqué le remplace (la copie
+  signée gagne) : ne le faire que pour corriger.
 - Les identifiants de récompense sont stables : ils sont mémorisés dans `state.json`, jamais le code saisi.
 
 Publication : l'outil de `reefkit-catalog` doit signer `secrets.json` comme `catalog.json` et publier ses images dans
@@ -146,7 +148,13 @@ si `minLauncherVersion` dépasse le launcher, absent (404) : le cache est conser
 
 Limites vérifiées par le launcher comme par `catalogtool.py` : 64 fichiers, 100 variantes ; WebP et GIF 4 Mio,
 PNG et WebP d'images 512 Kio, WAV 1 Mio ; 2048 px de côté au plus. Hors règles : le manifeste entier est refusé et
-l'ancien reste.
+l'ancien reste, y compris quand un seul fichier manque ou est refusé au téléchargement : rien n'est remplacé ni effacé
+avant que tous les nouveaux fichiers soient là. Pour changer un fichier, lui donner un nouveau nom (`…-2.webp`) : un
+même nom au contenu changé remplace l'ancien dès qu'il est téléchargé.
+
+Un launcher lit un manifeste en entier : une valeur qu'il ne connaît pas (version de schéma, rareté, extension de
+fichier) le fait refuser, et il garde l'ancien. Une nouveauté de ce genre ne s'adresse donc qu'aux launchers qui la
+lisent ; avec 1.4.0, publier des manifestes que 1.4.0 comprend.
 
 Côté launcher : voir « Animations distantes » dans [ARCHITECTURE.md](ARCHITECTURE.md). Les fichiers sont mis en
 cache (`Cache\catalog\animations\`) et seuls ceux qui manquent ou ont changé sont téléchargés ; une animation dont un fichier

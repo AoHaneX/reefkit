@@ -373,7 +373,24 @@ def test_a_corrupt_download_does_not_replace_the_good_cached_file(store, transpo
     transport.routes[FILES + "show.webp"] = response(200, better[:-3] + b"xyz")  # altered in transit
     outcome = store.refresh(transport)
     assert (store.animations_dir / "show.webp").read_bytes() == SHOW["show.webp"]
-    assert outcome.animations == {}  # the new manifest wants the new file; the old one is not another version of it
+    # the new manifest is not adopted without its file: the animation in use keeps playing, now and after a restart
+    assert set(outcome.animations) == {"sardiping/default"} and set(store.load_animations()) == {"sardiping/default"}
+    assert json.loads(store.animations_path.read_text(encoding="utf-8"))["revision"] == 1
+
+
+def test_a_renamed_file_that_cannot_be_downloaded_leaves_the_working_animation_alone_until_it_can(
+    store, transport, catalog_data
+):
+    adopt(store, transport, catalog_data)
+    renamed = {"show-2.webp": webp(90, 90)}
+    data = manifest(renamed, movie(file="show-2.webp"), revision=2)
+    publish_animations(transport, data, {})  # published, but its file does not answer yet
+    assert set(store.refresh(transport).animations) == {"sardiping/default"}
+    assert (store.animations_dir / "show.webp").is_file() and not (store.animations_dir / "show-2.webp").exists()
+    transport.routes[FILES + "show-2.webp"] = response(200, renamed["show-2.webp"])
+    outcome = store.refresh(transport)
+    assert outcome.animations["sardiping/default"].clips[0].file.endswith("show-2.webp")
+    assert sorted(p.name for p in store.animations_dir.iterdir()) == ["show-2.webp"]  # the old file goes with it
 
 
 def test_a_cached_file_altered_on_disk_is_never_played(store, transport, catalog_data):

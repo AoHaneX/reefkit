@@ -111,6 +111,8 @@ def test_an_unknown_code_changes_nothing_and_a_code_may_grant_several_rewards():
         {"updated": "2026-13-45"},  # not a real date
         {"rewards": [{"id": "mascot:shrimpit/neon\n", "name": "x", "icon": "a.png"}]},  # no trailing line break
         {"rewards": [{"id": "mascot:shrimpit/neon", "name": "x", "icon": "a.png\n"}]},
+        {"icons": {f"p{n}.png": {"sha256": "0" * 64, "size": 1} for n in range(201)}},  # a picture each to download
+        {"officialNames": {f"app-{n}": "Nom" for n in range(201)}},
     ],
 )
 def test_a_broken_manifest_is_refused_whole(bad):
@@ -588,6 +590,17 @@ def test_a_signed_manifest_completes_the_bundled_one_and_is_cached_for_offline_u
     assert offline.source == "cache" and "far" in offline.codes and offline.revision == 2
 
 
+def test_the_pictures_of_a_signed_manifest_come_even_when_the_catalogue_is_refused(store, transport):
+    raw = png()
+    publish(transport, newer(icons={"remote.png": {"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)}}))
+    serve(transport, {**remote_data(CATALOG_DATA, updated="2099-01-01"), "minLauncherVersion": "99.0.0"})
+    transport.routes[ASSETS + "remote.png"] = response(200, raw)
+    outcome = store.refresh(transport)
+    assert outcome.catalog.source != "remote" and outcome.error  # a catalogue for a newer launcher: kept out
+    assert outcome.secrets.source == "remote" and outcome.changed
+    assert (store.icons_dir / "remote.png").read_bytes() == raw  # but the manifest's mascot is not left without it
+
+
 @pytest.mark.parametrize(
     ("problem", "kwargs"),
     [
@@ -614,6 +627,20 @@ def test_a_signed_manifest_may_only_add_codes_for_rewards_the_launcher_already_k
     assert store.load_secrets().codes["again"] == ("mascot:shrimpit/neon",)  # and still valid from the cache
     publish(transport, manifest(revision=3, applications=[], rewards=[], codes={"x": ["mascot:shrimpit/nowhere"]}))
     assert store.refresh(transport).secrets.revision == 2  # a code for a reward nobody defines: refused whole
+
+
+def test_a_manifest_stands_by_itself_and_cannot_lean_on_the_previous_signed_one(store, transport):
+    publish(transport, newer())
+    transport.routes[remote_catalog.OFFICIAL_CATALOG_URL] = response(404)
+    assert store.refresh(transport).secrets.revision == 2
+    # Revision 3 only adds a code for the reward revision 2 defined: it would be refused at the next start (the cache
+    # is read against the bundled registry), so it is refused now, and both moments agree.
+    publish(transport, manifest(revision=3, applications=[], rewards=[], codes={"late": ["mascot:shrimpit/remote"]}))
+    outcome = store.refresh(transport)
+    assert outcome.secrets.revision == 2 and "late" not in outcome.secrets.codes and "far" in outcome.secrets.codes
+    assert store.load_secrets().revision == 2 and "far" in store.load_secrets().codes
+    publish(transport, newer(revision=3, codes={"late": ["mascot:shrimpit/remote"]}))  # complete: accepted
+    assert store.refresh(transport).secrets.revision == 3 and store.load_secrets().revision == 3
 
 
 def test_nothing_published_keeps_the_bundled_registry_and_an_altered_cache_is_dropped(store, transport):
