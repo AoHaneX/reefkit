@@ -578,6 +578,7 @@ class MascotLabel(Label):
             self.played.emit(OFF)  # still a click (the logo checks for updates)
             return
         effect = interaction.effect
+        started = True
         if effect == "punch":
             self._punch(interaction)  # fists stack: a new click always throws
         elif effect == "notes":
@@ -591,10 +592,11 @@ class MascotLabel(Label):
             self._do_swim()
             self._sound(interaction)
         elif effect == "movie":
-            self._do_movie(interaction)
+            started = self._do_movie(interaction)  # a file that does not decode is a click, not an animation
         else:
             return
-        hub.animated.emit()
+        if started:
+            hub.animated.emit()
         self.played.emit(effect)
 
     def _sound(self, interaction: Interaction) -> None:
@@ -663,14 +665,17 @@ class MascotLabel(Label):
         if not self._busy and not self._still.isNull():
             self.setPixmap(self._still)
 
-    def _do_movie(self, interaction: Interaction) -> None:
+    def _do_movie(self, interaction: Interaction) -> bool:
+        """Whether a movie really started."""
         if not interaction.movies:
-            return
+            return False
         movies = interaction.movies
         clip = movies[self._next % len(movies)] if interaction.mode == "sequence" else random.choice(movies)
-        if self._play_movie(*clip, interaction.stage):
-            self._next += 1
-            self._sound(interaction)
+        if not self._play_movie(*clip, interaction.stage):
+            return False
+        self._next += 1
+        self._sound(interaction)
+        return True
 
     def _blank(self) -> QPixmap:
         """A transparent picture of the mascot's size: the label shows it while an overlay draws the mascot."""
