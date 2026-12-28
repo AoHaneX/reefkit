@@ -59,6 +59,7 @@ class Usage:
         self.enabled = enabled  # off: nothing is counted (what was counted stays until it is reset)
         self._lock = threading.RLock()
         self._dirty = False
+        self._keep_file = False  # the file on disk is not ours to overwrite: unreadable, or from a newer ReefKit
         self._since = ""
         self._last_day = ""
         self._active_days = 0
@@ -109,6 +110,8 @@ class Usage:
         with self._lock:
             if not self._dirty:
                 return True
+            if self._keep_file:
+                return False  # counted in memory for this session; the numbers on disk are left as they were
             data = {
                 "schema": SCHEMA,
                 "since": self._since,
@@ -133,16 +136,20 @@ class Usage:
             self._counters = dict.fromkeys(COUNTERS, 0)
             self._launches = {}
             self._dirty = True
+            self._keep_file = False  # asked for: the file is rewritten empty
             return self.flush()
 
     def _load(self) -> None:
         try:
             data = read_json(self.path)
-        except OSError as error:  # locked or unreadable: start from nothing, the file is rewritten at the next flush
+        except OSError as error:  # locked or unreadable: count from nothing, but never overwrite what we could not read
             log.warning("usage.unreadable error=%s", error)
+            self._keep_file = True
             return
         if not isinstance(data, dict) or data.get("schema") != SCHEMA:
-            return  # missing, corrupt (set aside by read_json) or from a newer ReefKit: nothing is invented
+            # missing or corrupt (set aside by read_json): nothing is invented; a newer ReefKit's file is kept as is
+            self._keep_file = isinstance(data, dict) and type(data.get("schema")) is int and data["schema"] > SCHEMA
+            return
 
         def number(value: object) -> int | None:
             return min(value, MAX_VALUE) if type(value) is int and value >= 0 else None
