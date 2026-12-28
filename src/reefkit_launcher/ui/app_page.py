@@ -33,7 +33,16 @@ from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.markdown_view import MarkdownView
 from reefkit_launcher.ui.mascot_effects import MascotLabel
 from reefkit_launcher.ui.tool_panel import KIND_LABEL
-from reefkit_launcher.ui.widgets import STATUS_TONES, Chip, HelpBubble, Label, app_pixmap, line_icon, status_text
+from reefkit_launcher.ui.widgets import (
+    STATUS_TONES,
+    Chip,
+    FavoriteButton,
+    HelpBubble,
+    Label,
+    app_pixmap,
+    line_icon,
+    status_text,
+)
 from reefkit_launcher.ui.widgets import button as text_button
 
 STAGES = {
@@ -132,6 +141,13 @@ class AppPage(QWidget):
         self.name = Label()
         self.name.setObjectName("heroTitle")
         self.name.setWordWrap(True)
+        self.star = FavoriteButton(30)
+        self.star.toggled_by_user.connect(lambda: self.app_id and self.controller.toggle_favorite(self.app_id))
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+        title_row.addWidget(self.name, 0, Qt.AlignmentFlag.AlignVCenter)
+        title_row.addWidget(self.star, 0, Qt.AlignmentFlag.AlignVCenter)
+        title_row.addStretch()
         self.description = Label()
         self.description.setObjectName("muted")
         self.description.setWordWrap(True)
@@ -197,7 +213,7 @@ class AppPage(QWidget):
         self.lifecycle = Label()
         self.lifecycle.setObjectName("accent")
         self.lifecycle.setWordWrap(True)
-        info.addWidget(self.name)
+        info.addLayout(title_row)
         info.addWidget(self.description)
         info.addLayout(chips)
         info.addWidget(self.lifecycle)
@@ -402,6 +418,7 @@ class AppPage(QWidget):
         small = app_pixmap(app, 160, greyed=view.greyed, icon=view.mascot_icon)
         self.icon.set_mascot(small, view.mascot_id, app_pixmap(app, 256, greyed=view.greyed, icon=view.mascot_icon))
         self.name.setText(app.display_name)
+        self.star.set_favorite(view.favorite, app.display_name)
         self.description.setText(app.description or "Aucune description.")
         self.status_chip.setText(status_text(view))
         self.status_chip.set_tone(STATUS_TONES[view.status])

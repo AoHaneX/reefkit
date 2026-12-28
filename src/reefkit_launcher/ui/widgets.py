@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from functools import cache
 from pathlib import Path
 
@@ -328,6 +329,37 @@ class HelpBubble(QPushButton):
         self.popup = popup
 
 
+class FavoriteButton(QPushButton):
+    """The star of an application: empty while it is not a favourite, filled in brass gold once it is.
+
+    Drawn at runtime at twice its size, so it stays sharp at every Windows scale. It only says what was asked
+    (``toggled_by_user``): the controller decides, and the star follows the application's view.
+    """
+
+    toggled_by_user = Signal()
+
+    def __init__(self, size: int = 26, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("favoriteStar")
+        self.setFixedSize(size, size)
+        self.setIconSize(QSize(size - 8, size - 8))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._outline = line_icon("star", "text.secondary", 64)
+        self._filled = line_icon("star-filled", "decor.metal.brass", 64)
+        self.favorite = False
+        self.clicked.connect(self.toggled_by_user)
+        self.set_favorite(False)
+
+    def set_favorite(self, favorite: bool, name: str = "") -> None:
+        self.favorite = favorite
+        self.setIcon(self._filled if favorite else self._outline)
+        tip = "Retirer des favoris" if favorite else "Ajouter aux favoris"
+        tip += f" : {name}" if name else ""
+        self.setToolTip(tip)
+        self.setAccessibleName(tip)
+
+
 class Chip(Label):
     def __init__(self, text: str = "", tone: str = "", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
@@ -486,6 +518,20 @@ def _pictogram(name: str, colour: str, size: int) -> QPixmap:
         painter.drawRoundedRect(QRectF(7 * s, 4 * s, 18 * s, 24 * s), 3 * s, 3 * s)
         for y in (11, 16, 21):
             stroke((12, y), (20, y))
+    elif name in ("star", "star-filled"):  # five points: outer radius 13, inner 5.4, centred a little low
+        path = QPainterPath()
+        for index in range(10):
+            angle = -math.pi / 2 + index * math.pi / 5
+            radius = (13 if index % 2 == 0 else 5.4) * s
+            point = QPointF(16 * s + radius * math.cos(angle), 17 * s + radius * math.sin(angle))
+            if index == 0:
+                path.moveTo(point)
+            else:
+                path.lineTo(point)
+        path.closeSubpath()
+        if name == "star-filled":
+            painter.setBrush(theme.color(colour))
+        painter.drawPath(path)
     elif name == "refresh":
         painter.drawArc(QRectF(7 * s, 7 * s, 18 * s, 18 * s), 40 * 16, 300 * 16)
         stroke((23, 5), (23, 11), (17, 11))

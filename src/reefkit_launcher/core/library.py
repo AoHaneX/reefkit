@@ -33,6 +33,7 @@ class Filter(Enum):
     ALL = "Toutes"
     INSTALLED = "Installées"
     NOT_INSTALLED = "Non installées"
+    FAVORITES = "Favoris"
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class AppView:
     outside_sandbox: Installation | None = None
     # The mascot the user picked for this application (``None``: the official one, as in every older view).
     mascot: MascotVariant | None = None
+    favorite: bool = False  # starred by the user (kept even when the application is not installed)
 
     def with_(self, **changes: object) -> AppView:
         return replace(self, **changes)
@@ -329,16 +331,21 @@ def matches(view: AppView, query: str) -> bool:
     return needle in haystack or needle.replace(" ", "") in compact
 
 
-def apply_filter(views: Iterable[AppView], kind: Filter, query: str = "") -> list[AppView]:
+def apply_filter(
+    views: Iterable[AppView], kind: Filter, query: str = "", favorites_first: bool = False
+) -> list[AppView]:
     result = []
     for view in views:
         if kind is Filter.INSTALLED and not view.installed:
             continue
         if kind is Filter.NOT_INSTALLED and view.installed:
             continue
+        if kind is Filter.FAVORITES and not view.favorite:
+            continue
         if matches(view, query):
             result.append(view)
-    return sorted(result, key=lambda v: _fold(v.app.display_name))
+    # Alphabetical either way; « favorites first » only puts the starred ones in front of the rest.
+    return sorted(result, key=lambda v: (not (favorites_first and v.favorite), _fold(v.app.display_name)))
 
 
 def human_size(size: int | None) -> str:

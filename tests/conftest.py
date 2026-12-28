@@ -103,6 +103,38 @@ def test_catalogue(tmp_path_factory, monkeypatch):
     return path
 
 
+@pytest.fixture
+def launcher(qapp, tmp_path, transport):
+    """Controllers sharing one home folder: a second one is a restart, its settings are read back from the disk.
+
+    ``launcher()`` -> a controller on that home; ``launcher.paths`` is the home; every controller is shut down
+    after the test. No network (the scripted transport answers nothing) and no real installation is detected.
+    """
+    from reefkit_launcher.core.detection import Probes
+    from reefkit_launcher.core.storage import Settings
+    from reefkit_launcher.paths import AppPaths
+    from reefkit_launcher.ui.controller import Controller
+
+    probes = Probes(uninstall_entries=lambda a, k: [], file_version=lambda p: None, expand=lambda p: "Z:/none")
+    paths = AppPaths(tmp_path / "home")
+    paths.ensure()
+    started: list[Controller] = []
+
+    def build() -> Controller:
+        controller = Controller(paths, Settings.load(paths.settings_file), transport, probes)
+        controller.installer.running = lambda folder: []
+        started.append(controller)
+        return controller
+
+    build.paths = paths
+    yield build
+    for controller in started:
+        controller.shutdown()
+        controller.runner._graveyard.clear()
+        controller.deleteLater()
+    qapp.processEvents()
+
+
 @pytest.fixture(scope="session")
 def qapp():
     app = QApplication.instance() or QApplication([])
