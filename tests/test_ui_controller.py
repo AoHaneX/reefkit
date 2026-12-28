@@ -247,6 +247,7 @@ def test_main_window_navigation(ctl, transport):
         "coralpick",
         "octotap",
         "jellytimer",
+        "sardiping",
         "future-app",
     }
     window.library.open_app.emit("shrimpit")

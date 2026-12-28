@@ -93,6 +93,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   changer de variante arrête proprement l'effet en cours (animation, minuteurs, surcouches, son).
 - **OctoTap** et **JellyTimer** (1.0.0) passent à « Disponible » dans le catalogue embarqué, avec leurs connecteurs pour
   les assistants IA.
+- Le catalogue embarqué reprend le catalogue publié (révision 5 du 2026-12-27) : **SardiPing** 1.0.0 y figure, avec sa
+  mascotte, et une copie en ligne plus ancienne est refusée.
 - Paramètres → Stockage : « Nettoyer le cache » devient **« Vider le cache… »**, par catégories, avec la liste de ce
   qui est supprimé et de ce qui ne l'est jamais (voir « Ajouté »).
 - Les réglages de ReefKit sont désormais regroupés par thème dans Paramètres : Animations et sons, Mascotte de ReefKit,
