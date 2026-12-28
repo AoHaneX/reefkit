@@ -223,8 +223,11 @@ class Controller(QObject):
         return CatalogStore(bundled_catalog(), self.paths.cache, source, secrets_path=bundled_secrets())
 
     def _icons_dir(self) -> Path | None:
-        """Mascots downloaded with the catalogue in use; none when that catalogue is the bundled one."""
-        return self.catalog_store.icons_dir if self.catalog.source in ("cache", "remote") else None
+        """Mascots downloaded with the catalogue in use, or for the signed secrets; none when neither applies."""
+        signed_secrets = (
+            bool(self.secrets.icons) and self.catalog_store.source is not None and self.catalog_store.source.signed
+        )
+        return self.catalog_store.icons_dir if self.catalog.source in ("cache", "remote") or signed_secrets else None
 
     def _retain_installed(self, catalog: Catalog) -> Catalog:
         """Never hide an installed application because a catalogue no longer lists it (nothing is uninstalled)."""

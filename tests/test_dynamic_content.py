@@ -129,6 +129,22 @@ def test_content_is_added_then_changed_without_a_launcher_release(ctl, transport
     assert mascot_effects.interaction_for("reefkit/coral").movies[0][1] == 4000
 
 
+def test_the_pictures_of_the_signed_secrets_are_drawn_while_the_catalogue_in_use_is_the_bundled_one(
+    ctl,  # noqa: F811
+    transport,
+    signed,  # noqa: F811
+):
+    coral = png(16, 16)
+    transport.routes[OFFICIAL_CATALOG_URL] = response(500)  # the catalogue is refused: the bundled one stays
+    publish_secrets(transport, 1, {"rift-coral.png": coral})
+    assert widgets.icon_image("rift-coral.png") is None
+    check(ctl)
+    assert ctl.catalog.source == "bundled" and ctl.catalog_error
+    assert [v.id for v in ctl.mascot_variants("reefkit")] == ["reefkit/default", "reefkit/coral"]
+    image = widgets.icon_image("rift-coral.png")
+    assert image is not None and image.width() == 16  # downloaded, verified, and now used
+
+
 def test_a_refreshed_animation_reaches_a_mascot_already_on_screen(qapp):
     """The logo of the sidebar is drawn once: a click must use what the manifests say now, not what they said then."""
     host = QWidget()
