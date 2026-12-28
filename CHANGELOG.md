@@ -29,7 +29,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
   signé `animations.json` publié à côté du catalogue officiel, sans nouvelle version du launcher. Même signature et
   mêmes règles de régression que les secrets, fichiers vérifiés (SHA-256, taille, format, dimensions), mis en cache et
   téléchargés seulement s'ils manquent ou changent, utilisables hors ligne ; jamais de code ni de commande. Une
-  animation distante invalide ou absente laisse la variante à son effet embarqué (jamais à celui d'une autre variante).
+  animation distante invalide ou absente laisse la variante à son effet embarqué (jamais à celui d'une autre variante) ;
+  une mise à jour dont un fichier manque ou est refusé n'est pas adoptée, et l'ancienne animation continue de jouer.
   Une animation peut déborder de l'icône (plateau agrandi, option `stage`) et un son accompagner n'importe quel effet.
   Les anciennes versions ne demandent jamais ce fichier. Première animation : celle de **SardiPing** (`sardiping/default`).
 

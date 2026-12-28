@@ -242,6 +242,9 @@ def parse_secrets(data: Any, source: str = "bundled", known: SecretBook | None =
     if minimum and not (isinstance(minimum, str) and versions.is_strict(minimum)):
         problems.append("minLauncherVersion : MAJOR.MINOR.PATCH")
         minimum = ""
+    for key in ("icons", "applications", "officialNames"):  # every picture is downloaded: the lists are bounded
+        if isinstance(data.get(key), dict | list) and len(data[key]) > MAX_ENTRIES:
+            problems.append(f"{key} : {MAX_ENTRIES} entrées au plus")
     icons = parse_icons(data.get("icons", {}), problems)
     try:
         apps = {app.id: app for app in parse_applications(data.get("applications", []))}
