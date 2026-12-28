@@ -69,7 +69,7 @@ from reefkit_launcher.core.usage import Snapshot, Usage
 from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
 from reefkit_launcher.ui.mascot_effects import TEST_SOUND, hub, play_sound, set_playback, set_remote_interactions
 from reefkit_launcher.ui.tasks import Task, TaskRunner
-from reefkit_launcher.ui.widgets import set_remote_icons
+from reefkit_launcher.ui.widgets import icon_epoch, set_remote_icons
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +202,7 @@ class Controller(QObject):
             bin_root=paths.bin,
         )
         self.apply_media_settings()
-        self._launcher_shown = self.launcher_mascot()
+        self._launcher_shown = (self.launcher_mascot(), icon_epoch())
         self.rebuild_views()
         self.sync_news()
         self._usage_timer = QTimer(self)
@@ -392,7 +392,7 @@ class Controller(QObject):
             mascot = self.mascot_of(view.app)
             if mascot != view.mascot:
                 self.views[app_id] = view.with_(mascot=mascot)
-        launcher = self.launcher_mascot()
+        launcher = (self.launcher_mascot(), icon_epoch())  # a picture replaced under the same name counts too
         if launcher != self._launcher_shown:
             self._launcher_shown = launcher
             self.launcher_mascot_changed.emit()
