@@ -94,9 +94,11 @@ Une fois l'application installée, le bouton principal devient **Lancer**.
   (**Mettre à jour** la remet quand vous voulez). C'est impossible pour une copie du PC que ReefKit ne gère pas, une
   application ouverte ou une version dont aucune empreinte de confiance n'est publiée.
 - **Réparer** : le menu « ⋯ » d'une application installée par ReefKit propose **Réparer**. ReefKit télécharge de nouveau
-  le paquet officiel de la version installée, vérifie son empreinte et ne remplace que les fichiers abîmés ou manquants
-  (une copie posée par l'installeur Windows repasse par l'installeur officiel). Vos données et les fichiers que vous
-  avez ajoutés dans le dossier de l'application ne sont pas touchés.
+  le paquet officiel de la version installée, vérifie son empreinte puis le compare fichier par fichier : si rien n'est
+  abîmé ni manquant, rien ne change ; sinon le dossier de la version est remplacé par une copie neuve (une copie posée
+  par l'installeur Windows repasse par l'installeur officiel). Vos données et les fichiers que vous avez ajoutés dans
+  le dossier de l'application sont conservés ; un fichier de ce dossier qui porte le nom d'un fichier officiel est
+  remplacé par l'officiel.
 - **Fermer l'application** : quand elle est ouverte, une croix apparaît à côté de **Lancer**. ReefKit lui demande de
   se fermer normalement, comme si vous cliquiez sur sa croix, et vous laisse enregistrer votre travail. Il ne force la
   fermeture qu'après une seconde confirmation de votre part.
