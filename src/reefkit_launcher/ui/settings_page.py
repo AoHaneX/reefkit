@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -22,6 +24,7 @@ from PySide6.QtWidgets import (
 from reefkit_launcher import LAUNCHER_REPOSITORY, __version__
 from reefkit_launcher.core import windows
 from reefkit_launcher.core.catalog import LAUNCHER_PORTFOLIO_PAGE, portfolio_url
+from reefkit_launcher.core.preferences import BACKUP_FOLDER, PreferencesError
 from reefkit_launcher.core.reef_secrets import INVALID, MAX_CODE_LENGTH, NEW, Reward
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.controller import Controller
@@ -247,6 +250,26 @@ class SettingsPage(QWidget):
             box.addWidget(message)
         self.secret_rewards = QVBoxLayout()
         box.addLayout(self.secret_rewards)
+        root.addWidget(frame)
+
+        # Backup: the shareable preferences as a readable file.
+        frame, box = _section(
+            "Sauvegarde et restauration",
+            "Enregistrez vos préférences dans un fichier pour les retrouver sur un autre PC ou après une "
+            "réinstallation. Le fichier contient vos réglages généraux, vos favoris, l'ordre des applications et "
+            "les mascottes choisies ; il ne contient jamais de code, de déblocage, d'accès développeur, de "
+            "chemin local ni de cache, et l'importer n'installe ni ne lance rien.",
+        )
+        backup_row = QHBoxLayout()
+        export = QPushButton("Exporter mes paramètres…")
+        export.clicked.connect(self._export)
+        import_ = QPushButton("Importer des paramètres…")
+        import_.clicked.connect(self._import)
+        for button in (export, import_):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            backup_row.addWidget(button)
+        backup_row.addStretch()
+        box.addLayout(backup_row)
         root.addWidget(frame)
 
         # General.
@@ -556,6 +579,59 @@ class SettingsPage(QWidget):
     def _open(self, path) -> None:
         path.mkdir(parents=True, exist_ok=True)
         windows.open_folder(path)
+
+    def _export(self) -> None:
+        name, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter mes paramètres",
+            f"reefkit-parametres-{date.today().isoformat()}.json",
+            "Paramètres ReefKit (*.json)",
+        )
+        if not name:
+            return
+        problem = self.controller.export_preferences(Path(name))
+        if problem:
+            QMessageBox.warning(self, "Exporter mes paramètres", problem)
+        else:
+            QMessageBox.information(self, "Exporter mes paramètres", "Vos paramètres ont été exportés.")
+
+    def _import(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Importer des paramètres", "", "Paramètres ReefKit (*.json);;Tous les fichiers (*)"
+        )
+        if not name:
+            return
+        try:
+            plan = self.controller.prepare_import(Path(name))
+        except PreferencesError as error:
+            QMessageBox.warning(self, "Importer des paramètres", str(error))
+            return
+        notes = "\n".join(plan.ignored)
+        if plan.empty:
+            QMessageBox.information(
+                self,
+                "Importer des paramètres",
+                "Ce fichier ne change aucun de vos paramètres actuels." + (f"\n\n{notes}" if notes else ""),
+            )
+            return
+        lines = "\n".join(f"• {line}" for line in plan.changes)
+        backups = self.controller.paths.home / BACKUP_FOLDER
+        answer = QMessageBox.question(
+            self,
+            "Importer des paramètres",
+            f"Cette sauvegarde va modifier :\n\n{lines}\n\n"
+            + (f"{notes}\n\n" if notes else "")
+            + f"Vos paramètres actuels seront d'abord enregistrés dans « {backups} ». Appliquer ?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        problem = self.controller.apply_import(plan)
+        self.refresh()
+        self.settings_changed.emit()
+        if problem:
+            QMessageBox.warning(self, "Importer des paramètres", problem)
+        else:
+            QMessageBox.information(self, "Importer des paramètres", "Paramètres importés.")
 
     def _reset(self) -> None:
         answer = QMessageBox.question(

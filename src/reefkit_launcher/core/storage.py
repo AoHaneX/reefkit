@@ -250,6 +250,23 @@ class StateStore:
                 self.state.installs[app_id] = record
             self.save()
 
+    def choose_mascots(self, choices: dict[str, str | None]) -> None:
+        """Set several mascot choices with one write (``None``: back to the official one); a write that fails
+        leaves the choices as they were and raises ``OSError``."""
+        with self._lock:
+            before = dict(self.state.mascots)
+            for app_id, variant_id in choices.items():
+                if variant_id is None:
+                    self.state.mascots.pop(app_id, None)
+                else:
+                    self.state.mascots[app_id] = variant_id
+            try:
+                self.save()
+            except OSError:
+                self.state.mascots.clear()
+                self.state.mascots.update(before)
+                raise
+
     def mark(self, mapping: str, app_id: str, version: str | None) -> None:
         with self._lock:
             target: dict[str, str] = getattr(self.state, mapping)
