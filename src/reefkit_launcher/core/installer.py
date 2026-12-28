@@ -127,7 +127,10 @@ def _keep_added_files(old: Path, new: Path) -> None:
                 destination = new / source.relative_to(old)
                 if destination.exists() or destination.is_symlink() or _is_link(source):
                     continue
-                destination.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                except FileExistsError:
+                    continue  # the package has a file where the user made a folder: the official one wins
                 try:
                     os.link(source, destination)
                 except OSError:
