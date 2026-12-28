@@ -30,11 +30,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QObject,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QMouseEvent, QMovie, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from reefkit_launcher.core.animations import Behaviour
+from reefkit_launcher.core.sounds import scaled_copy
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui.widgets import Label
 
@@ -87,6 +100,8 @@ INTERACTIONS = {
     "squidlink/default": Interaction("movie", (("squidlink-electricity.webp", SPARKS_MS),)),
 }
 BASE_INTERACTION = Interaction("spin")  # what a variant does when nothing more specific is declared
+TEST_SOUND = "punch.wav"  # what « Tester le volume » plays
+OFF = "off"  # what ``MascotLabel.played`` says for a click while the animations are switched off
 _remote: dict[str, Interaction] = {}  # what the signed animations manifest declared, files verified (absolute paths)
 
 
@@ -99,6 +114,41 @@ def set_remote_interactions(behaviours: Mapping[str, Behaviour]) -> None:
         )
         for variant, b in behaviours.items()
     }
+
+
+@dataclass(frozen=True)
+class Playback:
+    """The user's choices about effects (Settings, « Animations et sons »); one set for the whole launcher."""
+
+    animations: bool = True  # a click plays the mascot's animation
+    sounds: bool = True
+    volume: int = 100  # percent of the Windows volume, which itself is never touched
+    folder: Path | None = None  # where the quieter copies of the sounds are kept (the launcher's cache)
+
+    @property
+    def audible(self) -> bool:
+        return self.sounds and self.volume > 0
+
+
+class _Hub(QObject):
+    changed = Signal()  # the playback choices changed: an effect or a sound in progress may have to stop
+
+
+_playback = Playback()
+hub = _Hub()
+
+
+def playback() -> Playback:
+    return _playback
+
+
+def set_playback(animations: bool, sounds: bool, volume: int, folder: Path | None = None) -> None:
+    """Apply the choices at once: what is playing and no longer allowed stops, nothing new starts."""
+    global _playback
+    _playback = Playback(animations, sounds, max(0, min(100, int(volume))), folder or _playback.folder)
+    if not _playback.audible:
+        stop_sound()
+    hub.changed.emit()
 
 
 def interaction_for(variant_id: str) -> Interaction | None:
@@ -114,13 +164,20 @@ def mascot_file(name: str) -> str:
 
 
 def play_sound(name: str) -> None:
-    """Fire and forget; a missing sound device must never break the window."""
-    if sys.platform != "win32":
+    """Fire and forget, at the chosen volume; a missing sound device must never break the window.
+
+    Nothing is read or decoded while the sounds are off (or at 0 %)."""
+    if sys.platform != "win32" or not _playback.audible:
         return  # shortcut: ReefKit is Windows-only, no sound elsewhere
     import winsound
 
+    path = Path(mascot_file(name))
+    if _playback.volume < 100:
+        path = scaled_copy(path, _playback.volume, _playback.folder or path.parent / ".quiet")
+        if path is None:
+            return  # a sound that cannot be made quieter is not played louder than asked
     with contextlib.suppress(OSError, RuntimeError):  # SND_ASYNC cannot play from memory: it needs the file on disk
-        winsound.PlaySound(mascot_file(name), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC)
 
 
 def stop_sound() -> None:
@@ -448,7 +505,7 @@ class StageOverlay(Label):
 class MascotLabel(Label):
     """The big mascot of a details page: a click plays the interaction of the variant shown, if it has one."""
 
-    played = Signal(str)  # the effect that started (for tests and for a future sound toggle)
+    played = Signal(str)  # the effect that started, or OFF for a click while the animations are off
 
     def __init__(self, **properties) -> None:
         super().__init__(**properties)
@@ -468,6 +525,14 @@ class MascotLabel(Label):
         self._movie_timer = QTimer(self, singleShot=True)  # ends the movie, whatever its file's own length says
         self._movie_timer.timeout.connect(self._stop)
         self._large = QPixmap()
+        hub.changed.connect(self._playback_changed)
+
+    def _playback_changed(self) -> None:
+        """A choice of « Animations et sons » changed: end what is no longer allowed, at once."""
+        if not _playback.animations:
+            self._cancel()
+            if not self._still.isNull():
+                self.setPixmap(self._still)
 
     def set_mascot(self, pixmap: QPixmap, variant_id: str, large: QPixmap | None = None) -> None:
         """Show ``pixmap`` as the resting picture of the mascot ``variant_id`` (``<app id>/<variant>``).
@@ -499,6 +564,10 @@ class MascotLabel(Label):
         interaction = self._interaction
         if interaction is None or self._still.isNull():
             return
+        if not _playback.animations:
+            self._sound(interaction)  # no timer, movie or overlay: the click only has its sound, if sounds are on
+            self.played.emit(OFF)  # still a click (the logo checks for updates)
+            return
         effect = interaction.effect
         if effect == "punch":
             self._punch(interaction)  # fists stack: a new click always throws
@@ -519,7 +588,7 @@ class MascotLabel(Label):
         self.played.emit(effect)
 
     def _sound(self, interaction: Interaction) -> None:
-        if interaction.sound:
+        if interaction.sound and _playback.audible:
             self._sounding = True
             play_sound(interaction.sound)
 

@@ -52,6 +52,24 @@ def fake_profile(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def quiet_playback(monkeypatch):
+    """No test makes a noise, and the « Animations et sons » choices of one test never reach the next.
+
+    Yields the sounds Windows was asked to play: ``(path, flags)``."""
+    import sys
+
+    from reefkit_launcher.ui import mascot_effects
+
+    asked: list[tuple] = []
+    if sys.platform == "win32":
+        import winsound
+
+        monkeypatch.setattr(winsound, "PlaySound", lambda *args: asked.append(args))
+    yield asked
+    mascot_effects._playback = mascot_effects.Playback()
+
+
+@pytest.fixture(autouse=True)
 def no_setup_request(monkeypatch):
     """A test never consumes the request a real installation left in the registry."""
     from reefkit_launcher.core import windows

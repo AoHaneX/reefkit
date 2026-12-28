@@ -243,6 +243,14 @@ QCheckBox::indicator:disabled {{ background: {c["button.disabled.background"]};
     border-color: {c["button.disabled.border"]}; }}
 QCheckBox::indicator:checked:disabled {{ background: {c["text.disabled"]}; }}
 QCheckBox:disabled {{ color: {c["text.disabled"]}; }}
+QSlider::groove:horizontal {{ height: 6px; border-radius: 3px; background: {c["progress.track"]}; }}
+QSlider::sub-page:horizontal {{ border-radius: 3px; background: {c["progress.fill"]}; }}
+QSlider::handle:horizontal {{ width: 16px; margin: -6px 0; border-radius: 8px; background: {c["text.primary"]};
+    border: 1px solid {c["border.focus"]}; }}
+QSlider::handle:horizontal:focus {{ border: 2px solid {c["border.focus"]}; }}
+QSlider::sub-page:horizontal:disabled {{ background: {c["text.disabled"]}; }}
+QSlider::handle:horizontal:disabled {{ background: {c["button.disabled.background"]};
+    border-color: {c["button.disabled.border"]}; }}
 
 QProgressBar {{ background: {c["progress.track"]}; border: 1px solid {c["border.input"]}; border-radius: 7px;
     min-height: 13px; max-height: 13px; text-align: center; color: transparent; }}

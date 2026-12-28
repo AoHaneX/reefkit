@@ -64,7 +64,7 @@ from reefkit_launcher.core.storage import DEVELOPMENT, STABLE, InstallRecord, Se
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.core.uninstall import Uninstaller, UninstallResult
 from reefkit_launcher.paths import AppPaths, bundled_catalog, bundled_secrets, is_frozen, is_sandbox, sandbox_isolated
-from reefkit_launcher.ui.mascot_effects import set_remote_interactions
+from reefkit_launcher.ui.mascot_effects import TEST_SOUND, play_sound, set_playback, set_remote_interactions
 from reefkit_launcher.ui.tasks import Task, TaskRunner
 from reefkit_launcher.ui.widgets import set_remote_icons
 
@@ -192,6 +192,7 @@ class Controller(QObject):
             logs=paths.logs,
             bin_root=paths.bin,
         )
+        self.apply_media_settings()
         self.rebuild_views()
 
     # --- catalogue and views -----------------------------------------------------------------------
@@ -1407,6 +1408,41 @@ class Controller(QObject):
         self.set_startup(False)
         self._reload_catalog()
         self.apply_periodic_setting()
+        self.apply_media_settings()
+
+    # --- mascot animations and sounds ---------------------------------------------------------------------
+
+    def apply_media_settings(self) -> None:
+        """Hand the saved choices to the effects (they are global to the launcher, see ``mascot_effects``)."""
+        settings = self.settings
+        set_playback(
+            settings.mascot_animations, settings.sound_effects, settings.sound_volume, self.paths.cache / "sounds"
+        )
+
+    def set_media_settings(
+        self, *, animations: bool | None = None, sounds: bool | None = None, volume: int | None = None
+    ) -> None:
+        """Change what is given (the others stay), save, and apply at once: nothing waits for a restart."""
+        settings = self.settings
+        if animations is not None:
+            settings.mascot_animations = animations
+        if sounds is not None:
+            settings.sound_effects = sounds
+        if volume is not None:
+            settings.sound_volume = max(0, min(100, int(volume)))
+        self.save_settings()
+        self.apply_media_settings()
+
+    def reset_media_settings(self) -> None:
+        defaults = Settings.defaults()
+        self.set_media_settings(
+            animations=defaults.mascot_animations, sounds=defaults.sound_effects, volume=defaults.sound_volume
+        )
+
+    @staticmethod
+    def play_test_sound() -> None:
+        """A short sound at the chosen volume, to set it by ear (silent when the sounds are off)."""
+        play_sound(TEST_SOUND)
 
     # --- export and import of the preferences ---------------------------------------------------------
 
@@ -1492,6 +1528,8 @@ class Controller(QObject):
                 self._set(view.with_(favorite=favorite, mascot=mascot))
         if "check_updates_automatically" in names:
             self.apply_periodic_setting()
+        if names & {"mascot_animations", "sound_effects", "sound_volume"}:
+            self.apply_media_settings()
         if "official_catalog" in names:
             self._reload_catalog()
         self.views_changed.emit()
