@@ -297,7 +297,12 @@ class LibraryPage(QWidget):
 
     def populate(self) -> None:
         views = self.controller.library_views()
-        shown = apply_filter(views, self.filter, self.search.text(), self.controller.settings.favorites_first)
+        first = self.controller.settings.favorites_first
+        if self.favorites_first.isChecked() != first:  # a reset or an import changed it behind the button's back
+            self.favorites_first.blockSignals(True)
+            self.favorites_first.setChecked(first)
+            self.favorites_first.blockSignals(False)
+        shown = apply_filter(views, self.filter, self.search.text(), first)
         for app_id in list(self.tiles):
             if app_id not in {view.app.id for view in views}:
                 tile = self.tiles.pop(app_id)

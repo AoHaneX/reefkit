@@ -356,7 +356,7 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
 - **Favoris** : `Settings.favorites` (identifiants, conservés quand l'application est désinstallée) et
   `favorites_first` ; `AppView.favorite`, `library.Filter.FAVORITES` et `apply_filter` ; `Controller.set_favorite`
   émet `favorites_changed`. `Controller.launchable_favorites()` alimente le sous-menu « Lancer » de `ui/tray.py`
-  (installé, exécutable présent, pas un outil sans interface, pas en cours de désinstallation).
+  (installé, exécutable présent, pas un outil sans interface, aucune tâche en cours sur l'application).
 - **Réparer** (`InstallManager.repair`, `Controller.repair`) : même version seulement, copie gérée par ReefKit, canal public.
   Portable : paquet officiel téléchargé et vérifié, comparé fichier par fichier (`archive.differences`) ; rien n'est
   remplacé s'il est identique, sinon le dossier neuf est basculé par le renommage habituel (l'ancien reste jusqu'à
