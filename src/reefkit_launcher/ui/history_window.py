@@ -180,6 +180,13 @@ class HistoryWindow(QDialog):
             facts.append("pré-version")
         self.meta.setText(" · ".join(facts))
         self.notes.set_markdown(entry.body.strip() or "_Cette version n'a pas de notes de version._")
+        self.refresh_button()
+
+    def refresh_button(self) -> None:
+        """Only the install button and its note: a task started or ended somewhere else."""
+        entry = next((e for e in self.entries if e.version == self.current_version()), None)
+        if entry is None:
+            return
         reason = self.install_reason(entry)
         self.install_button.setEnabled(not reason)
         self.install_note.setText(reason)
