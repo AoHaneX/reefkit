@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from reefkit_launcher.core.catalog import AppEntry
-from reefkit_launcher.core.mascots import MascotVariant, official_id
+from reefkit_launcher.core.mascots import LAUNCHER_ID, MascotVariant, official_id
 from reefkit_launcher.ui.widgets import Chip, FlowLayout, Label, app_pixmap, button
 
 CARD = QSize(132, 168)
@@ -110,7 +110,10 @@ class MascotWindow(QDialog):
         title.setObjectName("section")
         title.setWordWrap(True)
         intro = Label(
-            "Choisissez l'apparence de cette mascotte dans ReefKit. L'application elle-même n'est pas modifiée."
+            "Choisissez l'apparence du logo en haut de la barre latérale. L'icône de ReefKit dans Windows et dans "
+            "la zone de notification ne change pas."
+            if app.id == LAUNCHER_ID
+            else "Choisissez l'apparence de cette mascotte dans ReefKit. L'application elle-même n'est pas modifiée."
         )
         intro.setObjectName("muted")
         intro.setWordWrap(True)
@@ -198,3 +201,20 @@ class MascotWindow(QDialog):
     def _official(self) -> None:
         self.chosen = official_id(self.app.id)
         self.accept()
+
+
+def choose(controller, app_id: str, parent: QWidget | None = None) -> None:
+    """« Thème de la mascotte » for one owner (an application, or ReefKit's own logo): the gallery, then the choice."""
+    owner = controller.mascot_owner(app_id)
+    if owner is None:
+        return
+    window = MascotWindow(
+        owner,
+        controller.mascot_variants(app_id),
+        controller.mascot_of(owner).id,
+        hint=controller.has_hidden_mascots(app_id),
+        parent=parent,
+    )
+    if window.exec() == MascotWindow.DialogCode.Accepted and window.chosen:
+        controller.set_mascot(app_id, window.chosen)
+    window.deleteLater()

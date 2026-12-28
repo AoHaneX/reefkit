@@ -13,6 +13,10 @@ from reefkit_launcher.core.catalog import AppEntry
 from reefkit_launcher.core.reef_secrets import SecretBook
 
 OFFICIAL_NAME = "Mascotte officielle"
+LAUNCHER_ID = (
+    "reefkit"  # the launcher's own mascot (the logo of the sidebar) is owned by ReefKit, not by an application
+)
+LAUNCHER_ICON = "reefkit.png"  # its official picture, in assets/brand
 
 
 def official_id(app_id: str) -> str:
@@ -29,6 +33,14 @@ class MascotVariant:
     @property
     def official(self) -> bool:
         return self.id == official_id(self.app_id)
+
+
+def launcher_entry() -> AppEntry:
+    """ReefKit as the owner of a mascot: an id, a name and the official picture, never listed in the catalogue.
+
+    Its variants are declared like any other (``mascot:reefkit/<name>`` in the secrets registry, free or behind a
+    code) and its official mascot is named by ``officialNames.reefkit``."""
+    return AppEntry(LAUNCHER_ID, "ReefKit", "Le lanceur ReefKit.", icon=LAUNCHER_ICON)
 
 
 def official(app: AppEntry, book: SecretBook | None = None) -> MascotVariant:

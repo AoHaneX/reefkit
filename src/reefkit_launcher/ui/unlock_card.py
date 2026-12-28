@@ -98,7 +98,7 @@ class UnlockCard(QDialog):
 
     project_requested = Signal(str)  # app id: « Voir le projet »
 
-    def __init__(self, reward: Reward, app: AppEntry, parent: QWidget | None = None) -> None:
+    def __init__(self, reward: Reward, app: AppEntry, parent: QWidget | None = None, project: bool = True) -> None:
         super().__init__(parent)
         card = reward.card
         if card is None:
@@ -162,12 +162,15 @@ class UnlockCard(QDialog):
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(description)
 
-        self.cta = QPushButton("Voir le projet")
+        self.cta = QPushButton("Voir le projet", self)  # ReefKit's own mascot has no project page: no button
         self.cta.setObjectName("cardCta")
         self.cta.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cta.clicked.connect(self._show_project)
-        layout.addSpacing(24)
-        layout.addWidget(self.cta)
+        if project:
+            layout.addSpacing(24)
+            layout.addWidget(self.cta)
+        else:
+            self.cta.hide()
 
         self.close_button = _CloseButton(self)
         self.close_button.move(WIDTH - 44 - 12, 12)

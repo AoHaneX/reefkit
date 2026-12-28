@@ -114,6 +114,7 @@ class Controller(QObject):
     history_loaded = Signal(str, object)  # app id, HistoryResult
     order_changed = Signal()  # sidebar order saved
     favorites_changed = Signal()  # a star was added or removed, or « favourites first » was switched
+    launcher_mascot_changed = Signal()  # the mascot of the logo (Rifty) was changed, or the one chosen is gone
     cache_changed = Signal()  # the cache was measured or cleared: ``cache_usage`` is up to date
     uninstall_blocked = Signal(str)  # app id still running when asked to uninstall
     catalog_changed = Signal()  # a catalogue was adopted, or its status (source, date, last error) moved
@@ -198,6 +199,7 @@ class Controller(QObject):
             bin_root=paths.bin,
         )
         self.apply_media_settings()
+        self._launcher_shown = self.launcher_mascot()
         self.rebuild_views()
         self.sync_news()
 
@@ -236,6 +238,7 @@ class Controller(QObject):
         set_remote_icons(self._icons_dir())
         set_remote_interactions(self.catalog_store.load_animations())
         self.rebuild_views()
+        self._sync_mascots()
         self.catalog_changed.emit()
 
     def apps(self) -> list[AppEntry]:
@@ -333,25 +336,39 @@ class Controller(QObject):
         state = self.state.state
         return mascots.selected(app, self.secrets, state.unlocked, state.mascots.get(app.id))
 
-    def mascot_variants(self, app_id: str) -> list[MascotVariant]:
+    def mascot_owner(self, app_id: str) -> AppEntry | None:
+        """Whoever has mascots: an application of the library, or ReefKit itself (``mascots.LAUNCHER_ID``)."""
+        if app_id == mascots.LAUNCHER_ID:
+            return mascots.launcher_entry()
         view = self.views.get(app_id)
-        return mascots.variants(view.app, self.secrets, self.state.state.unlocked) if view else []
+        return view.app if view else None
+
+    def mascot_variants(self, app_id: str) -> list[MascotVariant]:
+        owner = self.mascot_owner(app_id)
+        return mascots.variants(owner, self.secrets, self.state.state.unlocked) if owner else []
 
     def has_hidden_mascots(self, app_id: str) -> bool:
-        view = self.views.get(app_id)
-        return bool(view) and mascots.has_hidden(view.app, self.secrets, self.state.state.unlocked)
+        owner = self.mascot_owner(app_id)
+        return bool(owner) and mascots.has_hidden(owner, self.secrets, self.state.state.unlocked)
+
+    def launcher_mascot(self) -> MascotVariant:
+        """The mascot of the logo in the sidebar (Rifty unless the user chose another one that is available)."""
+        return self.mascot_of(mascots.launcher_entry())
 
     def set_mascot(self, app_id: str, variant_id: str | None) -> bool:
-        """Choose the mascot of one application (``None`` or the official id: the official one). Only this
-        application changes; an unavailable variant is refused."""
-        view = self.views.get(app_id)
-        if view is None:
+        """Choose the mascot of one application, or of ReefKit's logo (``None`` or the official id: the official
+        one). Only this owner changes; an unavailable variant is refused."""
+        owner = self.mascot_owner(app_id)
+        if owner is None:
             return False
         if variant_id is not None and variant_id not in {v.id for v in self.mascot_variants(app_id)}:
             return False
         official = variant_id in (None, mascots.official_id(app_id))
         self._mark("mascots", app_id, None if official else variant_id)
-        self._set(view.with_(mascot=self.mascot_of(view.app)))
+        view = self.views.get(app_id)
+        if view is not None:
+            self._set(view.with_(mascot=self.mascot_of(view.app)))
+        self._sync_mascots()
         return True
 
     def _sync_mascots(self) -> None:
@@ -361,6 +378,10 @@ class Controller(QObject):
             mascot = self.mascot_of(view.app)
             if mascot != view.mascot:
                 self.views[app_id] = view.with_(mascot=mascot)
+        launcher = self.launcher_mascot()
+        if launcher != self._launcher_shown:
+            self._launcher_shown = launcher
+            self.launcher_mascot_changed.emit()
 
     # --- update checks ------------------------------------------------------------------------------
 

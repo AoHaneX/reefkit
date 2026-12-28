@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (
 )
 
 from reefkit_launcher.core.library import AppView
+from reefkit_launcher.core.mascots import LAUNCHER_ICON, MascotVariant
 from reefkit_launcher.core.tools import TOOL_ID
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui import theme
 from reefkit_launcher.ui.mascot_effects import MascotLabel
 from reefkit_launcher.ui.navigation import Route
-from reefkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot, icon_epoch
+from reefkit_launcher.ui.widgets import app_pixmap, asset_icon, badge_dot, icon_epoch, icon_image
 
 ICON_SIZE = 40
 COLUMN = theme.NAV_HEIGHT + 8  # width of a rail button; the logo and history buttons line up on it
@@ -145,28 +146,16 @@ class Sidebar(QFrame):
         layout.setContentsMargins(10, 14, 10, 14)
         layout.setSpacing(8)
 
-        # Official ReefKit logo (assets/brand/reefkit-logo.png), scaled once for the screen's pixel ratio.
-        brand = MascotLabel()  # a click spins it, and checks for updates while it spins
+        # Official ReefKit logo (assets/brand/reefkit-logo.png) or the mascot variant the user chose, scaled once for
+        # the screen's pixel ratio. A click plays its effect, and checks for updates, whatever the mascot.
+        self.brand = brand = MascotLabel()
         brand.setObjectName("brandLogo")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand.setToolTip("ReefKit")
         brand.setAccessibleName("ReefKit")
-        logo = QPixmap(str(asset("brand", "reefkit-logo.png")))
-        if logo.isNull():
+        if not self.set_brand(None):
             brand.setText("Reef\nKit")
             brand.setObjectName("brand")
-        else:
-            side = COLUMN + 4
-            ratio = self.devicePixelRatioF() or 1.0
-            scaled = logo.scaled(
-                int(side * ratio),
-                int(side * ratio),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            scaled.setDevicePixelRatio(ratio)
-            brand.set_mascot(scaled, "reefkit/default")
-            brand.setFixedHeight(side)
         brand.played.connect(lambda _effect: self.update_check_requested.emit())
         layout.addWidget(brand)
         rule = QFrame()
@@ -237,6 +226,26 @@ class Sidebar(QFrame):
         self.settings.clicked.connect(lambda: self.navigate.emit(Route.settings()))
         self.group.addButton(self.settings)
         layout.addWidget(self.settings, 0, Qt.AlignmentFlag.AlignHCenter)
+
+    def set_brand(self, variant: MascotVariant | None) -> bool:
+        """Show ``variant`` (``None``: the official logo) as the logo's mascot; ``False`` if no picture is found."""
+        icon = variant.icon if variant and not variant.official else None
+        side = COLUMN + 4
+        ratio = self.devicePixelRatioF() or 1.0
+        image = icon_image(icon) if icon and icon != LAUNCHER_ICON else None
+        logo = QPixmap.fromImage(image) if image is not None else QPixmap(str(asset("brand", "reefkit-logo.png")))
+        if logo.isNull():
+            return False
+        scaled = logo.scaled(
+            int(side * ratio),
+            int(side * ratio),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        scaled.setDevicePixelRatio(ratio)
+        self.brand.set_mascot(scaled, variant.id if variant else "reefkit/default")
+        self.brand.setFixedHeight(side)
+        return True
 
     def set_history(self, can_back: bool, can_forward: bool) -> None:
         self.back_button.setEnabled(can_back)

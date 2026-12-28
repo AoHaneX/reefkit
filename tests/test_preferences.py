@@ -40,6 +40,7 @@ def make(qapp, tmp_path, transport, monkeypatch):
         return controller
 
     build.paths = paths
+    build.registry = registry
     yield build
     for controller in started:
         controller.shutdown()

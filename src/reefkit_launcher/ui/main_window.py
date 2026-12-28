@@ -90,6 +90,8 @@ class MainWindow(QMainWindow):
         self.sidebar.navigate.connect(self.go)
         self.sidebar.back.connect(self.back)
         self.sidebar.update_check_requested.connect(lambda: controller.check_updates(manual=True))
+        self.sidebar.set_brand(controller.launcher_mascot())
+        controller.launcher_mascot_changed.connect(lambda: self.sidebar.set_brand(controller.launcher_mascot()))
         self.sidebar.forward.connect(self.forward)
         self.settings_page.settings_changed.connect(self._settings_changed)
         self.settings_page.open_app.connect(lambda app_id: self.go(Route.app(app_id)))

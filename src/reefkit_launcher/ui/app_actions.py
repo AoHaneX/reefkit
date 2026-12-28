@@ -17,7 +17,7 @@ from reefkit_launcher.core.processes import CloseResult
 from reefkit_launcher.ui import dialogs
 from reefkit_launcher.ui.controller import Controller
 from reefkit_launcher.ui.history_window import HistoryWindow
-from reefkit_launcher.ui.mascot_window import MascotWindow
+from reefkit_launcher.ui.mascot_window import choose as choose_mascot
 from reefkit_launcher.ui.widgets import line_icon
 
 MANAGE_ICONS = {
@@ -163,19 +163,7 @@ class AppActions(QObject):
 
     def choose_mascot(self, app_id: str) -> None:
         """« Thème de la mascotte »: this application's gallery; the choice only changes this application."""
-        view = self.controller.view(app_id)
-        if view is None:
-            return
-        window = MascotWindow(
-            view.app,
-            self.controller.mascot_variants(app_id),
-            view.mascot_id,
-            hint=self.controller.has_hidden_mascots(app_id),
-            parent=self.window,
-        )
-        if window.exec() == MascotWindow.DialogCode.Accepted and window.chosen:
-            self.controller.set_mascot(app_id, window.chosen)
-        window.deleteLater()
+        choose_mascot(self.controller, app_id, self.window)
 
     @staticmethod
     def _danger_action(menu: QMenu, label: str, enabled: bool, tip: str) -> QWidgetAction:
