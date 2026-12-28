@@ -51,6 +51,11 @@ Deux couches strictement séparées :
 | `core/mcp_config.py` | Modification d'une configuration JSON ou TOML : entrées nommées seulement, écriture atomique, sauvegardes |
 | `core/devaccess.py` | Accès développeur : `developer.json`, `DevAccessProvider` (GitHub CLI aujourd'hui), session, droit de lecture par dépôt, choix de la release de test et de son fichier, téléchargement vérifié |
 | `core/storage.py` | `Settings` et `StateStore` (JSON écrits de façon atomique ; fichier corrompu mis de côté) |
+| `core/preferences.py` | Export et import des préférences : format `reefkit-launcher-settings`, validation stricte, plan d'import, sauvegarde automatique (sans Qt) |
+| `core/cache.py` | Catégories du cache, mesure, nettoyage sûr (ni lien, ni fichier en cours d'utilisation, jamais le catalogue ni les données) (sans Qt) |
+| `core/news.py` | Pastille bleue : jeton par application (`version\|note`), nouveautés non lues (sans Qt) |
+| `core/sounds.py` | Copie plus silencieuse d'un son WAV PCM, mise en cache, pour le volume des effets (sans Qt) |
+| `core/usage.py` | Statistiques locales : compteurs groupés, `usage.json`, instantané pour une future page de succès (sans Qt) |
 | `core/windows.py` | Registre (désinstallation, `Run`, `StartupApproved`), processus en cours, version de fichier, Explorateur |
 | `ui/theme.py` | Charte Reef v0.2 (`assets/design/reef_tokens.json`) → feuille de style Qt ; extensions documentées |
 | `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
@@ -58,7 +63,8 @@ Deux couches strictement séparées :
 | `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
 | `ui/mascot_effects.py` | Mascotte de la fiche (`MascotLabel`) et ses interactions, une par **variante** (`INTERACTIONS`, ou le manifeste distant) : rotation, animations (sur la mascotte ou sur un plateau plus grand), notes, poing, nage |
 | `ui/unlock_card.py` | Carte de déblocage d'une mascotte : la carte « Shrimpy Collector » du portfolio dessinée en Qt (fond, bordure de rareté, pastilles, description) ; son bouton « Voir le projet » ouvre la fiche de l'application dans ReefKit |
-| `ui/mascot_window.py` | Fenêtre « Thème de la mascotte » : galerie redimensionnable, aperçu, appliquer, revenir à l'officielle |
+| `ui/mascot_window.py` | Fenêtre « Thème de la mascotte » : galerie redimensionnable, aperçu, appliquer, revenir à l'officielle ; sert aussi à la mascotte de ReefKit (`choose`) |
+| `ui/usage_window.py` | « Le carnet du récif » : les compteurs locaux, derrière sept clics rapides sur le numéro de version (Paramètres → Général) |
 | `ui/tools_page.py` | Page ReefKit Tools : en-tête, connecteurs, permissions, diagnostic, options avancées |
 | `ui/assistants_panel.py` | Cartes des assistants (logos lus dans les applications installées, sinon un pictogramme dessiné à l'exécution ; aucun logo de marque dans le dépôt), confirmations, connexion groupée, fenêtres de résultat, de prompt et de configuration manuelle |
 | `ui/tool_panel.py` | Ligne « texte à copier » et `copy_text` (presse-papiers) |
@@ -325,6 +331,9 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
 
 - **un code** : une entrée dans `codes` de `assets/secrets.json` (ou du manifeste signé) vers des identifiants de
   récompenses existants. Les codes déjà publiés ne sont pas modifiés ; test fictif dans `tests/test_secrets.py`.
+- **une variante de Rifty** (la mascotte de ReefKit) : comme une variante d'application, avec `reefkit` pour
+  application : une récompense `mascot:reefkit/<nom>` (`free: true` pour l'offrir sans code), son image dans `icons`,
+  éventuellement un code et une entrée `reefkit/<nom>` dans `animations.json`. Aucune version de ReefKit n'est nécessaire.
 - **une variante de mascotte** : une image PNG 256×256 dans `assets/apps/` (et, pour sa carte, une image 340×340 dans `assets/cards/` et un objet `card`) (minuscules, `<app>-<variante>.png`,
   palette réduite avec Shrimp'It), une récompense `mascot:<app>/<variante>` avec `name` et `icon`, et un code. Distante :
   déclarer l'image dans `icons` (nom, SHA-256, taille) et la publier dans `assets/apps/` du dépôt du catalogue.
@@ -341,6 +350,83 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
   code ; la publier au catalogue public la rend visible à tous (le registre ne la duplique pas).
 - **un thème ou une image de fond** : une récompense `theme:<nom>` / `background:<nom>` est déjà acceptée et conservée
   dans `unlocked` ; il restera à écrire son écran de choix, comme `ui/mascot_window.py` pour les mascottes.
+
+## Favoris, réparation et versions de l'historique
+
+- **Favoris** : `Settings.favorites` (identifiants, conservés quand l'application est désinstallée) et
+  `favorites_first` ; `AppView.favorite`, `library.Filter.FAVORITES` et `apply_filter` ; `Controller.set_favorite`
+  émet `favorites_changed`. `Controller.launchable_favorites()` alimente le sous-menu « Lancer » de `ui/tray.py`
+  (installé, exécutable présent, pas un outil sans interface, pas en cours de désinstallation).
+- **Réparer** (`InstallManager.repair`, `Controller.repair`) : même version seulement, copie gérée par ReefKit, canal public.
+  Portable : paquet officiel téléchargé et vérifié, comparé fichier par fichier (`archive.differences`) ; rien n'est
+  remplacé s'il est identique, sinon le dossier neuf est basculé par le renommage habituel (l'ancien reste jusqu'à
+  la bascule). Installeur Inno Setup : l'installeur officiel de la même version repasse dessus. Version introuvable :
+  signal `repair_unavailable`, et seule la plus récente version compatible est proposée, sur accord.
+- **Installer une version** (`Controller.install_version`, `resolver.release_for_install`) : la release est relue chez
+  GitHub dans le worker, résolue comme une mise à jour et refusée sans empreinte de confiance (`has_trusted_hash`).
+  Un retour en arrière reporte (`postponed`) la version la plus récente au lieu de la réinstaller aussitôt ; la
+  version remplacée reste dans `versions\` pour « Restaurer ». Copies du PC, applications ouvertes et retour en
+  arrière d'une copie posée par l'installeur Windows sont refusés.
+
+## Préférences, cache, sons, pastille bleue et statistiques
+
+- **Export et import** (`core/preferences.py`) : seuls les noms de `BOOLEANS`, `INTEGERS` et `LISTS` voyagent, plus les
+  mascottes choisies ; un nouveau réglage rejoint le fichier en étant listé, tout le reste ne peut jamais être lu.
+  `plan_import` compare le fichier à l'état actuel (types stricts, clés inconnues ignorées, schéma plus récent refusé,
+  256 Kio au plus) et décrit les changements ; `Controller.apply_import` sauvegarde l'état actuel dans `backups\`
+  (cinq au plus), écrit, et rétablit les valeurs précédentes si une écriture échoue. Jamais exportés : codes, déblocages,
+  applications ou variantes cachées, accès développeur, chemins, géométrie de fenêtre, adresse de catalogue, droits
+  (l'installation automatique des mises à jour reste un choix fait dans l'interface).
+- **Cache** (`core/cache.py`) : cinq catégories mesurées dans un worker (`Controller.refresh_cache_usage`) puis vidées
+  (`clean_cache`, refusé pendant une opération). Les liens symboliques et les jonctions ne sont jamais suivis,
+  un fichier en cours d'utilisation est laissé, le catalogue signé et ses manifestes ne sont jamais supprimés ; les
+  téléchargements ne sont vidés que dans un dossier marqué par ReefKit (`.reefkit-downloads`).
+- **Animations et sons** : `Settings.mascot_animations`, `sound_effects`, `sound_volume` ; `mascot_effects.Playback`
+  (un seul jeu de choix pour tout le launcher) s'applique à l'instant. Animations coupées : `MascotLabel.play` ne
+  joue que le son et signale quand même le clic (le logo vérifie les mises à jour). Volume : `core/sounds.scaled_copy`
+  écrit une copie plus silencieuse dans `Cache\sounds` ; le volume de Windows n'est jamais modifié, pas de QtMultimedia.
+- **Pastille bleue** : `LauncherState.news_seen` (jeton par application) et `news_ready` (absent : la première exécution
+  de la 1.4.0 tient tout le connu pour vu). `AppView.news` est le texte de l'infobulle ; `widgets.badge_dot(..., "news")`
+  la dessine, à côté de la pastille de mise à jour, à la résolution de l'écran. Ouvrir une fiche (`mark_news_seen`)
+  l'efface.
+- **Statistiques locales** (`core/usage.py`, `usage.json`) : compteurs en mémoire, écrits ensemble par un minuteur
+  de deux minutes et à la fermeture (`Controller.shutdown`), jamais à chaque événement ; un fichier invalide est ignoré
+  champ par champ. Les compteurs ne portent que des nombres : lancements par identifiant d'application, installations
+  et mises à jour réussies (une réparation ou un retour en arrière n'en sont pas), clics et animations de mascotte (signaux
+  `mascot_effects.hub.clicked` et `animated`), variantes débloquées et codes valides utilisés (jamais le code), premier
+  jour compté et jours d'utilisation distincts (une horloge reculée n'en ajoute aucun). `Usage.snapshot()` est la
+  seule lecture : une future page de succès comparera ces nombres sans autre stockage. Coupées (`usage_statistics`),
+  elles ne comptent plus ; « Réinitialiser » ne touche ni les paramètres ni les déblocages. Rien n'est envoyé, aucun
+  identifiant n'existe, et le fichier n'entre pas dans l'export des préférences (seule la case y figure).
+
+## Mascotte de ReefKit (Rifty)
+
+Le logo de la barre latérale est la mascotte d'un propriétaire spécial, `mascots.LAUNCHER_ID` (`reefkit`), qui n'est
+jamais une application du catalogue (`mascots.launcher_entry()`). Il suit les règles des autres mascottes :
+`reefkit/default` est Rifty (`officialNames.reefkit` donne son nom), les variantes sont des récompenses
+`mascot:reefkit/<nom>` du `secrets.json`, leurs images viennent du dossier distant ou de `assets/apps/`, leurs
+animations et sons de `animations.json` (`reefkit/<nom>`), le choix est dans `state.json` (`mascots["reefkit"]`).
+`Controller.launcher_mascot()` donne la variante courante et `launcher_mascot_changed` redessine le logo
+(`Sidebar.set_brand`) quand la variante ou une image distante change ; la galerie est la même fenêtre que pour une
+application (`ui/mascot_window.choose`). Le clic sur le logo vérifie toujours les mises à jour, et l'icône de la fenêtre
+et de la zone de notification ne change pas. Aucune variante n'est livrée : Rifty n'a pour l'instant que son aspect officiel.
+
+## Contenu dynamique : ce qui change sans version, et ce qui en demande une
+
+Trois manifestes signés, publiés à côté du catalogue officiel, ne demandent **aucune nouvelle version du launcher** :
+
+| Pour… | Fichier | Remarque |
+| --- | --- | --- |
+| ajouter une application, changer sa description, ses `features`, son statut, sa note `news` | `catalog.json` | les applications publiques ; une application cachée va dans `secrets.json` |
+| ajouter ou changer une mascotte, une variante de Rifty, une carte de déblocage (textes), un code, une application cachée | `secrets.json` | les images sont déclarées dans `icons` (SHA-256, taille) |
+| ajouter ou modifier une animation WebP ou GIF, un son WAV, la durée, l'ordre, le plateau, les images de poing ou de notes | `animations.json` | un effet que ReefKit connaît (`spin`, `movie`, `notes`, `punch`, `swim`) |
+
+Ce qui demande **une version du launcher** : un nouvel effet d'animation (c'est du comportement de `MascotLabel`), un
+nouveau type de récompense qui a un écran (thème, image de fond), une image de carte de déblocage (`assets/cards/`,
+non téléchargée), un nouveau champ du catalogue, un nouveau propriétaire GitHub autorisé (`ALLOWED_OWNERS`),
+toute logique d'installation. Un manifeste ne porte jamais de code : un effet, un champ ou un type inconnu est ignoré, et
+un manifeste invalide, trop ancien, d'une clé non reconnue ou exigeant un launcher plus récent est refusé en entier, le
+cache valide restant utilisé.
 
 ## Évolutions préparées
 
@@ -359,7 +445,8 @@ rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et 
 - Les animations distantes sont testées avec des faux et, une fois, de bout en bout avec les fichiers publiés par
   `catalogtool.py publish` dans un dossier local (clé d'essai) ; rien n'est encore publié sur `published`. Le manifeste
   se remplace en entier (contrairement aux secrets) : retirer une entrée rend la variante à son effet embarqué. Il n'y
-  a pas encore de réglage pour couper les animations distantes ni de son à volume réglable (WAV tel quel).
+  a pas de réglage propre aux animations distantes : « Animations et sons » (Paramètres) les coupe toutes, comme les
+  animations embarquées.
 
 - Le catalogue officiel en ligne reste lisible même sans compte, mais une application ajoutée à distance puis retirée
   alors qu'elle est installée n'est conservée dans la bibliothèque que jusqu'au redémarrage de ReefKit (le catalogue

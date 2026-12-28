@@ -82,13 +82,18 @@ mascottes de Shrimp'It) et la complète avec la copie signée :
 ```
 
 - `rewards[].id` : `<type>:<nom>`, `mascot:<application>/<variante>` pour une mascotte (`default` est réservé à la mascotte
-  officielle). Types : `application`, `mascot`, `theme`, `background`, `easter_egg` ; un autre type est ignoré.
+  officielle). `reefkit` est un propriétaire à part : la mascotte du launcher lui-même (**Rifty**, le logo de la barre
+  latérale), qui n'est jamais une application du catalogue. `mascot:reefkit/neon` ajoute donc une variante de Rifty,
+  avec les mêmes champs, le même code, la même carte et les mêmes animations (`reefkit/neon` dans `animations.json`) que
+  n'importe quelle variante, sans nouvelle version de ReefKit. Types : `application`, `mascot`, `theme`, `background`, `easter_egg` ; un autre type est ignoré.
 - `mascot` : `name` et `icon` (PNG en minuscules) obligatoires, `free: true` pour l'offrir sans code ; `application` :
   `name` et `icon` repris de l'application cachée par défaut.
 - `card` (mascotte, facultatif) : la carte montrée au déblocage. `title`, `description` (200 caractères au plus) et
   `rarity` (`common`, `rare`, `epic`, `legendary`, `unique`) ; `collection` (« Originale » par défaut), `color`
   (`#rrggbb`, remplace la couleur de la rareté) et `image` (PNG de `assets/cards/` du launcher ; sans elle, la carte
   montre la mascotte). Les images de carte ne sont pas téléchargées.
+- `officialNames` : le nom de la mascotte officielle d'une application (`"shrimpit": "Shrimpy classique"`), `reefkit` pour
+  Rifty (`"reefkit": "Rifty"`) ; la copie signée complète l'embarquée.
 - `codes` : sans casse, 40 caractères au plus, chacun vers une ou plusieurs récompenses ; 200 récompenses et 200 codes
   au plus. Un code déjà publié ne se réutilise pas pour autre chose.
 - Un manifeste peut n'ajouter que des `codes` vers des récompenses déjà connues du launcher (embarquées ou d'un
@@ -149,6 +154,16 @@ manque ou est altéré n'est pas jouée à moitié : la variante garde son effet
 (ou un tour sur elle-même pour une variante). Aucune animation ne peut être du code : seuls les effets de la liste
 existent.
 
+## Ce qui change sans nouvelle version du launcher
+
+Avec les trois fichiers signés (`catalog.json`, `secrets.json`, `animations.json`) : ajouter une application, changer
+sa description, ses `features`, son statut ou sa note `news` ; ajouter ou modifier une mascotte, une variante d'une
+application ou de Rifty, un code, une application cachée ; ajouter ou modifier une animation WebP ou GIF, un son WAV,
+sa durée, son ordre ou son plateau. Ce qui demande une version du launcher : un nouvel effet d'animation, un type de
+récompense avec un écran, une image de carte de déblocage, un nouveau champ du catalogue, un nouveau propriétaire
+GitHub autorisé. Le tableau complet est dans [ARCHITECTURE.md](ARCHITECTURE.md) (« Contenu dynamique »), et
+`tests/test_dynamic_content.py` en vérifie la chaîne complète.
+
 ## Statuts
 
 | `status` | Bibliothèque | Fiche | Téléchargement public |
@@ -183,6 +198,7 @@ d'un outil n'a pas à se trouver sous `apps/` : `--repos` ne le signale pas s'il
 | `kind` | Facultatif : `app` (défaut, application avec fenêtre) ou `tool` (outil sans interface, voir ci-dessous) |
 | `compatibleApps` | Facultatif, `tool` seulement : identifiants des applications avec lesquelles l'outil fonctionne ; la fiche indique lesquelles sont installées |
 | `features` | Facultatif : ce que l'application permet de faire, une phrase courte par entrée (8 au plus, 160 caractères). Elles forment la liste de la bulle « ? » à côté du statut. Absent : pas de bulle. |
+| `news` | Facultatif : une courte note éditoriale (80 caractères au plus, texte brut) qui allume la pastille bleue de l'application chez ceux qui ne l'ont pas encore vue (« Nouveauté : … » en infobulle). Changer le texte la rallume. Absent ou trop long : ignoré, sans rien casser ; les anciens launchers ne la connaissent pas. |
 | `portfolioPage` | Facultatif : nom du fichier de la fiche de l'application sur le portfolio (`octotap.html`, minuscules, chiffres et tirets, extension `.html`). Jamais une adresse ni un chemin : le launcher ajoute l'adresse de base du portfolio (`PORTFOLIO_BASE_URL` dans `core/catalog.py`, le seul endroit à changer si le site déménage). Il alimente « Voir la page du projet » du menu « ⋯ », indépendamment du dépôt GitHub, de l'installation et du statut. Absent ou invalide : l'entrée n'apparaît pas. Pour une application sans fiche dédiée, mettre la page générale `reefkit.html`. |
 | `developmentBuilds` | Facultatif (`false`) : des versions de test existent pour des testeurs autorisés. La fiche publique le mentionne ; aucun dépôt n'est indiqué. |
 | `icon` | Facultatif : nom d'un PNG de `src/reefkit_launcher/assets/apps/` (mascotte officielle, 256 px, fond transparent). Absent ou introuvable : le launcher affiche un monogramme provisoire, jamais une mascotte inventée. La version grisée est calculée à l'affichage, le fichier n'est jamais modifié. |

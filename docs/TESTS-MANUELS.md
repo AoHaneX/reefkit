@@ -172,3 +172,49 @@ prochaine version mineure. Une version 1.3.0 ne demande jamais ces fichiers.
 7. Une variante débloquée (ex. Shrimp'It squelette) ne joue jamais l'animation de l'officielle : un tour sur elle-même,
    sauf si le manifeste en déclare une pour elle.
 8. Écran 125 % et 150 %, fenêtre au minimum : l'animation n'est coupée que par le bord de la fenêtre, pas par la tuile.
+
+## ReefKit 1.4.0 (à vérifier sur un vrai bureau)
+
+Automatisé (`pytest`) : favoris, filtres, sous-menu du tray (menu vérifié hors écran), réparation, installation d'une
+version, export et import, animations et sons coupés, pastilles, cache, mascotte de ReefKit, compteurs, migration d'un
+dossier 1.3.0, chaîne dynamique complète avec de faux manifestes signés. À faire à la main, avec un vrai profil :
+
+1. **Migration** : lancer la 1.4.0 sur un dossier `%LOCALAPPDATA%\ReefKit` de la 1.3.0 : applications installées,
+   réglages, ordre et version précédente conservés ; aucune pastille bleue au premier lancement ; `usage.json` apparaît
+   à la fermeture ; le démarrage avec Windows n'a pas bougé.
+2. **Favoris** : étoile sur une tuile et sur une fiche ; filtre Favoris ; « Favoris en premier » ; relancer : tout est
+   gardé ; désinstaller un favori : l'étoile reste.
+3. **Zone de notification** : le sous-menu **Lancer** liste les favoris installés avec leur mascotte, lance l'un d'eux,
+   se grise sans favori ; il n'affiche pas ReefKit Tools. Écran 125 % et 150 % : icônes nettes.
+4. **Réparer** : supprimer un fichier du dossier d'une application portable (fermée), ⋯ → Réparer : le fichier revient,
+   les données ne bougent pas. Sur une copie intacte : « rien à réparer ». Application ouverte : refusé avec un message.
+   Copie posée par l'installeur Windows : l'installeur officiel de la même version repasse dessus (non essayé hors
+   mocks).
+5. **Installer une version** : Historique → une version plus ancienne → confirmation, installation, « Restaurer la
+   version… » remet la plus récente, et la mise à jour automatique ne la réinstalle pas aussitôt. Une copie posée par
+   l'installeur Windows refuse le retour en arrière.
+6. **Export et import** : exporter, lire le fichier (aucun chemin, aucun code, aucune application cachée), changer des
+   réglages, importer : le résumé montre les différences, `backups\` reçoit une sauvegarde, rien ne s'installe ni ne
+   se lance. Importer un fichier non JSON, trop gros, ou avec un mauvais type : refus clair, aucun changement.
+7. **Animations et sons** : couper les animations : un clic sur une mascotte ne joue que son son, le logo vérifie
+   toujours les mises à jour ; couper les sons ; curseur de volume et « Tester le volume » ; le volume de Windows ne bouge pas.
+8. **Pastilles** : après une version publiée plus récente que celle déjà vue, la pastille bleue apparaît sur la tuile,
+   dans la barre latérale et (pour un outil) sur la page ReefKit Tools, à côté de la cyan, sans se confondre avec elle
+   (écran 125 %, 150 %, 200 %) ; ouvrir la fiche l'efface.
+9. **Stockage** : les tailles par catégorie s'affichent sans figer la fenêtre ; « Vider le cache… » énumère ce qui est
+   supprimé et ce qui ne l'est jamais ; après le nettoyage, applications, favoris, déblocages, catalogue, sauvegardes et
+   versions précédentes sont intacts, et les images distantes se retéléchargent à la vérification suivante. Refusé pendant
+   une installation.
+10. **Rifty** : Paramètres → Mascotte de ReefKit : l'officielle est choisie, la galerie indique qu'il peut en rester
+    d'autres seulement s'il en existe ; avec une variante publiée, l'aperçu, « Appliquer » et « Revenir à l'officielle »
+    changent le logo à l'instant ; le clic sur le logo vérifie toujours les mises à jour ; l'icône de la fenêtre et de la
+    zone de notification ne change pas.
+11. **Statistiques** : sept clics rapides sur le numéro de version (Paramètres → Général) ouvrent « Le carnet du
+    récif » ; les lancements, installations et clics de mascotte y montent ; couper la case arrête le comptage ;
+    « Réinitialiser » remet à zéro sans toucher aux réglages ni aux déblocages ; aucun trafic réseau n'est causé par ces
+    compteurs.
+12. **Contenu dynamique** : publier sur `reefkit-catalog` une description modifiée, une variante de Rifty et une
+    animation pour elle ; relancer une vérification : tout apparaît sans redémarrer ReefKit, hors ligne aussi après
+    un redémarrage ; une signature invalide ou un fichier altéré est refusé sans rien perdre.
+13. **Arrêt propre** : quitter pendant une vérification, puis pendant un nettoyage du cache : pas de processus
+    résiduel dans le Gestionnaire des tâches, pas de fichier `.tmp` restant dans `%LOCALAPPDATA%\ReefKit`.
