@@ -265,6 +265,14 @@ def test_a_wav_that_winsound_cannot_play_is_refused():
     assert check_media("a.wav", wav(0)) == "son WAV illisible (PCM sans compression attendu)"
 
 
+def test_a_wav_announcing_more_sound_than_the_file_holds_is_refused():
+    raw = bytearray(wav())
+    start = raw.index(b"data") + 4
+    raw[start : start + 4] = (0xFFFFFFF0).to_bytes(4, "little")  # a size no file of 1 MiB can honour
+    assert check_media("a.wav", bytes(raw)) == "son WAV tronqué ou à taille annoncée fausse"
+    assert check_media("a.wav", wav()) is None  # an honest one is untouched
+
+
 # --- what can be played now -------------------------------------------------------------------------------
 
 
