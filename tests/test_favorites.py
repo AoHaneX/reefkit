@@ -2,9 +2,12 @@
 
 import json
 
-from reefkit_launcher.core.library import AppView, Filter, apply_filter
-from reefkit_launcher.core.storage import Settings
+from PySide6.QtGui import QIcon
+
+from reefkit_launcher.core.library import AppView, Filter, TaskState, apply_filter
+from reefkit_launcher.core.storage import InstallRecord, Settings
 from reefkit_launcher.ui.library_page import LibraryPage
+from reefkit_launcher.ui.tray import Tray
 
 
 def views(catalog, *starred):
@@ -65,3 +68,57 @@ def test_the_library_filters_by_favourites_and_the_page_star_toggles(launcher, q
     page.favorites_first.setChecked(True)
     assert ctl.settings.favorites_first and launcher().settings.favorites_first
     page.deleteLater()
+
+
+# --- notification area: « Lancer » lists the favourites that can really be launched -------------------------------
+
+
+def launchers(ctl):
+    return [(view.app.id, view.app.display_name, QIcon()) for view in ctl.launchable_favorites()]
+
+
+def install_fake(ctl, app_id, executable_name, version="1.0.0"):
+    """A portable copy on disk, known to the launcher (the executable only has to exist)."""
+    folder = ctl.paths.apps / app_id / "versions" / version
+    folder.mkdir(parents=True)
+    (folder / executable_name).write_bytes(b"MZ")
+    ctl.state.set_record(app_id, InstallRecord("portable", str(folder / executable_name), version, str(folder)))
+    ctl.rebuild_views()
+    return folder / executable_name
+
+
+def test_the_tray_submenu_lists_installed_favourites_with_their_icons_and_launches_one(launcher, qapp):
+    ctl = launcher()
+    tray = Tray(QIcon(), launchers=lambda: launchers(ctl))
+    tray.refresh_launchers()
+    assert not tray.launch_menu.menuAction().isEnabled() and not tray.launch_menu.actions()  # nothing yet: greyed out
+    install_fake(ctl, "shrimpit", "ShrimpIt.exe")
+    install_fake(ctl, "octotap", "OctoTap.exe")
+    ctl.set_favorite("octotap", True)
+    ctl.set_favorite("coralpick", True)  # starred but not installed: not launchable
+    ctl.set_favorite("shrimpit", True)
+    tray.refresh_launchers()
+    labels = [action.text() for action in tray.launch_menu.actions()]
+    assert labels == [view.app.display_name for view in ctl.launchable_favorites()]
+    assert set(labels) == {"OctoTap", "Shrimp'It"} and tray.launch_menu.menuAction().isEnabled()
+    asked = []
+    tray.launch_requested.connect(asked.append)
+    tray.launch_menu.actions()[0].trigger()
+    assert asked == [ctl.launchable_favorites()[0].app.id]
+    ctl.set_favorite("octotap", False)  # a star removed: the next opening no longer lists it
+    tray.refresh_launchers()
+    assert [action.text() for action in tray.launch_menu.actions()] == ["Shrimp'It"]
+    tray.deleteLater()
+
+
+def test_a_favourite_whose_executable_vanished_or_that_is_being_uninstalled_is_not_offered(launcher):
+    ctl = launcher()
+    exe = install_fake(ctl, "shrimpit", "ShrimpIt.exe")
+    ctl.set_favorite("shrimpit", True)
+    assert [v.app.id for v in ctl.launchable_favorites()] == ["shrimpit"]
+    ctl._set(ctl.view("shrimpit").with_(task=TaskState("uninstall")))
+    assert ctl.launchable_favorites() == []
+    ctl._set(ctl.view("shrimpit").with_(task=None))
+    exe.unlink()
+    assert ctl.launchable_favorites() == []
+    assert ctl.view("shrimpit").favorite  # the star itself is untouched

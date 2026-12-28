@@ -22,7 +22,7 @@ from reefkit_launcher.ui.settings_page import SettingsPage
 from reefkit_launcher.ui.sidebar import Sidebar
 from reefkit_launcher.ui.tools_page import ToolsPage
 from reefkit_launcher.ui.tray import Tray
-from reefkit_launcher.ui.widgets import Banner, OceanBackground, SuggestionBar
+from reefkit_launcher.ui.widgets import Banner, OceanBackground, SuggestionBar, app_pixmap
 
 
 class MainWindow(QMainWindow):
@@ -113,7 +113,8 @@ class MainWindow(QMainWindow):
             QKeySequence(QKeySequence.StandardKey.Refresh), self, activated=lambda: controller.check_updates(True)
         )
 
-        self.tray = Tray(icon, self)
+        self.tray = Tray(icon, self, self._tray_launchers)
+        self.tray.launch_requested.connect(controller.launch)  # no need to open the window
         self.tray.open_requested.connect(self.bring_to_front)
         self.tray.check_requested.connect(lambda: controller.check_updates(manual=True))
         self.tray.quit_requested.connect(self.quit)
@@ -124,6 +125,12 @@ class MainWindow(QMainWindow):
         self._views_changed()
         self._show(self.history.current)
         controller.set_window_visible(False)  # until the first show
+
+    def _tray_launchers(self) -> list[tuple[str, str, QIcon]]:
+        return [
+            (view.app.id, view.app.display_name, QIcon(app_pixmap(view.app, 32, icon=view.mascot_icon)))
+            for view in self.controller.launchable_favorites()
+        ]
 
     # --- navigation ---------------------------------------------------------------------------------
 
