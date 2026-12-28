@@ -1032,6 +1032,22 @@ class Controller(QObject):
         self._set(view.with_(favorite=favorite))
         self.favorites_changed.emit()
 
+    def launchable_favorites(self) -> list[AppView]:
+        """The favourites that can be launched right now, in the sidebar's order (the tray's « Lancer » menu).
+
+        Installed, with a window of their own and an executable that is still on the disk; one being uninstalled
+        is left out. Computed when the menu opens, so nothing has to be kept in step.
+        """
+        found = []
+        for app_id in self.app_order():
+            view = self.views.get(app_id)
+            if view is None or not view.favorite or view.installation is None or view.app.is_tool:
+                continue
+            if (view.task and view.task.stage == "uninstall") or not view.installation.executable.is_file():
+                continue
+            found.append(view)
+        return found
+
     def toggle_favorite(self, app_id: str) -> None:
         self.set_favorite(app_id, not self.is_favorite(app_id))
 
