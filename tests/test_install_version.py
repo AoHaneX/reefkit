@@ -117,6 +117,29 @@ def test_going_back_keeps_the_newer_version_out_of_the_automatic_updates_and_sta
     assert ctl.view("shrimpit").installation.version == "1.2.0" and ctl.state.state.postponed == {}
 
 
+def test_restoring_a_version_between_two_choices_keeps_the_newest_release_deferred(launcher, transport):
+    ctl = launcher()
+    transport.routes[MANTA] = response(404, {"message": "Not Found"})
+    history(transport, "1.3.0", "1.2.0", "1.1.0")
+    payload, _assets = build_release("1.3.0")
+    transport.routes[LATEST] = response(200, payload)
+    ctl.check_updates(manual=False)
+    wait_until(lambda: not ctl.checking)
+    ctl.install("shrimpit")
+    wait_until(lambda: not ctl.busy())
+    for version in ("1.2.0", "1.1.0"):  # two steps back: 1.3.0 is deferred, and what is left behind is restorable
+        ctl.install_version("shrimpit", version)
+        wait_until(lambda: not ctl.busy())
+    assert ctl.state.state.postponed == {"shrimpit": "1.3.0"} and ctl.previous_version("shrimpit") == "1.2.0"
+    ctl.rollback("shrimpit")  # back up to 1.2.0: 1.1.0 is older, it is not what to keep out of the updates
+    wait_until(lambda: not ctl.busy())
+    assert ctl.view("shrimpit").installation.version == "1.2.0"
+    assert ctl.state.state.postponed == {"shrimpit": "1.3.0"}
+    ctl.settings.install_updates_automatically = True
+    ctl._auto_install()  # the next periodic check must not put the refused 1.3.0 back
+    assert ctl.view("shrimpit").task is None and ctl.view("shrimpit").installation.version == "1.2.0"
+
+
 def test_the_controller_tells_the_history_window_why_a_version_is_refused(launcher, transport):
     ctl = launcher()
     history(transport, "1.2.0", "1.1.0")
