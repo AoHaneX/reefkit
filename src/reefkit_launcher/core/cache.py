@@ -115,7 +115,17 @@ class _Roots:
         (a REEFKIT_HOME pointed at someone's own folder is left alone)."""
         if category_id == DOWNLOADS.id and not (self.paths.downloads / OWNER_MARKER).is_file():
             return []
-        return self.roots[category_id]
+        return [root for root in self.roots[category_id] if not _linked(root[0], self.paths.home)]
+
+
+def _linked(folder: Path, home: Path) -> bool:
+    """A link at ``folder`` or between it and ReefKit's own folder: what it leads to is not ours to empty (a junction
+    from ``Downloads`` to the user's real Downloads folder, say). ``home`` itself may be one: moving ReefKit is fine."""
+    while folder != home and folder.parent != folder:
+        if folder.is_symlink() or folder.is_junction():
+            return True
+        folder = folder.parent
+    return False
 
 
 def _always(entry: os.DirEntry) -> bool:

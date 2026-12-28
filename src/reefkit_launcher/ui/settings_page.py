@@ -467,7 +467,7 @@ class SettingsPage(QWidget):
     def _show_cache(self) -> None:
         usage = self.controller.cache_usage
         if usage is None:
-            self.cache_total.setText("calcul en cours…")
+            self.cache_total.setText("calcul impossible" if self.controller.cache_unmeasurable else "calcul en cours…")
             self.clean.setEnabled(False)
             return
         total = sum(item.size for item in usage)

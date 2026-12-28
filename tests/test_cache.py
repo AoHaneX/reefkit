@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -126,6 +127,27 @@ def test_a_link_is_never_followed_measured_or_removed(home, tmp_path):
     assert link.exists()  # the link itself is not ours to remove either
 
 
+@pytest.mark.parametrize("root", ["Downloads", "Cache/history"])
+def test_a_link_at_the_root_of_a_category_is_left_alone_with_everything_behind_it(home, tmp_path, root):
+    """The user's own Downloads folder, reached through a junction named like ours, is not ReefKit's to empty."""
+    outside = tmp_path / "users-downloads"
+    victim = write(outside / "tax-return.pdf", b"do not touch")
+    link = home.home / root
+    link.parent.mkdir(parents=True, exist_ok=True)
+    for leftover in sorted(link.rglob("*"), reverse=True) if link.is_dir() else []:  # the fixture's empty folders
+        leftover.unlink() if leftover.is_file() else leftover.rmdir()
+    if link.is_dir():
+        link.rmdir()
+    if not make_junction(link, outside):
+        try:
+            os.symlink(outside, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("cannot create a junction or a symbolic link here")
+    write(outside / OWNER_MARKER, b"")  # even marked as ours (the marker is written through the link at startup)
+    assert [item.files for item in cache.measure(home)] == [0, 0, 0, 0, 0]
+    assert cache.clear(home).removed == 0 and victim.read_bytes() == b"do not touch"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows refuses to delete a file that is open")
 def test_a_file_in_use_is_skipped_and_counted_never_forced(home):
     files = populate(home)
@@ -176,6 +198,60 @@ def test_nothing_is_cleared_while_the_launcher_is_busy(launcher):
     ctl.clean_cache()
     ctl._checking = False
     assert messages and messages[0][0] == "error" and all(path.exists() for path in files["cleared"])
+
+
+def test_a_check_waits_for_the_clearing_that_is_emptying_its_folders(launcher):
+    ctl = launcher()
+    messages = []
+    ctl.message.connect(lambda level, text: messages.append((level, text)))
+    ctl._cleaning = True
+    ctl.check_updates(manual=False)  # the timer: silent
+    assert not ctl._checking and not messages
+    ctl.check_updates()  # a click: told why nothing happens
+    ctl._cleaning = False
+    assert not ctl._checking and messages == [("error", "Nettoyage du cache en cours : réessayez dans un instant.")]
+
+
+def test_a_measure_asked_for_during_another_one_runs_again_so_the_figures_are_not_stale(launcher, monkeypatch):
+    ctl = launcher()
+    ctl.settings.check_updates_automatically = False
+    populate(launcher.paths)
+    measure, calls = cache.measure, []
+    first, started, gate = measure(launcher.paths), threading.Event(), threading.Event()
+
+    def slow_first(paths):
+        calls.append(1)
+        if len(calls) == 1:
+            started.set()
+            gate.wait(5)
+            return first  # measured before the clearing below
+        return measure(paths)
+
+    monkeypatch.setattr(cache, "measure", slow_first)
+    ctl.refresh_cache_usage()
+    assert started.wait(5)
+    cache.clear(launcher.paths)  # the figures change while the first measure is still running
+    ctl.refresh_cache_usage()
+    gate.set()
+    wait_until(lambda: len(calls) == 2 and not ctl._measuring and ctl.cache_usage is not None)
+    assert sum(item.size for item in ctl.cache_usage) == 0
+
+
+def test_a_cache_that_cannot_be_measured_stops_saying_it_is_being_calculated(launcher, monkeypatch, qapp):
+    ctl = launcher()
+    ctl.settings.check_updates_automatically = False
+
+    def broken(paths):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(cache, "measure", broken)
+    changed = []
+    ctl.cache_changed.connect(lambda: changed.append(1))
+    page = SettingsPage(ctl)
+    page.show()
+    wait_until(lambda: changed)
+    assert ctl.cache_usage is None and page.cache_total.text() == "calcul impossible" and not page.clean.isEnabled()
+    page.deleteLater()
 
 
 def test_clearing_the_pictures_reloads_them_on_screen(launcher):
