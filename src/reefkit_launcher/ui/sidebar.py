@@ -165,7 +165,7 @@ class Sidebar(QFrame):
                 Qt.TransformationMode.SmoothTransformation,
             )
             scaled.setDevicePixelRatio(ratio)
-            brand.set_mascot(scaled, "reefkit")
+            brand.set_mascot(scaled, "reefkit/default")
             brand.setFixedHeight(side)
         brand.played.connect(lambda _effect: self.update_check_requested.emit())
         layout.addWidget(brand)
@@ -246,7 +246,7 @@ class Sidebar(QFrame):
         self.tools.setVisible(view is not None)
         if view is None:
             return
-        pixmap = app_pixmap(view.app, ICON_SIZE * 2)
+        pixmap = app_pixmap(view.app, ICON_SIZE * 2, icon=view.mascot_icon)
         tip = view.app.display_name
         if view.update_available and view.resolved:
             pixmap = badge_dot(pixmap)
@@ -335,10 +335,12 @@ class Sidebar(QFrame):
         # Not installed (whatever its status): greyed in the rail, still clickable and reorderable.
         name = view.app.display_name
         flags = (view.greyed, view.installed, view.update_available, view.notes_unseen)
-        look = (icon_epoch(), view.app.icon, name, *flags)
+        look = (icon_epoch(), view.mascot_icon, name, *flags)
         if look != getattr(button, "_look", None):  # a progress tick leaves the icon as it is
             button._look = look
-            pixmap = app_pixmap(view.app, ICON_SIZE * 2, greyed=view.greyed or not view.installed)
+            pixmap = app_pixmap(
+                view.app, ICON_SIZE * 2, greyed=view.greyed or not view.installed, icon=view.mascot_icon
+            )
             if view.update_available:
                 pixmap = badge_dot(pixmap)
             elif view.notes_unseen:

@@ -152,8 +152,9 @@ def test_a_tool_never_offers_launch_or_a_shortcut(catalogue):
     assert keys == {"open", "update", "history", "uninstall", "-"}  # no launch, no close
     assert "shortcut" not in {item.key for item in manage_items(view)}
     # Its « ⋯ » menu carries what its page has no button for.
-    assert [item.key for item in manage_items(view)] == ["check", "history", "-", "folder", "github", "-", "uninstall"]
-    assert [item.key for item in manage_items(AppView(tool))] == ["check", "history", "-", "github"]
+    expected = ["check", "history", "-", "folder", "github", "mascot", "-", "uninstall"]
+    assert [item.key for item in manage_items(view)] == expected
+    assert [item.key for item in manage_items(AppView(tool))] == ["check", "history", "-", "github", "mascot"]
     # The same installed state for an ordinary application keeps all of them.
     plain = installed_view(app, "1.3.0")
     assert primary_action(plain).key == "launch"

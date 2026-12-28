@@ -468,6 +468,36 @@ def _parse_publication(data: dict, status: AppStatus, where: str, problems: list
     }
 
 
+def parse_applications(items: Any) -> tuple[AppEntry, ...]:
+    """Validate catalogue entries on their own (the hidden applications of a secrets manifest).
+
+    Same rules as in a catalogue; raises :class:`CatalogError` listing every problem, duplicates included.
+    """
+    problems: list[str] = []
+    if not isinstance(items, list):
+        raise CatalogError("applications : liste attendue")
+    apps = [app for app in (_parse_app(item, problems) for item in items) if app is not None]
+    _check_unique(apps, problems)
+    if problems:
+        raise CatalogError("\n".join(problems))
+    return tuple(apps)
+
+
+def _check_unique(apps: list[AppEntry], problems: list[str]) -> None:
+    """No two applications share an id, an executable name or an installer AppId."""
+    seen: dict[str, set[str]] = {"id": set(), "exe": set(), "appId": set()}
+    for app in apps:
+        keys = {
+            "id": app.id,
+            "exe": app.executable_name.lower(),
+            "appId": app.installer.app_id if app.installer else "",
+        }
+        for kind, value in keys.items():
+            if value and value in seen[kind]:
+                problems.append(f"{kind} {value!r} utilisé par deux applications")
+            seen[kind].add(value)
+
+
 def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
     """Validate a decoded catalogue. Raises :class:`CatalogError` listing every problem."""
     problems: list[str] = []
@@ -488,23 +518,13 @@ def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
     if minimum and not (isinstance(minimum, str) and versions.is_strict(minimum)):
         problems.append("minLauncherVersion : MAJOR.MINOR.PATCH")
         minimum = ""
-    icons = _parse_icons(data.get("icons", {}), problems)
+    icons = parse_icons(data.get("icons", {}), problems)
     raw_apps = data.get("applications")
     if not isinstance(raw_apps, list) or not raw_apps:
         problems.append("applications : liste non vide")
         raw_apps = []
     apps = [app for app in (_parse_app(item, problems) for item in raw_apps) if app is not None]
-    seen: dict[str, set[str]] = {"id": set(), "exe": set(), "appId": set()}
-    for app in apps:
-        keys = {
-            "id": app.id,
-            "exe": app.executable_name.lower(),
-            "appId": app.installer.app_id if app.installer else "",
-        }
-        for kind, value in keys.items():
-            if value and value in seen[kind]:
-                problems.append(f"{kind} {value!r} utilisé par deux applications")
-            seen[kind].add(value)
+    _check_unique(apps, problems)
     if problems:
         raise CatalogError("\n".join(problems))
     return Catalog(
@@ -520,7 +540,7 @@ def parse_catalog(data: Any, source: str = "bundled") -> Catalog:
     )
 
 
-def _parse_icons(data: Any, problems: list[str]) -> dict[str, IconSpec]:
+def parse_icons(data: Any, problems: list[str]) -> dict[str, IconSpec]:
     """``icons`` lists the mascots a remote catalogue publishes: file name, SHA-256 and size of each PNG."""
     if not isinstance(data, dict):
         problems.append("icons : objet attendu")

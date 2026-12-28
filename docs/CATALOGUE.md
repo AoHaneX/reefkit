@@ -44,6 +44,111 @@ Le catalogue du launcher et celui du dépôt `reefkit-catalog` doivent rester d'
 recopier le catalogue officiel dans `catalog.json` ici (ainsi qu'`assets/apps/`) ; un launcher livré avec un
 catalogue plus récent que celui en ligne l'emporte jusqu'à la prochaine publication.
 
+## Secrets du récif (manifeste secondaire)
+
+Les codes, leurs récompenses et les applications cachées ne sont **pas** dans `catalog.json` : ils vivent dans un second
+fichier, `secrets.json`, publié à côté du catalogue (même dossier, donc `…/published/secrets.json` et
+`secrets.json.sig`). Un launcher qui ne le connaît pas n'y accède jamais et ne voit aucune application cachée ; le
+catalogue public reste inchangé. Le launcher embarque une version de départ (`assets/secrets.json`, les codes des
+mascottes de Shrimp'It) et la complète avec la copie signée :
+
+| Règle | Détail |
+| --- | --- |
+| Source | uniquement le catalogue officiel signé ; jamais avec une adresse de catalogue personnalisée |
+| Adoption | même signature Ed25519 (`TRUSTED_KEYS`), puis `parse_secrets` ; absent (404) : le registre en cours est conservé |
+| Régression | refusé s'il est plus ancien (`updated`, puis `revision`) que celui déjà connu, daté de plus d'un jour dans le futur, ou si `minLauncherVersion` dépasse la version du launcher |
+| Fusion | l'embarqué est complété, jamais réduit : la copie distante gagne sur le même identifiant ou code |
+| Cache | `Cache\catalog\secrets.json` + `secrets.meta.json` (SHA-256) ; copie altérée ignorée |
+| Images | `icons` (nom, SHA-256, taille) comme dans le catalogue, vérifiées une à une ; chargées avec une actualisation réussie du catalogue |
+
+```json
+{
+  "secretsVersion": 1,
+  "updated": "2026-12-27",
+  "revision": 0,
+  "minLauncherVersion": "1.4.0",
+  "officialNames": { "shrimpit": "Shrimpy classique" },
+  "icons": { "shrimpit-golden.png": { "sha256": "…", "size": 9876 } },
+  "applications": [ { "id": "…", "…": "entrée complète, mêmes champs qu'une application du catalogue" } ],
+  "rewards": [
+    {
+      "id": "mascot:shrimpit/golden", "name": "Shrimpy Doré", "icon": "shrimpit-golden.png",
+      "card": { "title": "Golden Shrimpy", "description": "…", "rarity": "legendary", "collection": "Originale" }
+    },
+    { "id": "application:<id>" }
+  ],
+  "codes": { "CODE": ["mascot:shrimpit/golden"] }
+}
+```
+
+- `rewards[].id` : `<type>:<nom>`, `mascot:<application>/<variante>` pour une mascotte (`default` est réservé à la mascotte
+  officielle). Types : `application`, `mascot`, `theme`, `background`, `easter_egg` ; un autre type est ignoré.
+- `mascot` : `name` et `icon` (PNG en minuscules) obligatoires, `free: true` pour l'offrir sans code ; `application` :
+  `name` et `icon` repris de l'application cachée par défaut.
+- `card` (mascotte, facultatif) : la carte montrée au déblocage. `title`, `description` (200 caractères au plus) et
+  `rarity` (`common`, `rare`, `epic`, `legendary`, `unique`) ; `collection` (« Originale » par défaut), `color`
+  (`#rrggbb`, remplace la couleur de la rareté) et `image` (PNG de `assets/cards/` du launcher ; sans elle, la carte
+  montre la mascotte). Les images de carte ne sont pas téléchargées.
+- `codes` : sans casse, 40 caractères au plus, chacun vers une ou plusieurs récompenses ; 200 récompenses et 200 codes
+  au plus. Un code déjà publié ne se réutilise pas pour autre chose.
+- Un manifeste peut n'ajouter que des `codes` vers des récompenses déjà connues du launcher (embarquées ou d'un
+  manifeste précédent) ; un code vers une récompense que personne ne définit refuse tout le manifeste. Redéfinir une
+  récompense ou un code existant le remplace (la copie signée gagne) : ne le faire que pour corriger.
+- Les identifiants de récompense sont stables : ils sont mémorisés dans `state.json`, jamais le code saisi.
+
+Publication : l'outil de `reefkit-catalog` doit signer `secrets.json` comme `catalog.json` et publier ses images dans
+`assets/apps/` (pas encore fait : seule la partie launcher est écrite et testée avec des faux). L'ajout d'un code dans
+`assets/secrets.json` demande, lui, une nouvelle version du launcher.
+
+## Animations des mascottes (manifeste complémentaire)
+
+Ce qu'un clic sur la mascotte d'une application joue (une animation, un son, un poing, un tour sur elle-même…) est décrit
+dans un troisième fichier signé, `animations.json`, publié à côté du catalogue (`…/published/animations.json`,
+`animations.json.sig`, fichiers dans `…/published/assets/animations/`). Il suit les mêmes règles que `secrets.json`
+(source officielle seulement, même signature Ed25519, refusé s'il est plus ancien, daté de plus d'un jour dans le futur ou
+si `minLauncherVersion` dépasse le launcher, absent (404) : le cache est conservé). Un launcher qui ne le connaît pas
+(ReefKit 1.3.0) ne le demande jamais, et `catalog.json` n'a pas changé d'un octet : rien ne se casse. Le dépôt
+`reefkit-catalog` n'y écrit que `interactions` ; la publication ajoute `files` (SHA-256 et taille de chaque fichier),
+`updated` et `revision`.
+
+```json
+{
+  "animationsVersion": 1,
+  "updated": "2026-12-27",
+  "revision": 3,
+  "files": { "sardiping-show-1.webp": { "sha256": "…", "size": 1221546 } },
+  "interactions": {
+    "sardiping/default": {
+      "effect": "movie",
+      "mode": "random",
+      "stage": 3,
+      "movies": [{ "file": "sardiping-show-1.webp", "ms": 5200 }]
+    }
+  }
+}
+```
+
+| Champ | Sens |
+| --- | --- |
+| clé de `interactions` | `<application>/<variante>` : `sardiping/default` (mascotte officielle), `shrimpit/skeleton`… Seule cette variante joue l'entrée ; une variante sans entrée ne joue jamais celle de l'officielle |
+| `effect` | Un effet que ReefKit connaît : `movie` (animation), `punch` (images lancées vers la fenêtre), `notes` (images qui s'envolent), `spin` (un tour sur elle-même), `swim` (s'enfuit et revient). Un autre nom est ignoré (launcher plus ancien) |
+| `movies` | `movie` seulement, 1 à 8 : `{ "file", "ms" }` avec un WebP animé ou un GIF et la durée de lecture (100 à 30 000 ms) ; une animation est jouée une fois par clic |
+| `mode` | `random` (défaut : une animation tirée au hasard par clic) ou `sequence` (dans l'ordre, en boucle) |
+| `stage` | `movie` seulement, de 1 à 6 (défaut 1) : 1 joue sur la mascotte (même toile que son image) ; 3 sur un carré trois fois plus grand centré sur elle, qui doit contenir la mascotte en son milieu à sa taille |
+| `pictures` | `punch` et `notes` seulement, 1 à 12 PNG ou WebP : ces effets n'empruntent jamais les images d'une autre mascotte |
+| `sound` | Facultatif, tous les effets : un WAV PCM (le volume est celui du fichier), joué avec l'effet |
+| `files` | Écrit par la publication : nom (minuscules, `.webp`, `.gif`, `.png` ou `.wav`, sans dossier), `sha256`, `size` |
+
+Limites vérifiées par le launcher comme par `catalogtool.py` : 64 fichiers, 100 variantes ; WebP et GIF 4 Mio,
+PNG et WebP d'images 512 Kio, WAV 1 Mio ; 2048 px de côté au plus. Hors règles : le manifeste entier est refusé et
+l'ancien reste.
+
+Côté launcher : voir « Animations distantes » dans [ARCHITECTURE.md](ARCHITECTURE.md). Les fichiers sont mis en
+cache (`Cache\catalog\animations\`) et seuls ceux qui manquent ou ont changé sont téléchargés ; une animation dont un fichier
+manque ou est altéré n'est pas jouée à moitié : la variante garde son effet embarqué s'il existe, sinon une image fixe
+(ou un tour sur elle-même pour une variante). Aucune animation ne peut être du code : seuls les effets de la liste
+existent.
+
 ## Statuts
 
 | `status` | Bibliothèque | Fiche | Téléchargement public |

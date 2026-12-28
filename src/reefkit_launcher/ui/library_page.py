@@ -83,10 +83,17 @@ class AppTile(QFrame):
 
     def update_view(self, view: AppView) -> None:
         # A progress tick only moves the chip text: the icon and the style depend on these four values.
-        look = (icon_epoch(), view.app.icon, view.app.display_name, view.greyed, view.update_available, view.installed)
+        look = (
+            icon_epoch(),
+            view.mascot_icon,
+            view.app.display_name,
+            view.greyed,
+            view.update_available,
+            view.installed,
+        )
         if look != getattr(self, "_look", None):
             self._look = look
-            pixmap = app_pixmap(view.app, ICON, greyed=view.greyed)
+            pixmap = app_pixmap(view.app, ICON, greyed=view.greyed, icon=view.mascot_icon)
             if view.update_available:
                 pixmap = badge_dot(pixmap)
             self.icon.setPixmap(pixmap)

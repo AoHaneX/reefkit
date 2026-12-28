@@ -27,7 +27,10 @@ Deux couches strictement séparées :
 | `paths.py` | Emplacements : ressources (sources ou PyInstaller `_MEIPASS`), `%LOCALAPPDATA%\ReefKit` (surchargeable par `REEFKIT_HOME`) |
 | `app.py` | Point d'entrée : options (`--minimized`, `--self-test`, `--version`), journalisation, instance unique (`QLocalServer`), AppUserModelID `BlueShrimp.ReefKit` |
 | `core/catalog.py` | Modèle (`AppEntry`…), validation de sécurité (chaque catalogue est entièrement vérifié avant adoption) |
-| `core/remote_catalog.py` | `CatalogStore` : catalogue officiel signé en ligne → cache → embarqué ; ETag, anti-régression, mascottes vérifiées |
+| `core/remote_catalog.py` | `CatalogStore` : catalogue officiel signé en ligne → cache → embarqué ; ETag, anti-régression, mascottes vérifiées ; manifestes complémentaires signés (`secrets.json`, `animations.json`) et leurs fichiers |
+| `core/reef_secrets.py` | Secrets du récif (sans Qt) : registre de codes → récompenses (`SecretBook`), `redeem`, applications cachées (`with_unlocked`) |
+| `core/mascots.py` | Variantes de mascotte d'une application : mascotte officielle toujours présente, puis variantes libres ou débloquées (sans Qt) |
+| `core/animations.py` | Animations distantes : manifeste `animations.json` (effet connu, fichiers, durées, mode, plateau), vérification des formats (`check_media`), comportements utilisables (`usable`) ; sans Qt |
 | `core/ed25519.py` | Signature Ed25519 (RFC 8032), bibliothèque standard seulement ; clé publique embarquée dans `remote_catalog.TRUSTED_KEYS` |
 | `core/versions.py` | Comparaison avec `packaging.version` (jamais alphabétique), tags `vX.Y.Z` |
 | `core/http.py` | Transport HTTPS `urllib`, hôtes GitHub uniquement, redirections contrôlées |
@@ -53,6 +56,9 @@ Deux couches strictement séparées :
 | `ui/navigation.py` | Historique Retour/Suivant (sans Qt, testé) |
 | `ui/controller.py` | État de l'interface, vérifications, installations, notifications, mises à jour automatiques |
 | `ui/app_actions.py` | Toutes les actions sur une application (menu contextuel, confirmations, historique), partagées par l'accueil, la barre latérale et la fiche |
+| `ui/mascot_effects.py` | Mascotte de la fiche (`MascotLabel`) et ses interactions, une par **variante** (`INTERACTIONS`, ou le manifeste distant) : rotation, animations (sur la mascotte ou sur un plateau plus grand), notes, poing, nage |
+| `ui/unlock_card.py` | Carte de déblocage d'une mascotte : la carte « Shrimpy Collector » du portfolio dessinée en Qt (fond, bordure de rareté, pastilles, description) ; son bouton « Voir le projet » ouvre la fiche de l'application dans ReefKit |
+| `ui/mascot_window.py` | Fenêtre « Thème de la mascotte » : galerie redimensionnable, aperçu, appliquer, revenir à l'officielle |
 | `ui/tools_page.py` | Page ReefKit Tools : en-tête, connecteurs, permissions, diagnostic, options avancées |
 | `ui/assistants_panel.py` | Cartes des assistants (logos lus dans les applications installées, sinon un pictogramme dessiné à l'exécution ; aucun logo de marque dans le dépôt), confirmations, connexion groupée, fenêtres de résultat, de prompt et de configuration manuelle |
 | `ui/tool_panel.py` | Ligne « texte à copier » et `copy_text` (presse-papiers) |
@@ -233,16 +239,127 @@ icônes Accueil et Paramètres de Shrimp'It, police Chakra Petch (SIL OFL, licen
 latérale), `assets/brand/reefkit.png` (256 px, fenêtre et zone de notification) et `packaging/reefkit.ico` (16 à 256 px).
 Image fournie sur fond transparent, seulement redimensionnée.
 
+## Secrets du récif et mascottes
+
+Un **code** débloque des **récompenses** : une application cachée, une variante de mascotte (le thème et l'image de
+fond sont préparés, sans écran). Tout est de la donnée déclarative, rien d'exécutable ; les codes ne sont pas protégés
+(dépôt public, ni compte ni serveur) : les cacher sert seulement à les laisser découvrir.
+
+**Registre.** `assets/secrets.json` (embarqué) peut être complété par un `secrets.json` signé publié à côté du
+catalogue officiel (voir [CATALOGUE.md](CATALOGUE.md)). `CatalogStore.load_secrets()` fusionne les deux : l'ordre est
+embarqué < cache signé, la copie distante gagne sur le même identifiant ou le même code, et **rien n'est jamais
+retiré**. Un manifeste invalide est refusé en entier (`SecretsError`) ; un type de récompense inconnu (version
+plus récente de ReefKit) est ignoré sans bloquer le reste. Un launcher plus ancien n'ouvre jamais ce fichier, donc ne
+voit aucune application cachée.
+
+| Récompense | Identifiant stable | Effet |
+| --- | --- | --- |
+| `application` | `application:<id>` | l'application cachée apparaît partout comme une application publique |
+| `mascot` | `mascot:<application>/<variante>` | variante proposée dans « Thème de la mascotte » (`free: true` : offerte sans code) ; son `card` (facultatif) est la carte montrée au déblocage |
+| `theme`, `background`, `easter_egg` | `theme:<nom>`… | enregistrés comme débloqués, aucun écran pour l'instant |
+
+Les identifiants ne dépendent pas des codes : plusieurs codes peuvent mener à la même récompense et un code peut en
+donner plusieurs. Les codes ignorent la casse et les espaces autour.
+
+**État.** Les déblocages (`unlocked` : identifiant → date) et le choix de mascotte par application (`mascots`) sont dans
+`state.json`, pas dans `settings.json` : « Rétablir les paramètres par défaut » ne les efface pas, une mise à jour, un
+rafraîchissement du catalogue ou une réinstallation non plus. Un ancien fichier sans ces champs se charge tel quel. Une
+variante choisie mais plus disponible retombe sur la mascotte officielle **sans effacer le choix** (elle revient si la
+variante revient).
+
+**Applications cachées.** Le contrôleur construit `catalog` = catalogue public + applications cachées débloquées
+(`with_unlocked`) : elles passent ensuite par les mécanismes habituels (statut, installation, mises à jour,
+vérifications) sans aucun contournement. Avant le code, elles n'existent ni dans la bibliothèque, ni dans la barre
+latérale, ni dans la recherche, ni dans les notifications et les compteurs. Une application déjà publique, ou qui
+réutiliserait le nom d'exécutable ou l'AppId d'une application listée, est écartée.
+
+**Variantes.** `<application>/default` est la mascotte officielle ; `AppView.mascot` porte la variante affichée et
+`app_pixmap(..., icon=view.mascot_icon)` la dessine (repli : mascotte officielle, puis monogramme). Changer de variante
+rafraîchit la fiche, la bibliothèque, la barre latérale et la page ReefKit Tools, avec le grisé et les pastilles de
+mise à jour.
+
+**Carte de déblocage.** Une récompense `mascot` peut porter `card` (titre, description, `rarity`, `collection`, `color`,
+`image`) : à chaque nouveau déblocage par un code, `ui/unlock_card.py` ouvre la carte du portfolio (jeu « Shrimpy
+Collector », `collector.css`) avec ces textes, les raretés et couleurs du site, et un bouton « Voir le projet »
+qui émet `project_requested` (id de l'application) : la page des réglages navigue vers la fiche de l'application dans
+ReefKit (`open_app`), jamais vers un lien Internet, et abandonne les cartes encore en attente. L'image vient de `assets/cards/` (sinon la
+mascotte elle-même) ; plusieurs mascottes débloquées d'un coup ont leurs cartes l'une après l'autre. Un code déjà utilisé
+n'ouvre rien.
+
+**Interactions.** `mascot_effects.INTERACTIONS` associe un identifiant de **variante** à une `Interaction` (effet connu
+`spin|movie|notes|punch|swim`, animations, son). `shrimpit/default` garde ses deux animations aléatoires ; les quatre
+variantes secrètes de Shrimp'It n'ont aucune entrée : elles n'héritent de rien et font un tour sur elles-mêmes (`interaction_for`, `BASE_INTERACTION`). `set_mascot` d'une
+autre variante arrête aussitôt l'ancienne (animation, minuteur, surcouches, son) avant de montrer la nouvelle image ;
+un simple rafraîchissement de la même mascotte laisse l'effet se terminer.
+
+**Animations distantes (décision 2026-12-27).** Ce qu'un clic sur une variante joue peut venir d'un troisième manifeste
+signé, `animations.json`, publié à côté du catalogue (même signature, mêmes règles de régression que `secrets.json` ;
+jamais pour un catalogue personnalisé). `catalog.json` ne change pas et un launcher qui ne connaît pas le manifeste ne
+le demande jamais : ReefKit 1.3.0 continue de lire le catalogue public sans rien voir de ces animations. Le manifeste ne
+porte que des données : pour une variante, un **effet que `MascotLabel` connaît déjà** (`spin`, `movie`, `notes`,
+`punch`, `swim`), ses fichiers (`movies` WebP ou GIF animés avec leur durée, `pictures` PNG ou WebP pour `punch` et
+`notes`, `sound` WAV), un `mode` (`random` par défaut, ou `sequence` : dans l'ordre) et, pour un `movie`, un `stage`
+(1 : sur la mascotte ; 3 : sur un carré trois fois plus grand centré sur elle, la mascotte s'y trouvant à sa taille,
+ce qui laisse une animation déborder de l'icône). Un effet inconnu (launcher plus ancien que le manifeste) est ignoré ;
+rien d'exécutable n'existe : noms de fichiers simples en minuscules, taille et SHA-256 déclarés, format, dimensions
+(2048 px au plus) et tailles par usage vérifiés (`check_media`) avant lecture.
+
+- **Résolution** (`mascot_effects.interaction_for`) : manifeste distant > `INTERACTIONS` embarqué > rotation (une
+  variante) ou image fixe (une mascotte officielle sans entrée). Un comportement distant dont un fichier manque ou est
+  altéré est écarté en entier (`animations.usable`) : la variante retrouve son effet embarqué, jamais celui d'une
+  autre. `punch` et `notes` distants fournissent leurs images, ils n'empruntent pas celles d'OctoTap ou de Narwhave.
+- **Téléchargement** (`CatalogStore._refresh_animations`, dans le thread de vérification, par le `Transport`) :
+  manifeste signé puis seulement les fichiers absents ou modifiés (SHA-256 du fichier en cache), écriture atomique,
+  `Cache\catalog\animations.json`, `animations.meta.json` et `animations\` ; les fichiers que le manifeste ne
+  demande plus sont supprimés (un fichier en cours de lecture reste jusqu'à l'actualisation suivante). Hors ligne :
+  le cache ; une copie altérée est ignorée. Un fichier refusé ne bloque ni le catalogue ni les autres animations.
+- **Branchement** : `Controller` appelle `mascot_effects.set_remote_interactions` au démarrage (cache seul) et après
+  chaque vérification. Une mascotte déjà affichée prend la nouveauté à son clic suivant ; changer de variante coupe tout ;
+  le choix de variante (`state.json`) n'est jamais touché.
+- **SardiPing** (`sardiping/default`) : son animation (le poisson quitte le compteur, apparaît à quatre endroits, revient)
+  est enregistrée par `scripts/export_sardiping_show.py` de `reefkit-catalog`, qui reprend la chronologie (`Show`) et les
+  sprites de SardiPing sans en copier le code ; deux trajectoires, tirées au sort. Elle est jouée sur un plateau
+  (`stage: 3`), car le poisson est plus grand que le logo.
+
+### Ajouter…
+
+- **un code** : une entrée dans `codes` de `assets/secrets.json` (ou du manifeste signé) vers des identifiants de
+  récompenses existants. Les codes déjà publiés ne sont pas modifiés ; test fictif dans `tests/test_secrets.py`.
+- **une variante de mascotte** : une image PNG 256×256 dans `assets/apps/` (et, pour sa carte, une image 340×340 dans `assets/cards/` et un objet `card`) (minuscules, `<app>-<variante>.png`,
+  palette réduite avec Shrimp'It), une récompense `mascot:<app>/<variante>` avec `name` et `icon`, et un code. Distante :
+  déclarer l'image dans `icons` (nom, SHA-256, taille) et la publier dans `assets/apps/` du dépôt du catalogue.
+- **une animation pour une variante, avec un effet connu** : aucun code ni version de ReefKit : déposer le fichier dans
+  `assets/animations/` de `reefkit-catalog`, l'associer à la variante dans son `animations.json`, publier (voir le README
+  de ce dépôt). Une application ajoutée plus tard au catalogue avec sa mascotte et son animation se fait de la même façon.
+- **une animation pour une variante, avec un effet nouveau** : écrire l'effet comme comportement de `MascotLabel`, l'ajouter à
+  `core/animations.EFFECTS` (un test vérifie que les deux listes restent d'accord), puis soit
+  `INTERACTIONS["<app>/<variante>"] = Interaction(...)` et les fichiers dans `assets/mascots/` (repli embarqué), soit une
+  entrée du manifeste ; seuls les launchers qui ont l'effet le jouent. Jamais de code venu d'un catalogue ; sans entrée,
+  la variante fait un tour sur elle-même (une mascotte officielle sans entrée reste une image).
+- **une application cachée** : l'entrée complète (mêmes champs et mêmes validations qu'une application du catalogue)
+  dans `applications` du manifeste signé, une récompense `application:<id>` et un code. Elle reste cachée jusqu'au
+  code ; la publier au catalogue public la rend visible à tous (le registre ne la duplique pas).
+- **un thème ou une image de fond** : une récompense `theme:<nom>` / `background:<nom>` est déjà acceptée et conservée
+  dans `unlocked` ; il restera à écrire son écran de choix, comme `ui/mascot_window.py` pour les mascottes.
+
 ## Évolutions préparées
 
 - **Canal bêta** : `GitHubClient.fetch_latest(repo, "beta")` lit `/releases` et retient la plus haute version
   préversions comprises ; il suffira d'autoriser `beta` dans le schéma et dans `catalog.SUPPORTED_CHANNELS`,
   puis d'ajouter un réglage.
+- **Thèmes et images de fond** : récompenses déjà acceptées par le registre des secrets, sans interface.
 - **Nouvelle application** : une entrée de catalogue + un PNG, sans code (voir [CATALOGUE.md](CATALOGUE.md)).
 - **`PATH` pour les outils** : pour taper `reefkit-tools` dans un terminal ; le chemin stable
   `…\ReefKit\bin\<id>` suffirait à l'ajouter (voir « Outils sans interface »).
 
 ## Limitations connues (V1)
+
+- Les secrets du récif signés distants ne sont testés qu'avec des faux : l'outil de publication de `reefkit-catalog`
+  (`scripts/catalogtool.py`) doit encore signer `secrets.json` et publier ses images.
+- Les animations distantes sont testées avec des faux et, une fois, de bout en bout avec les fichiers publiés par
+  `catalogtool.py publish` dans un dossier local (clé d'essai) ; rien n'est encore publié sur `published`. Le manifeste
+  se remplace en entier (contrairement aux secrets) : retirer une entrée rend la variante à son effet embarqué. Il n'y
+  a pas encore de réglage pour couper les animations distantes ni de son à volume réglable (WAV tel quel).
 
 - Le catalogue officiel en ligne reste lisible même sans compte, mais une application ajoutée à distance puis retirée
   alors qu'elle est installée n'est conservée dans la bibliothèque que jusqu'au redémarrage de ReefKit (le catalogue

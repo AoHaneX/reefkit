@@ -12,6 +12,7 @@ from reefkit_launcher.core.catalog import AppEntry, AppStatus
 from reefkit_launcher.core.detection import Installation
 from reefkit_launcher.core.devaccess import DevAppState
 from reefkit_launcher.core.github import ReleaseInfo
+from reefkit_launcher.core.mascots import MascotVariant, official_id
 from reefkit_launcher.core.resolver import ResolvedRelease
 
 
@@ -62,9 +63,20 @@ class AppView:
     dev: DevAppState | None = None
     # Isolated sandbox only: the copy installed on this PC, which the sandbox never modifies (read-only info).
     outside_sandbox: Installation | None = None
+    # The mascot the user picked for this application (``None``: the official one, as in every older view).
+    mascot: MascotVariant | None = None
 
     def with_(self, **changes: object) -> AppView:
         return replace(self, **changes)
+
+    @property
+    def mascot_id(self) -> str:
+        """Identity of the mascot shown: what its interactions and its cached renderings are keyed on."""
+        return self.mascot.id if self.mascot else official_id(self.app.id)
+
+    @property
+    def mascot_icon(self) -> str | None:
+        return self.mascot.icon if self.mascot else self.app.icon
 
     @property
     def available(self) -> bool:
@@ -189,7 +201,7 @@ def secondary_actions(view: AppView) -> list[Action]:
 class MenuItem:
     """One entry of an application's context menu; ``key == "-"`` is a separator."""
 
-    key: str  # open | launch | install | update | close | history | uninstall | -
+    key: str  # open | launch | install | update | close | history | mascot | uninstall | -
     label: str = ""
     enabled: bool = True
     tip: str = ""
@@ -247,7 +259,8 @@ def manage_items(
 ) -> list[MenuItem]:
     """The « ⋯ » menu of the details page: secondary actions only, impossible ones left out.
 
-    « Lancer » and « Mettre à jour » stay on the page itself, so they are never repeated here. A tool's page
+    « Lancer » and « Mettre à jour » stay on the page itself, so they are never repeated here. « Thème de la
+    mascotte » is always there: every application has at least its official mascot. A tool's page
     has no version history block: its menu also searches for updates and opens the release notes.
     """
     busy = view.task is not None
@@ -262,6 +275,7 @@ def manage_items(
         items.append(MenuItem("github", "Voir sur GitHub"))
     if has_portfolio:
         items.append(MenuItem("portfolio", "Voir la page du projet"))
+    items.append(MenuItem("mascot", "Thème de la mascotte"))
     if installation is not None and uninstall_reason is None:
         items += [SEPARATOR, MenuItem("uninstall", "Désinstaller…", not busy, "Opération en cours" if busy else "")]
     if view.app.is_tool:

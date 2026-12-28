@@ -9,7 +9,35 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [Sem
 - **Bulle « ? »** à côté du statut d'une application (bibliothèque, fiche, page ReefKit Tools) et de chaque connecteur :
   elle ouvre la liste de ce qu'il est possible de faire. Les phrases des applications viennent du champ facultatif
   `features` du catalogue (8 au plus) ; sans lui, pas de bulle.
+- **Manta Layers et JellyTimer** apparaissent comme compatibles avec les assistants IA (ReefKit Tools) : mention sur leur
+  fiche, ligne dans la page ReefKit Tools et bulle « ? ».
 - Un clic sur le **logo ReefKit** de la barre latérale le fait tourner et lance « Vérifier les mises à jour ».
+- **Secrets du récif** : une section des paramètres accepte des codes (sans tenir compte de la casse) qui débloquent des
+  récompenses, sans compte ni serveur, hors ligne pour les codes embarqués, sans jamais rien installer seul. Quatre
+  mascottes spéciales de Shrimp'It au départ. Registre déclaratif (`assets/secrets.json`) complété, sans nouvelle
+  version du launcher, par un `secrets.json` signé publié à côté du catalogue officiel ; les applications cachées
+  n'apparaissent nulle part avant leur code puis suivent les règles habituelles de distribution. Les déblocages sont
+  gardés dans `state.json`. Thèmes et images de fond : structure prête, sans écran.
+- **Carte de déblocage** : quand un code débloque une mascotte, la carte « Shrimpy Collector » du portfolio s'ouvre
+  (même fond, rareté, collection, description et lueur de bordure), avec un bouton « Voir le projet » qui ouvre la fiche de l'application dans ReefKit.
+- **Thème de la mascotte** (menu « ⋯ ») : galerie compacte et redimensionnable pour choisir, application par application,
+  une variante de mascotte, appliquée partout dans ReefKit ; retour à la mascotte officielle à tout moment, repli sans
+  perdre le choix si une variante n'est plus disponible.
+
+- **Animations de mascottes distantes** : ce qu'un clic sur une variante joue (animation WebP ou GIF, son WAV, images pour
+  le poing ou les notes, durée, tirage au hasard ou dans l'ordre, un effet que ReefKit connaît déjà) vient d'un manifeste
+  signé `animations.json` publié à côté du catalogue officiel, sans nouvelle version du launcher. Même signature et
+  mêmes règles de régression que les secrets, fichiers vérifiés (SHA-256, taille, format, dimensions), mis en cache et
+  téléchargés seulement s'ils manquent ou changent, utilisables hors ligne ; jamais de code ni de commande. Une
+  animation distante invalide ou absente laisse la variante à son effet embarqué (jamais à celui d'une autre variante).
+  Une animation peut déborder de l'icône (plateau agrandi, option `stage`) et un son accompagner n'importe quel effet.
+  Les anciennes versions ne demandent jamais ce fichier. Première animation : celle de **SardiPing** (`sardiping/default`).
+
+### Modifié
+
+- Les animations de la mascotte sont attachées à la **variante** (`ui/mascot_effects.INTERACTIONS`) et non plus à
+  l'application : la mascotte classique de Shrimp'It garde ses deux animations, une variante sans animation propre fait un tour sur elle-même ;
+  changer de variante arrête proprement l'effet en cours (animation, minuteurs, surcouches, son).
 
 ## [1.3.0] - 2026-12-26
 

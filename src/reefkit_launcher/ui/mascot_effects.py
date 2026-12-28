@@ -1,11 +1,20 @@
 """The mascot of a details page reacts to a click, as on the portfolio and in the applications themselves.
 
-Shrimp'It plays one of its two animations at random, OctoTap throws a fist at the window (with its punch),
-JellyTimer plays its clock (with its ticking), CoralPick changes colors, Manta Layers swims off and comes back in
-the foreground, SquidLink crackles with electricity (no sound for these four). Narwhave sends one to three music
-notes flying up at each click (they stack). The ReefKit logo in the sidebar spins. An application without an
-effect is a plain picture. Purely decorative: nothing here can fail loudly (a missing sound device or image
-plugin just means no sound or no animation).
+What a click does belongs to one mascot *variant* (``INTERACTIONS``, keyed by ``<app id>/<variant>``), never to an
+application: the official Shrimp'It plays one of its two animations at random, OctoTap throws a fist at the window
+(with its punch), JellyTimer plays its clock (with its ticking), CoralPick changes colors, Manta Layers swims off
+and comes back in the foreground, SquidLink crackles with electricity (no sound for these four). Narwhave sends
+one to three music notes flying up at each click (they stack). The ReefKit logo in the sidebar spins. A variant
+without an entry never inherits the official mascot's animation: it turns once on itself (``interaction_for``).
+Purely decorative: nothing here can fail loudly (a missing sound device or image plugin just means no sound or
+no animation).
+
+To give a variant its own interaction, add its id to ``INTERACTIONS`` with a behaviour ``MascotLabel`` already
+knows (``spin``, ``movie``, ``notes``, ``punch``, ``swim``), its animations and its sound. A catalogue never
+supplies behaviour, only pictures and names: the signed ``animations.json`` (``core/animations``) may declare, for any
+variant, one of those same behaviours with its own files, and then wins over ``INTERACTIONS`` for that variant, without
+a new version of ReefKit. When its files are missing or invalid the variant keeps what ``INTERACTIONS`` says for it
+(never another variant's), or stays a plain picture.
 """
 
 # ruff: noqa: S311  (the randomness only picks where a fist lands, which animation or which notes play)
@@ -17,27 +26,17 @@ import math
 import random
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QMouseEvent, QMovie, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from reefkit_launcher.core.animations import Behaviour
 from reefkit_launcher.paths import asset
 from reefkit_launcher.ui.widgets import Label
-
-# Application id -> effect. A new effect is new code and new assets, so this is not catalogue data.
-EFFECTS = {
-    "reefkit": "spin",  # the logo in the sidebar, not a catalogue application
-    "shrimpit": "shrimp",
-    "narwhave": "notes",
-    "octotap": "punch",
-    "jellytimer": "clock",
-    "coralpick": "colors",
-    "manta-layers": "swim",
-    "squidlink": "sparks",
-}
 
 SPIN_MS = 850  # one turn, as on the portfolio (a fast start that settles)
 CLOCK_MS = 3700  # 37 frames of 100 ms: the animation plays once
@@ -64,8 +63,54 @@ MAX_FISTS = 12  # clicking fast stacks fists, but not without limit
 START_SIDE = 28  # a fist leaves the mascot at about its size
 
 
+@dataclass(frozen=True)
+class Interaction:
+    """What a click on one mascot variant does: a behaviour ReefKit knows, its animations and its sound."""
+
+    effect: str  # spin | movie | notes | punch | swim
+    movies: tuple[tuple[str, int], ...] = ()  # (file, milliseconds): "movie" plays one of them per click
+    sound: str | None = None  # played with the effect (with a movie only if it did start)
+    mode: str = "random"  # which movie a click plays: "random", or "sequence" (in order, round and round)
+    pictures: tuple[str, ...] = ()  # punch, notes: what flies; none: the pictures shipped with ReefKit
+    stage: float = 1.0  # movie: 1 plays on the mascot; more, on a square this many times bigger around it
+
+
+# Mascot variant id -> interaction. A new behaviour is new code and new assets, so this is not catalogue data.
+INTERACTIONS = {
+    "reefkit/default": Interaction("spin"),  # the logo in the sidebar, not a catalogue application
+    "shrimpit/default": Interaction("movie", SHRIMP_MOVIES),
+    "narwhave/default": Interaction("notes"),
+    "octotap/default": Interaction("punch", sound="punch.wav"),
+    "jellytimer/default": Interaction("movie", (("clock.webp", CLOCK_MS),), "clock.wav"),
+    "coralpick/default": Interaction("movie", (("coralpick-colors.webp", COLORS_MS),)),
+    "manta-layers/default": Interaction("swim"),
+    "squidlink/default": Interaction("movie", (("squidlink-electricity.webp", SPARKS_MS),)),
+}
+BASE_INTERACTION = Interaction("spin")  # what a variant does when nothing more specific is declared
+_remote: dict[str, Interaction] = {}  # what the signed animations manifest declared, files verified (absolute paths)
+
+
+def set_remote_interactions(behaviours: Mapping[str, Behaviour]) -> None:
+    """Use these (complete, verified) remote behaviours over ``INTERACTIONS``; an empty mapping goes back to it."""
+    global _remote
+    _remote = {
+        variant: Interaction(
+            b.effect, tuple((clip.file, clip.ms) for clip in b.clips), b.sound or None, b.mode, b.pictures, b.stage
+        )
+        for variant, b in behaviours.items()
+    }
+
+
+def interaction_for(variant_id: str) -> Interaction | None:
+    """The click behaviour of a mascot: the remote one, else its own entry, else a spin for any variant (an official
+    mascot without an entry, like ReefKit Tools', stays a plain picture)."""
+    own = _remote.get(variant_id) or INTERACTIONS.get(variant_id)
+    return own or (None if variant_id.endswith("/default") else BASE_INTERACTION)
+
+
 def mascot_file(name: str) -> str:
-    return str(asset("mascots", name))
+    """A file shipped with ReefKit by its name, or a verified downloaded one by its absolute path."""
+    return name if Path(name).is_absolute() else str(asset("mascots", name))
 
 
 def play_sound(name: str) -> None:
@@ -76,6 +121,16 @@ def play_sound(name: str) -> None:
 
     with contextlib.suppress(OSError, RuntimeError):  # SND_ASYNC cannot play from memory: it needs the file on disk
         winsound.PlaySound(mascot_file(name), winsound.SND_FILENAME | winsound.SND_ASYNC)
+
+
+def stop_sound() -> None:
+    """Cut a sound still playing (same tolerance as ``play_sound``)."""
+    if sys.platform != "win32":
+        return
+    import winsound
+
+    with contextlib.suppress(OSError, RuntimeError):
+        winsound.PlaySound(None, winsound.SND_PURGE)
 
 
 def fist_frame(p: float) -> tuple[float, float]:
@@ -237,6 +292,12 @@ class NotesOverlay(QWidget):
         self.timer.timeout.connect(self._tick)
         self.hide()
 
+    def clear(self) -> None:
+        self.notes = []
+        self.dirty = QRect()
+        self.timer.stop()
+        self.hide()
+
     def release(self, pixmaps: list[QPixmap], origin: QPoint) -> None:
         """Send one note up per picture, a little apart from each other in time and place."""
         self.setGeometry(self.parentWidget().rect())
@@ -315,6 +376,11 @@ class PunchOverlay(QWidget):
         self.timer.timeout.connect(self._tick)
         self.hide()
 
+    def clear(self) -> None:
+        self.fists = []
+        self.timer.stop()
+        self.hide()
+
     def throw(self, pixmap: QPixmap, origin: QPoint) -> None:
         self.setGeometry(self.parentWidget().rect())
         w, h = self.width(), self.height()
@@ -355,83 +421,128 @@ class PunchOverlay(QWidget):
             painter.restore()
 
 
+class StageOverlay(Label):
+    """Plays a movie bigger than the mascot over its window, centred on the mascot; every click goes through.
+
+    The movie holds the mascot itself, so the label underneath is blank while it plays; the part that would fall
+    outside the window is cut off."""
+
+    def __init__(self, host: QWidget) -> None:
+        super().__init__(parent=host)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def play(self, movie: QMovie, centre: QPoint) -> None:
+        size = movie.scaledSize()
+        corner = QPoint(centre.x() - size.width() // 2, centre.y() - size.height() // 2)
+        self.setGeometry(QRect(corner, size))
+        self.setMovie(movie)
+        self.raise_()
+        self.show()
+
+    def end(self) -> None:
+        self.clear()
+        self.hide()
+
+
 class MascotLabel(Label):
-    """The big mascot of a details page: a click plays the effect of its application, if it has one."""
+    """The big mascot of a details page: a click plays the interaction of the variant shown, if it has one."""
 
     played = Signal(str)  # the effect that started (for tests and for a future sound toggle)
 
     def __init__(self, **properties) -> None:
         super().__init__(**properties)
         self._still = QPixmap()
-        self._app_id = ""
-        self._effect: str | None = None
+        self._variant = ""
+        self._interaction: Interaction | None = None
         self._busy = False
         self._spin: QVariantAnimation | None = None
         self._movie: QMovie | None = None
         self._overlay: PunchOverlay | None = None
         self._swimmer: SwimOverlay | None = None
         self._notes: NotesOverlay | None = None
+        self._stage: StageOverlay | None = None
+        self._next = 0  # which movie a "sequence" plays next
+        self._sounding = False  # a sound of this mascot was started (and is cut when the mascot is replaced)
         self._bob: QVariantAnimation | None = None
+        self._movie_timer = QTimer(self, singleShot=True)  # ends the movie, whatever its file's own length says
+        self._movie_timer.timeout.connect(self._stop)
         self._large = QPixmap()
 
-    def set_mascot(self, pixmap: QPixmap, app_id: str, large: QPixmap | None = None) -> None:
-        """Show ``pixmap`` as the resting picture. Another application ends any effect; a refresh of the same
-        one lets it finish (the picture it returns to is the new one)."""
-        if app_id != self._app_id:
-            self._stop()
-        self._app_id = app_id
+    def set_mascot(self, pixmap: QPixmap, variant_id: str, large: QPixmap | None = None) -> None:
+        """Show ``pixmap`` as the resting picture of the mascot ``variant_id`` (``<app id>/<variant>``).
+
+        A different mascot, another application's or another variant of the same one, is a new visual identity: whatever
+        the old one was doing ends at once (movie, timers, overlays, sound) and its picture is never shown again.
+        A refresh of the same mascot lets its effect finish (the picture it returns to is the new one)."""
+        if variant_id != self._variant:
+            self._cancel()
+            self._variant = variant_id
+        interaction = interaction_for(variant_id)  # a refresh may bring a remote one for the same variant
+        if interaction != self._interaction:
+            self._next = 0  # a "sequence" starts again from its first movie
+        self._interaction = interaction
         self._still = pixmap
         self._large = large or pixmap  # what the swimming mascot is drawn from when it is huge
-        self._effect = EFFECTS.get(app_id)
         if not self._busy:
             self.setPixmap(pixmap)
-        self.setCursor(Qt.CursorShape.PointingHandCursor if self._effect else Qt.CursorShape.ArrowCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self._interaction else Qt.CursorShape.ArrowCursor)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._effect:
+        if event.button() == Qt.MouseButton.LeftButton and self._interaction:
             self.play()
             event.accept()
         else:
             super().mousePressEvent(event)
 
     def play(self) -> None:
-        if not self._effect or self._still.isNull():
+        interaction = self._interaction
+        if interaction is None or self._still.isNull():
             return
-        if self._effect == "punch":
-            self._punch()  # fists stack: a new click always throws
-        elif self._effect == "notes":
-            self._release_notes()  # so do notes
-        elif not self._busy:
-            {
-                "spin": self._do_spin,
-                "clock": self._do_clock,
-                "colors": self._do_colors,
-                "swim": self._do_swim,
-                "sparks": self._do_sparks,
-                "shrimp": self._do_shrimp,
-            }[self._effect]()
+        effect = interaction.effect
+        if effect == "punch":
+            self._punch(interaction)  # fists stack: a new click always throws
+        elif effect == "notes":
+            self._release_notes(interaction)  # so do notes
+        elif self._busy:
+            return
+        elif effect == "spin":
+            self._do_spin()
+            self._sound(interaction)
+        elif effect == "swim":
+            self._do_swim()
+            self._sound(interaction)
+        elif effect == "movie":
+            self._do_movie(interaction)
         else:
             return
-        self.played.emit(self._effect)
+        self.played.emit(effect)
 
-    def _release_notes(self) -> None:
+    def _sound(self, interaction: Interaction) -> None:
+        if interaction.sound:
+            self._sounding = True
+            play_sound(interaction.sound)
+
+    def _release_notes(self, interaction: Interaction) -> None:
         host = self.window()
         if self._notes is None or self._notes.parentWidget() is not host:
             self._notes = NotesOverlay(host)
-        pictures = [p for p in note_pictures() if not p.isNull()]
-        if pictures:  # one to three different notes
-            chosen = random.sample(pictures, min(random.randint(1, 3), len(pictures)))
-            self._notes.release(chosen, self.mapTo(host, self.rect().center()))
+        pool = list(interaction.pictures) or [p for p in note_pictures() if not p.isNull()]  # files, or pixmaps
+        if pool:  # one to three different notes
+            chosen = random.sample(pool, min(random.randint(1, 3), len(pool)))
+            pictures = [QPixmap(item) if isinstance(item, str) else item for item in chosen]
+            self._notes.release([p for p in pictures if not p.isNull()], self.mapTo(host, self.rect().center()))
         self._do_bob()
+        self._sound(interaction)
 
-    def _punch(self) -> None:
+    def _punch(self, interaction: Interaction) -> None:
         host = self.window()
         if self._overlay is None or self._overlay.parentWidget() is not host:
             self._overlay = PunchOverlay(host)
-        fists = sorted(asset("mascots").glob("punch-*.webp"))
+        fists = list(interaction.pictures) or [str(path) for path in sorted(asset("mascots").glob("punch-*.webp"))]
         if fists:
-            self._overlay.throw(QPixmap(str(random.choice(fists))), self.mapTo(host, self.rect().center()))
-        play_sound("punch.wav")
+            self._overlay.throw(QPixmap(random.choice(fists)), self.mapTo(host, self.rect().center()))
+        self._sound(interaction)
 
     def _do_spin(self) -> None:
         self._busy = True
@@ -473,44 +584,67 @@ class MascotLabel(Label):
         if not self._busy and not self._still.isNull():
             self.setPixmap(self._still)
 
-    def _do_clock(self) -> None:
-        if self._play_movie("clock.webp", CLOCK_MS):
-            play_sound("clock.wav")
+    def _do_movie(self, interaction: Interaction) -> None:
+        if not interaction.movies:
+            return
+        movies = interaction.movies
+        clip = movies[self._next % len(movies)] if interaction.mode == "sequence" else random.choice(movies)
+        if self._play_movie(*clip, interaction.stage):
+            self._next += 1
+            self._sound(interaction)
 
-    def _do_colors(self) -> None:
-        self._play_movie("coralpick-colors.webp", COLORS_MS)
+    def _blank(self) -> QPixmap:
+        """A transparent picture of the mascot's size: the label shows it while an overlay draws the mascot."""
+        blank = QPixmap(self._still.size())
+        blank.setDevicePixelRatio(self._still.devicePixelRatio())
+        blank.fill(Qt.GlobalColor.transparent)
+        return blank
 
     def _do_swim(self) -> None:
         host = self.window()
         if self._swimmer is None or self._swimmer.parentWidget() is not host:
             self._swimmer = SwimOverlay(host)
-        blank = QPixmap(self._still.size())
-        blank.setDevicePixelRatio(self._still.devicePixelRatio())
-        blank.fill(Qt.GlobalColor.transparent)
         self._busy = True
-        self.setPixmap(blank)  # the overlay draws it from here on, at the same place and size
+        self.setPixmap(self._blank())  # the overlay draws it from here on, at the same place and size
         self._swimmer.start(self._large, self.mapTo(host, self.rect().center()), self._still.width(), self._stop)
 
-    def _do_shrimp(self) -> None:
-        self._play_movie(*random.choice(SHRIMP_MOVIES))
-
-    def _do_sparks(self) -> None:
-        self._play_movie("squidlink-electricity.webp", SPARKS_MS)
-
-    def _play_movie(self, name: str, milliseconds: int) -> bool:
+    def _play_movie(self, name: str, milliseconds: int, stage: float = 1.0) -> bool:
         movie = QMovie(mascot_file(name))
         if not movie.isValid():  # no WebP image plugin: the mascot just stays still
             return False
         self._busy = True
-        movie.setScaledSize(self._still.size())
         self._movie = movie
-        self.setMovie(movie)
+        if stage > 1.0:  # a canvas bigger than the mascot, which sits in the middle of it at its own size
+            host = self.window()
+            if self._stage is None or self._stage.parentWidget() is not host:
+                self._stage = StageOverlay(host)
+            movie.jumpToFrame(0)
+            frame = movie.currentImage().size()
+            side = round(self._still.width() * stage)
+            movie.setScaledSize(QSize(side, round(side * frame.height() / frame.width()) if frame.width() else side))
+            self.setPixmap(self._blank())
+            self._stage.play(movie, self.mapTo(host, self.rect().center()))
+        else:
+            movie.setScaledSize(self._still.size())
+            self.setMovie(movie)
         movie.start()
-        QTimer.singleShot(milliseconds + 60, lambda movie=movie: self._stop() if self._movie is movie else None)
+        self._movie_timer.start(milliseconds + 60)
         return True
 
-    def _stop(self) -> None:
-        """Back to the resting picture."""
+    def _cancel(self) -> None:
+        """The mascot is being replaced: end what the old one was doing, overlays and sound included, without
+        drawing its picture again (the caller sets the new one)."""
+        sound, self._sounding = self._sounding, False
+        self._stop(rest=False)
+        for overlay in (self._overlay, self._notes):
+            if overlay is not None:
+                overlay.clear()
+        if sound:
+            stop_sound()
+
+    def _stop(self, rest: bool = True) -> None:
+        """Back to the resting picture (``rest``), with every timer, animation and movie of the effect ended."""
+        self._movie_timer.stop()
         if self._spin is not None:
             self._spin.stop()
             self._spin.deleteLater()
@@ -519,10 +653,12 @@ class MascotLabel(Label):
             self._bob.stop()
         if self._swimmer is not None and self._swimmer.running:
             self._swimmer.cancel()
+        if self._stage is not None:
+            self._stage.end()
         if self._movie is not None:
             self._movie.stop()
             self._movie.deleteLater()
             self._movie = None
         self._busy = False
-        if not self._still.isNull():
+        if rest and not self._still.isNull():
             self.setPixmap(self._still)

@@ -322,8 +322,11 @@ def test_etag_avoids_downloading_an_unchanged_catalogue(store, transport, catalo
     store.refresh(transport)
     calls_before = len(transport.calls)
     outcome = store.refresh(transport)
-    second = transport.calls[calls_before:]
-    assert [url for url, _ in second] == [OFFICIAL_CATALOG_URL]  # no signature or image fetched for a 304
+    # the secrets and animations manifests are asked for on their own (see test_secrets.py, test_animations.py);
+    # no signature or image for a 304
+    manifests = ("/secrets.json", "/animations.json")
+    second = [call for call in transport.calls[calls_before:] if not call[0].endswith(manifests)]
+    assert [url for url, _ in second] == [OFFICIAL_CATALOG_URL]
     assert second[0][1]["If-None-Match"] == '"e1"'
     assert outcome.refreshed and not outcome.changed and outcome.catalog.source == "cache"
 

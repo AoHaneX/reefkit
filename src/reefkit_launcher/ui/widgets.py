@@ -222,8 +222,10 @@ def desaturated(pixmap: QPixmap, opacity: float = GREYED_OPACITY) -> QPixmap:
     return result
 
 
-def app_pixmap(app: AppEntry, size: int, greyed: bool = False) -> QPixmap:
-    image = _icon_image(app.icon)
+def app_pixmap(app: AppEntry, size: int, greyed: bool = False, icon: str | None = None) -> QPixmap:
+    """The mascot of ``app`` at ``size``; ``icon`` is the file of the variant the user picked (default: the official
+    one). A variant whose picture is missing or unreadable falls back to the official mascot, then the monogram."""
+    image = _icon_image(icon or app.icon) or _icon_image(app.icon)
     if image is None:
         pixmap = monogram(app.display_name, size)
     else:
@@ -478,6 +480,8 @@ def _pictogram(name: str, colour: str, size: int) -> QPixmap:
         painter.drawPath(path)
         painter.drawLine(QPoint(int(14 * s), int(13 * s)), QPoint(int(14 * s), int(23 * s)))
         painter.drawLine(QPoint(int(18 * s), int(13 * s)), QPoint(int(18 * s), int(23 * s)))
+    elif name == "mascot":  # a sparkle, as next to the mascots
+        stroke((16, 4), (19, 13), (28, 16), (19, 19), (16, 28), (13, 19), (4, 16), (13, 13), (16, 4))
     elif name == "notes":  # a sheet with lines
         painter.drawRoundedRect(QRectF(7 * s, 4 * s, 18 * s, 24 * s), 3 * s, 3 * s)
         for y in (11, 16, 21):

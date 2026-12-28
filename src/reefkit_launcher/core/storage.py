@@ -189,6 +189,8 @@ class LauncherState:
     seen_notes: dict[str, str] = field(default_factory=dict)  # app id -> version whose notes were viewed
     notified: dict[str, str] = field(default_factory=dict)  # app id -> version already announced
     postponed: dict[str, str] = field(default_factory=dict)  # app id -> version whose update is deferred
+    mascots: dict[str, str] = field(default_factory=dict)  # app id -> chosen mascot variant (absent: the official one)
+    unlocked: dict[str, str] = field(default_factory=dict)  # reward id -> ISO date it was unlocked (never pruned)
 
 
 class StateStore:
@@ -213,7 +215,14 @@ class StateStore:
             raw = data.get(name) or {}
             return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
 
-        return LauncherState(installs, strings("seen_notes"), strings("notified"), strings("postponed"))
+        return LauncherState(
+            installs,
+            strings("seen_notes"),
+            strings("notified"),
+            strings("postponed"),
+            strings("mascots"),
+            strings("unlocked"),
+        )
 
     def save(self) -> None:
         with self._lock:
@@ -222,6 +231,8 @@ class StateStore:
                 "seen_notes": self.state.seen_notes,
                 "notified": self.state.notified,
                 "postponed": self.state.postponed,
+                "mascots": self.state.mascots,
+                "unlocked": self.state.unlocked,
             }
             write_json_atomic(self.path, data)
 

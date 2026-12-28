@@ -124,6 +124,7 @@ regroupe les autres actions :
   Démarrer : tapez leur nom dans la recherche Windows, sans passer par ReefKit) ;
 - voir l'application sur GitHub ;
 - **voir la page du projet** sur le portfolio, même pour une application non installée ou encore en développement ;
+- **changer le thème de la mascotte** de l'application (voir plus bas) ;
 - consulter l'**historique des versions** ;
 - **désinstaller**. Vos données sont conservées : seule l'application est retirée.
 
@@ -136,6 +137,24 @@ installation seulement. Installation sans interface : `/MERGETASKS=!reefkittools
 Vous pouvez aussi réorganiser la barre de gauche par glisser-déposer ; l'ordre est mémorisé.
 
 ![L'historique des versions de Shrimp'It, avec les notes de chaque version](docs/images/historique.png)
+
+### Le thème de la mascotte
+
+**⋯ → Thème de la mascotte** ouvre une petite galerie des mascottes de l'application : la mascotte classique, toujours
+disponible, et celles que vous avez débloquées. Cliquez une carte pour l'aperçu, puis **Appliquer** ; **Revenir à
+l'officielle** remet la mascotte classique, **Annuler** ne change rien. Le choix est propre à chaque application et
+change sa mascotte partout dans ReefKit (bibliothèque, barre de gauche, fiche, page ReefKit Tools). Seule l'image
+change : l'application, elle, n'est pas modifiée.
+
+La mascotte classique garde ses petites animations au clic ; une mascotte spéciale sans animation à elle fait un tour sur elle-même.
+
+### Les secrets du récif
+
+Dans les paramètres, la section **Secrets du récif** accepte des codes (majuscules et espaces sans importance) qui
+débloquent des surprises : des mascottes, et plus tard d'autres contenus. Un code invalide ne change rien ; un code déjà
+utilisé le dit simplement. Quand un code débloque une mascotte, sa **carte** s'ouvre, la même que celle du jeu de
+collection Shrimpy du portfolio (rareté, collection, description) ; son bouton « Voir le projet » ouvre la fiche de l'application dans ReefKit. Rien n'est installé automatiquement, aucun compte n'est nécessaire, et ce que vous avez
+débloqué est conservé (même après « Rétablir les paramètres par défaut »). À vous de les trouver.
 
 ### Les paramètres
 
@@ -152,7 +171,7 @@ La roue crantée en bas à gauche ouvre les paramètres :
 ## Où sont mes données ?
 
 Presque tout ce que ReefKit écrit se trouve dans `%LOCALAPPDATA%\ReefKit` : les applications installées en version portable
-(`Apps`), le cache, les journaux, vos réglages (`settings.json`) et l'état des installations (`state.json`).
+(`Apps`), le cache, les journaux, vos réglages (`settings.json`) et l'état des installations, vos secrets débloqués et le choix des mascottes (`state.json`).
 
 Les données de chaque application (projets, préférences, historique) sont rangées ailleurs, par l'application
 elle-même. ReefKit n'y touche jamais, même quand il désinstalle une application.

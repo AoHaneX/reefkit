@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
         self.sidebar.update_check_requested.connect(lambda: controller.check_updates(manual=True))
         self.sidebar.forward.connect(self.forward)
         self.settings_page.settings_changed.connect(self._settings_changed)
+        self.settings_page.open_app.connect(lambda app_id: self.go(Route.app(app_id)))
         self.app_page.connector_state = self.tools_page.connector_state
         self.app_page.open_tools.connect(self._open_connector)
         self.suggestion.accepted.connect(lambda: self._open_connector(self.suggestion_app))

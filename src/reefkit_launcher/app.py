@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import getpass
 import hashlib
+import json
 import logging
 import logging.handlers
 import os
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 
 from reefkit_launcher import APP_NAME, __version__
-from reefkit_launcher.paths import AppPaths, asset, bundled_catalog, is_sandbox, sandbox_isolated
+from reefkit_launcher.paths import AppPaths, asset, bundled_catalog, bundled_secrets, is_sandbox, sandbox_isolated
 
 log = logging.getLogger("reefkit")
 APP_USER_MODEL_ID = "BlueShrimp.ReefKit"
@@ -48,8 +49,10 @@ def setup_logging(folder: Path) -> Path:
 def self_test() -> int:
     """Packaging check (no network, no window): catalogue, charter and assets are readable."""
     from reefkit_launcher.core.catalog import load_file
+    from reefkit_launcher.core.reef_secrets import parse_secrets
 
     catalog = load_file(bundled_catalog(), "bundled")
+    secrets = parse_secrets(json.loads(bundled_secrets().read_text(encoding="utf-8")))  # raises: the build is bad
     required = [
         asset("design", "reef_tokens.json"),
         asset("fonts", "chakra-petch-bold.ttf"),
@@ -60,6 +63,11 @@ def self_test() -> int:
         *(asset("mascots", name) for name in ("clock.webp", "clock.wav", "punch.wav", "punch-red-1.webp")),
     ]
     required += [asset("apps", app.icon) for app in catalog.applications if app.icon]
+    required += [asset("apps", reward.icon) for reward in secrets.rewards.values() if reward.icon]
+    required += [asset("cards", "card-background.jpg")]
+    required += [
+        asset("cards", reward.card.image) for reward in secrets.rewards.values() if reward.card and reward.card.image
+    ]
     missing = [str(path) for path in required if not path.is_file()]
     for line in missing:
         print(f"MISSING {line}")
