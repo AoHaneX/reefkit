@@ -1347,9 +1347,10 @@ class Controller(QObject):
         def done(record: InstallRecord) -> None:
             self._tasks.pop(app_id, None)
             # The version the user just stepped back from is deferred, so the automatic install does not put it
-            # back at the next check; a newer release is still offered and installed as usual.
+            # back at the next check; a newer release is still offered and installed as usual. Stepping *up* (the
+            # version left is older than the one restored) leaves what was deferred before as it is.
             replaced = record.previous.version if record.previous else None
-            if replaced:
+            if replaced and versions.is_newer(replaced, record.version):
                 self._mark("postponed", app_id, replaced)
             latest = self.views.get(app_id)
             if latest is not None:
