@@ -361,6 +361,7 @@ class ToolsPage(QWidget):
     def show_page(self) -> None:
         self.refresh()
         self.controller.mark_notes_seen(tools.TOOL_ID)
+        self.controller.mark_news_seen(tools.TOOL_ID)
         self.assistants.detect()
         self._load_if_changed()
 

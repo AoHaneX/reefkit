@@ -144,6 +144,8 @@ def test_repository_cross_check_detects_a_changed_app_id(tmp_path):
         ("shrimpit", lambda a: a.update(features=["ok", ""]), "features"),
         ("shrimpit", lambda a: a.update(features=["x"] * 9), "features"),
         ("shrimpit", lambda a: a.update(features=["x" * 161]), "features"),
+        ("shrimpit", lambda a: a.update(news="x" * 81), "news"),
+        ("shrimpit", lambda a: a.update(news=["Nouveau"]), "news"),
     ],
 )
 def test_kind_rules(catalog, app_id, change, message):

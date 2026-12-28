@@ -26,6 +26,7 @@ VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 GUID = re.compile(r"^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$")
 PORTFOLIO_PAGE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.html$")  # mirror of core/catalog.py; tests check it
 MAX_FEATURES, MAX_FEATURE_LENGTH = 8, 160  # same
+MAX_NEWS_LENGTH = 80  # same
 REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"]
 ALLOWED_OWNERS = ("AoHaneX",)  # mirror of core/catalog.py ALLOWED_OWNERS; tests check they match
@@ -103,6 +104,9 @@ def check_application(app: dict, report: Report) -> None:
         and all(isinstance(item, str) and 0 < len(item) <= MAX_FEATURE_LENGTH for item in features)
     ):
         report.error(where, f"features : au plus {MAX_FEATURES} phrases de {MAX_FEATURE_LENGTH} caractères")
+    news = app.get("news", "")
+    if not (isinstance(news, str) and len(news.strip()) <= MAX_NEWS_LENGTH):
+        report.error(where, f"news : une phrase de {MAX_NEWS_LENGTH} caractères au plus")
     compatible = app.get("compatibleApps", [])
     if not isinstance(compatible, list) or not all(
         isinstance(item, str) and re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", item) for item in compatible

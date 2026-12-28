@@ -7,7 +7,7 @@ from functools import cache
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -236,16 +236,27 @@ def app_pixmap(app: AppEntry, size: int, greyed: bool = False, icon: str | None 
     return desaturated(pixmap) if greyed else pixmap
 
 
-def badge_dot(pixmap: QPixmap, tone: str = "update") -> QPixmap:
-    """Draw the small "update available" dot in the top-right corner of an icon."""
+def badge_dot(pixmap: QPixmap, tone: str = "update", slot: int = 0) -> QPixmap:
+    """Draw a small status dot in the top-right corner of an icon: ``update`` (an update is available), ``new``
+    (release notes unseen) or ``news`` (the blue dot: something new in the catalogue). ``slot`` 1 sits just left of
+    slot 0, for an icon that has two dots. Sizes follow the icon's device-independent size, so the dot keeps its
+    proportions and stays sharp whatever the screen's scale factor."""
     result = QPixmap(pixmap)
+    size = int(result.deviceIndependentSize().width())
     painter = QPainter(result)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    radius = max(5, result.width() // 7)
-    fill = theme.color("button.action.background") if tone == "update" else QColor(theme.COLORS["decor.metal.brass"])
-    painter.setBrush(fill)
-    painter.setPen(theme.color("surface.window"))
-    painter.drawEllipse(QPoint(result.width() - radius - 1, radius + 1), radius, radius)
+    radius = max(5, size // 7)
+    if tone == "news":  # a light ring keeps the blue readable on the dark window and apart from the cyan update dot
+        painter.setBrush(theme.color("button.primary.end"))
+        painter.setPen(QPen(theme.color("text.primary"), max(1.5, radius / 4)))
+    else:
+        fill = (
+            theme.color("button.action.background") if tone == "update" else QColor(theme.COLORS["decor.metal.brass"])
+        )
+        painter.setBrush(fill)
+        painter.setPen(theme.color("surface.window"))
+    centre = QPoint(size - radius - 1 - slot * (2 * radius + 2), radius + 1)
+    painter.drawEllipse(centre, radius, radius)
     painter.end()
     return result
 
@@ -462,8 +473,6 @@ def _pictogram(name: str, colour: str, size: int) -> QPixmap:
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    from PySide6.QtGui import QPen
-
     pen = QPen(theme.color(colour), size / 13)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)

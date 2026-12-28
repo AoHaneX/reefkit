@@ -251,6 +251,9 @@ class Sidebar(QFrame):
         if view.update_available and view.resolved:
             pixmap = badge_dot(pixmap)
             tip += f" — mise à jour {view.resolved.version} disponible"
+        if view.news:
+            pixmap = badge_dot(pixmap, "news", slot=int(view.update_available))
+            tip += f"\n{view.news}"
         self.tools.setIcon(QIcon(pixmap))
         self.tools.setToolTip(tip)
 
@@ -334,7 +337,7 @@ class Sidebar(QFrame):
             return
         # Not installed (whatever its status): greyed in the rail, still clickable and reorderable.
         name = view.app.display_name
-        flags = (view.greyed, view.installed, view.update_available, view.notes_unseen)
+        flags = (view.greyed, view.installed, view.update_available, view.notes_unseen, bool(view.news))
         look = (icon_epoch(), view.mascot_icon, name, *flags)
         if look != getattr(button, "_look", None):  # a progress tick leaves the icon as it is
             button._look = look
@@ -345,6 +348,8 @@ class Sidebar(QFrame):
                 pixmap = badge_dot(pixmap)
             elif view.notes_unseen:
                 pixmap = badge_dot(pixmap, "new")
+            if view.news:
+                pixmap = badge_dot(pixmap, "news", slot=int(view.update_available or view.notes_unseen))
             button.setIcon(QIcon(pixmap))
         tip = view.app.display_name
         if view.update_available and view.resolved:
@@ -353,6 +358,8 @@ class Sidebar(QFrame):
             tip += f" — {view.app.status.label.lower()}"
         elif not view.installed:
             tip += " — non installée"
+        if view.news:
+            tip += f"\n{view.news}"
         button.setToolTip(tip)
 
     def select(self, route: Route) -> None:

@@ -196,6 +196,8 @@ class LauncherState:
     postponed: dict[str, str] = field(default_factory=dict)  # app id -> version whose update is deferred
     mascots: dict[str, str] = field(default_factory=dict)  # app id -> chosen mascot variant (absent: the official one)
     unlocked: dict[str, str] = field(default_factory=dict)  # reward id -> ISO date it was unlocked (never pruned)
+    news_seen: dict[str, str] = field(default_factory=dict)  # app id -> what its page showed, see core/news.py
+    news_ready: bool = False  # news_seen was recorded once: before that, everything known counts as seen
 
 
 class StateStore:
@@ -227,6 +229,8 @@ class StateStore:
             strings("postponed"),
             strings("mascots"),
             strings("unlocked"),
+            strings("news_seen"),
+            "news_seen" in data,
         )
 
     def save(self) -> None:
@@ -238,6 +242,7 @@ class StateStore:
                 "postponed": self.state.postponed,
                 "mascots": self.state.mascots,
                 "unlocked": self.state.unlocked,
+                "news_seen": self.state.news_seen,
             }
             write_json_atomic(self.path, data)
 
@@ -269,6 +274,13 @@ class StateStore:
                 self.state.mascots.clear()
                 self.state.mascots.update(before)
                 raise
+
+    def record_news(self, tokens: dict[str, str]) -> None:
+        """Store several news tokens with one write and note that the first run was recorded."""
+        with self._lock:
+            self.state.news_seen.update(tokens)
+            self.state.news_ready = True
+            self.save()
 
     def mark(self, mapping: str, app_id: str, version: str | None) -> None:
         with self._lock:

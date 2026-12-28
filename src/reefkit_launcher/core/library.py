@@ -67,6 +67,7 @@ class AppView:
     # The mascot the user picked for this application (``None``: the official one, as in every older view).
     mascot: MascotVariant | None = None
     favorite: bool = False  # starred by the user (kept even when the application is not installed)
+    news: str = ""  # why the blue dot shows (see core/news.py); empty: nothing new since the page was last opened
 
     def with_(self, **changes: object) -> AppView:
         return replace(self, **changes)
