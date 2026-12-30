@@ -73,11 +73,24 @@ def test_the_four_shipped_codes_unlock_their_own_shrimpit_mascot():
         "HALLOWEEN": "shrimpit/skeleton",
         "GOLDEN": "shrimpit/golden",
     }
-    assert set(shipped.codes) == {code.casefold() for code in expected} and not shipped.applications
+    assert set(shipped.codes) == {code.casefold() for code in [*expected, "VAGUE"]}
     for code, variant in expected.items():
         result = reef_secrets.redeem(shipped, code, set())
         assert result.status == NEW and [r.variant_id for r in result.new] == [variant]
         assert asset("apps", result.new[0].icon).is_file()
+
+
+def test_the_shipped_code_vague_reveals_the_hidden_seav_and_nothing_before():
+    shipped = parse_secrets(SHIPPED)
+    assert set(shipped.applications) == {"seav"}
+    base = parse_catalog(copy.deepcopy(CATALOG_DATA))
+    assert "seav" not in {a.id for a in reef_secrets.with_unlocked(base, shipped, set()).applications}
+    result = reef_secrets.redeem(shipped, " vague ", set())
+    assert result.status == NEW and [r.id for r in result.new] == ["application:seav"]
+    unlocked = reef_secrets.with_unlocked(base, shipped, {r.id for r in result.new})
+    seav = unlocked.get("seav")
+    assert seav.display_name == "SeaV" and seav.repository == "AoHaneX/seav" and seav.published
+    assert asset("apps", seav.icon).is_file()
 
 
 def test_a_code_ignores_case_and_surrounding_spaces_and_never_adds_twice():
@@ -202,8 +215,8 @@ def test_the_four_shipped_cards_have_their_picture_and_a_rarity_the_interface_kn
     from reefkit_launcher.ui.unlock_card import RARITIES
 
     assert set(RARITIES) == set(reef_secrets.RARITIES)
-    shipped = parse_secrets(SHIPPED).rewards.values()
-    assert asset("cards", "card-background.jpg").is_file()
+    shipped = [r for r in parse_secrets(SHIPPED).rewards.values() if r.kind == "mascot"]
+    assert asset("cards", "card-background.jpg").is_file() and len(shipped) == 4
     for reward in shipped:
         assert reward.card and reward.card.description and reward.card.rarity in RARITIES, reward.id
         assert asset("cards", reward.card.image).is_file(), reward.id
