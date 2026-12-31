@@ -73,19 +73,19 @@ def test_the_four_shipped_codes_unlock_their_own_shrimpit_mascot():
         "HALLOWEEN": "shrimpit/skeleton",
         "GOLDEN": "shrimpit/golden",
     }
-    assert set(shipped.codes) == {code.casefold() for code in [*expected, "VAGUE"]}
+    assert set(shipped.codes) == {code.casefold() for code in [*expected, "CV"]}
     for code, variant in expected.items():
         result = reef_secrets.redeem(shipped, code, set())
         assert result.status == NEW and [r.variant_id for r in result.new] == [variant]
         assert asset("apps", result.new[0].icon).is_file()
 
 
-def test_the_shipped_code_vague_reveals_the_hidden_seav_and_nothing_before():
+def test_the_shipped_code_cv_reveals_the_hidden_seav_and_nothing_before():
     shipped = parse_secrets(SHIPPED)
     assert set(shipped.applications) == {"seav"}
     base = parse_catalog(copy.deepcopy(CATALOG_DATA))
     assert "seav" not in {a.id for a in reef_secrets.with_unlocked(base, shipped, set()).applications}
-    result = reef_secrets.redeem(shipped, " vague ", set())
+    result = reef_secrets.redeem(shipped, " cv ", set())
     assert result.status == NEW and [r.id for r in result.new] == ["application:seav"]
     unlocked = reef_secrets.with_unlocked(base, shipped, {r.id for r in result.new})
     seav = unlocked.get("seav")
