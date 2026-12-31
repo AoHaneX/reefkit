@@ -282,8 +282,8 @@ def test_install_waits_for_the_cache_cleaning(ctl, transport):
     ctl._cleaning = False
     ctl.clean_cache()
     assert ctl._cleaning
-    wait_until(lambda: not ctl._cleaning)
-    assert messages[-1][0] == "info" and not ctl.busy()
+    wait_until(lambda: not ctl.busy())  # the cleaning ends with an automatic check, still running for a moment
+    assert messages[-1][0] == "info"
 
 
 def test_quitting_is_refused_during_the_install_stage(ctl, monkeypatch):
