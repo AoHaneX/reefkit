@@ -314,4 +314,5 @@ Pour publier :
    fois la page en ligne ; `reefkit.html` tant qu'elle n'existe pas), sans toucher au code Python.
    Le dépôt doit appartenir à un compte de `ALLOWED_OWNERS` (`core/catalog.py`, aujourd'hui `AoHaneX`).
 3. Lancer `python reefkit\validate_catalog.py --repos apps` et les tests du validateur.
-4. Après la première release publiée : `availableVersion`, `status: "available"`, puis `--online`.
+4. Après la première release publiée : `availableVersion`, `status: "available"`, puis `--online`. Ajouter aussi sa
+   case dans `packaging/reefkit.iss` (`[Components]`, `[Registry]`, `CurPageChanged`) : un test l'exige.

@@ -118,10 +118,11 @@ def remove_user_uninstall_entry(app_id: str) -> bool:
 # --- Start with Windows (per-user Run key, no administrator rights) ---------------------------------
 
 
-def take_setup_request(name: str) -> bool:
-    """Read and erase a request the installer left for the first launch (see packaging/reefkit.iss)."""
+def take_setup_request(app_id: str) -> bool:
+    """Read and erase the installer's request to install ``app_id`` (see packaging/reefkit.iss)."""
     if not IS_WINDOWS:
         return False
+    name = "InstallTools" if app_id == "reefkit-tools" else f"Install-{app_id}"  # first name kept since 1.2.0
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SETUP_KEY, 0, winreg.KEY_SET_VALUE) as handle:
             winreg.DeleteValue(handle, name)  # fails when there is none

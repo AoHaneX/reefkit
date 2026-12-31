@@ -45,20 +45,53 @@ CloseApplications=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; The page of the applications: Inno's own component list and disk space label, reworded.
+french.WizardSelectComponents=Applications à installer
+english.WizardSelectComponents=Applications to install
+french.SelectComponentsDesc=Quelles applications BlueShrimp voulez-vous avec ReefKit ?
+english.SelectComponentsDesc=Which BlueShrimp applications do you want with ReefKit?
+french.SelectComponentsLabel2=ReefKit télécharge les applications cochées depuis Internet à son premier lancement. Les tailles sont approximatives.
+english.SelectComponentsLabel2=ReefKit downloads the ticked applications from the Internet at its first launch. Sizes are approximate.
+french.ComponentsDiskSpaceMBLabel=La sélection actuelle demande environ [mb] Mo d'espace disque.
+english.ComponentsDiskSpaceMBLabel=The current selection needs about [mb] MB of disk space.
+french.ComponentsDiskSpaceGBLabel=La sélection actuelle demande environ [gb] Go d'espace disque.
+english.ComponentsDiskSpaceGBLabel=The current selection needs about [gb] GB of disk space.
+
 [CustomMessages]
-french.ToolsGroup=Assistants IA :
-english.ToolsGroup=AI assistants:
-french.ToolsTask=Installer ReefKit Tools au premier lancement (téléchargé depuis Internet)
-english.ToolsTask=Install ReefKit Tools at first launch (downloaded from the Internet)
+french.ShrimpItApp=Shrimp'It : compression et agrandissement d'images
+english.ShrimpItApp=Shrimp'It: image compression and upscaling
+french.MantaLayersApp=Manta Layers : éditeur d'images à calques
+english.MantaLayersApp=Manta Layers: layered image editor
+french.CoralPickApp=CoralPick : pipette de couleurs
+english.CoralPickApp=CoralPick: colour picker
+french.ToolsApp=ReefKit Tools : connexion aux assistants IA
+english.ToolsApp=ReefKit Tools: connection to AI assistants
+french.AlreadyInstalled=déjà installé
+english.AlreadyInstalled=already installed
+
+[Types]
+; A single custom type: the list is free to tick and Inno shows no drop-down.
+Name: "custom"; Description: "custom"; Flags: iscustom
+
+[Components]
+; Only offered on a first installation: an update never brings back a removed application.
+; Sizes are approximate installed sizes, frozen when the installer is built.
+Name: "shrimpit"; Description: "{cm:ShrimpItApp}"; ExtraDiskSpaceRequired: 190000000; Check: IsFirstInstall
+Name: "mantalayers"; Description: "{cm:MantaLayersApp}"; ExtraDiskSpaceRequired: 106000000; Check: IsFirstInstall
+Name: "coralpick"; Description: "{cm:CoralPickApp}"; ExtraDiskSpaceRequired: 85000000; Check: IsFirstInstall
+Name: "reefkittools"; Description: "{cm:ToolsApp}"; Types: custom; ExtraDiskSpaceRequired: 24000000; Check: IsFirstInstall
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-; Ticked by default, and only offered on a first installation: an update never brings back a removed tool.
-Name: "reefkittools"; Description: "{cm:ToolsTask}"; GroupDescription: "{cm:ToolsGroup}"; Check: IsFirstInstall
 
 [Registry]
-; Read and erased by the launcher at its next start, which downloads the tool with its usual verification.
-Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "InstallTools"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: reefkittools
+; Read and erased by the launcher at its next start, which downloads each application with its usual verification.
+; The check is repeated here: on an update Inno restores the components ticked the first time.
+Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "Install-shrimpit"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Components: shrimpit; Check: IsFirstInstall
+Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "Install-manta-layers"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Components: mantalayers; Check: IsFirstInstall
+Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "Install-coralpick"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Components: coralpick; Check: IsFirstInstall
+Root: HKCU; Subkey: "Software\BlueShrimp\ReefKit"; ValueType: string; ValueName: "InstallTools"; ValueData: "1"; Flags: uninsdeletevalue uninsdeletekeyifempty; Components: reefkittools; Check: IsFirstInstall
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
@@ -91,6 +124,65 @@ end;
 function IsFirstInstall: Boolean;
 begin
   Result := FirstInstall;
+end;
+
+// A portable copy ReefKit keeps after its uninstallation. The executable must be there: a failed installation
+// leaves an empty versions folder behind.
+function HasPortableCopy(Id, Exe: String): Boolean;
+var
+  Root: String;
+  Found: TFindRec;
+begin
+  Result := False;
+  Root := ExpandConstant('{localappdata}\ReefKit\Apps\') + Id + '\versions\';
+  if FindFirst(Root + '*', Found) then
+  try
+    repeat
+      Result := FileExists(Root + Found.Name + '\' + Exe);
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The portable copy, then the same places as core/detection.py (catalog.json).
+function IsInstalled(Id, AppId, Folder, Exe: String): Boolean;
+var
+  Key, Location: String;
+begin
+  Result := HasPortableCopy(Id, Exe);
+  if Result or (AppId = '') then
+    Exit;
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + AppId + '_is1';
+  if RegQueryStringValue(HKCU, Key, 'InstallLocation', Location) or
+     RegQueryStringValue(HKLM, Key, 'InstallLocation', Location) then
+    Result := FileExists(AddBackslash(RemoveQuotes(Location)) + Exe);
+  Result := Result or FileExists(ExpandConstant('{localappdata}\Programs\') + Folder + '\' + Exe);
+end;
+
+// An installed application is shown as such and cannot be ticked. Index is the position in [Components].
+procedure MarkIfInstalled(Index: Integer; Id, AppId, Folder, Exe: String);
+begin
+  // ItemEnabled: already marked when the user comes back to the page.
+  if not (WizardForm.ComponentsList.ItemEnabled[Index] and IsInstalled(Id, AppId, Folder, Exe)) then
+    Exit;
+  WizardForm.ComponentsList.Checked[Index] := False;
+  WizardForm.ComponentsList.ItemEnabled[Index] := False;
+  // In the caption: Inno rewrites the size column each time a box changes.
+  WizardForm.ComponentsList.ItemCaption[Index] :=
+    WizardForm.ComponentsList.ItemCaption[Index] + ' (' + ExpandConstant('{cm:AlreadyInstalled}') + ')';
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID <> wpSelectComponents then
+    Exit;
+  MarkIfInstalled(0, 'shrimpit', '{4EA00032-3707-4362-B2D3-699D21C4FA44}', 'Shrimpit', 'ShrimpIt.exe');
+  MarkIfInstalled(1, 'manta-layers', '{A45B9C86-92FC-4E16-816E-068F492BA26A}', 'Manta Layers', 'MantaLayers.exe');
+  MarkIfInstalled(2, 'coralpick', '{E2EF4EFE-3639-4EBC-84D7-753BD385D9AF}', 'CoralPick', 'CoralPick.exe');
+  MarkIfInstalled(3, 'reefkit-tools', '', '', 'reefkit-tools.exe');
+  // Recomputes the disk space label after the boxes changed by code.
+  WizardForm.ComponentsList.OnClickCheck(WizardForm.ComponentsList);
 end;
 
 // Uninstalling removes the "start with Windows" entry the launcher may have created.

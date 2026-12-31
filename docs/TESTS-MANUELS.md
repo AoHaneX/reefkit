@@ -80,6 +80,9 @@ Les scénarios 2, 13, 15 à 18 et 21 demandent ReefKit installé (ou `-WithSyste
 | 47b | Connecteurs : désactiver puis réactiver ; « Autoriser les modifications » ; ajouter et retirer un dossier ; « Vérifier le fonctionnement » | L'état affiché suit ; autoriser demande une confirmation ; `reefkit-tools config show` concorde ; serveur MCP « OK » |
 | 48 | Publier une version plus récente, mettre à jour depuis la page | Point sur l'icône ; chemins copiés **identiques** ; `%LOCALAPPDATA%\ReefKit\Tools` intact |
 | 49 | Désinstaller | `Apps\reefkit-tools` supprimé ; `%LOCALAPPDATA%\ReefKit\Tools` conservé ; l'entrée sous Accueil reste |
+| 50 | Windows Sandbox : lancer le Setup, cocher et décocher des applications, terminer en lançant ReefKit | Liste sans menu déroulant, ReefKit Tools coché ; l'espace demandé suit les cases ; les applications cochées s'installent |
+| 51 | Désinstaller ReefKit (les applications restent), relancer le Setup | Les applications présentes sont grisées, « déjà installé » |
+| 52 | Relancer le Setup par-dessus une installation | Pas de page d'applications ; aucune application retirée ne revient |
 
 ## Vérifié pendant le développement (2026-11-08)
 
