@@ -62,9 +62,7 @@ class AppTile(QFrame):
         chips.addStretch()
         self.chip = Chip()
         self.new_chip = Chip("Nouveau", "new")
-        self.help = HelpBubble()
         chips.addWidget(self.chip)
-        chips.addWidget(self.help)
         chips.addWidget(self.new_chip)
         chips.addStretch()
         # Developer mode only: a verified test build exists (second row, the tile is narrow).
@@ -81,6 +79,9 @@ class AppTile(QFrame):
         layout.addLayout(chips)
         layout.addLayout(test_row)
         self.app_id = view.app.id
+        # Mirror the favorite star without shifting the centered status row.
+        self.help = HelpBubble(self)
+        self.help.move(9, 9)
         # The star floats over the corner: empty ones only show while the tile is hovered or focused.
         self.star = FavoriteButton(26, self)
         self.star.move(TILE_WIDTH - 26 - 6, 6)

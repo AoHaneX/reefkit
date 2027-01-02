@@ -610,9 +610,14 @@ def test_the_logo_checks_for_updates_and_the_bubble_lists_what_an_application_do
 
         shrimpit = ctl.view("shrimpit").app
         assert shrimpit.features  # the shipped catalogue says what Shrimp'It does
-        bubble = window.library.tiles["shrimpit"].help
+        tile = window.library.tiles["shrimpit"]
+        bubble = tile.help
         assert not bubble.isHidden()
-        bubble.open_popup()
+        tile.new_chip.hide()
+        tile.layout().activate()
+        assert abs(tile.chip.geometry().center().x() - tile.rect().center().x()) <= 1
+        assert bubble.geometry().bottom() < tile.chip.y()
+        bubble.click()
         popup = bubble.popup
         assert isinstance(popup, QFrame)
         shown = [label.text() for label in popup.findChildren(QLabel)]
