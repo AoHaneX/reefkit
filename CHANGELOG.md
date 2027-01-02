@@ -2,6 +2,13 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Modifié
+
+- Bibliothèque : la bulle « ? » des cartes passe dans le coin supérieur gauche, en face de l'étoile des favoris, et le
+  statut de la carte reste centré (il était décalé vers la gauche).
+
 ## [1.4.0] - 2026-12-31
 
 ### Ajouté
